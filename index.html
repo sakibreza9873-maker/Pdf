@@ -348,26 +348,28 @@
       </div>
 
       <div id="loginError" class="error-banner hidden"></div>
+      <div id="loginStatusCard" class="security-note hidden" style="display:flex; flex-direction:column; gap:8px;"></div>
 
       <form id="loginForm" style="display:flex; flex-direction:column; gap:12px;">
         <div>
-          <label for="adminUserId">Admin User ID or Email</label>
-          <input id="adminUserId" type="text" placeholder="9826sakib or meetfreeblog@gmail.com" autocomplete="username" required />
+          <label for="adminUserId">Admin Email or User ID</label>
+          <input id="adminUserId" type="text" placeholder="meetfreeblog@gmail.com or 9826sakib" autocomplete="username" required />
         </div>
         <div>
           <label for="adminPassword">Password</label>
           <div class="pwd-field">
-            <input id="adminPassword" type="password" placeholder="Enter Firebase Auth Password" autocomplete="current-password" required />
+            <input id="adminPassword" type="password" placeholder="Enter your Firebase Auth Password" autocomplete="current-password" required />
             <button type="button" id="togglePwdBtn" class="pwd-toggle">Show</button>
           </div>
         </div>
-        <button type="submit" id="loginSubmitBtn" class="btn btn-primary" style="width:100%;">Sign In to Admin Panel</button>
+        <button type="submit" id="loginSubmitBtn" class="btn btn-primary" style="width:100%;">Sign In with Email &amp; Password</button>
+        <button type="button" id="forgotPwdBtn" class="btn btn-sm" style="width:100%;">Send Password Reset Email</button>
       </form>
 
       <button type="button" id="googleAdminBtn" class="btn" style="width:100%;">Sign In with Verified Google Admin</button>
 
       <details style="margin-top:4px;">
-        <summary class="muted" style="cursor:pointer;">Firebase Connection Settings (Named DB Preconfigured)</summary>
+        <summary class="muted" style="cursor:pointer;">Firebase Connection Settings (Web SDK Preconfigured)</summary>
         <div style="display:flex; flex-direction:column; gap:8px; margin-top:10px;">
           <div>
             <label for="cfgProjectId">Project ID</label>
@@ -385,12 +387,15 @@
             <label for="cfgAppId">Firebase Web App ID</label>
             <input id="cfgAppId" type="text" />
           </div>
-          <button type="button" id="saveFbCfgBtn" class="btn btn-sm">Apply &amp; Reconnect Firebase</button>
+          <div style="display:flex; gap:8px; flex-wrap:wrap;">
+            <button type="button" id="saveFbCfgBtn" class="btn btn-sm">Apply &amp; Reconnect</button>
+            <button type="button" id="resetFbCfgBtn" class="btn btn-sm">Reset Defaults</button>
+          </div>
         </div>
       </details>
 
       <p class="muted" style="font-size:11px;">
-        Access is strictly restricted to verified operators listed in Firestore <code>admins/{uid}</code> or the verified owner account. Unauthorized users are signed out automatically.
+        Sign in with any authorized Email &amp; Password account registered in Firebase Authentication (<code>admins/{uid}</code> or verified owner email). Unauthorized accounts cannot access Firestore data.
       </p>
     </div>
   </section>
@@ -830,6 +835,8 @@
       signInWithEmailAndPassword,
       signInWithPopup,
       GoogleAuthProvider,
+      sendEmailVerification,
+      sendPasswordResetEmail,
       signOut,
       onAuthStateChanged,
     } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
@@ -1026,6 +1033,137 @@
       document.getElementById("cfgAppId").value = cfg.appId;
     }
 
+    function clearLoginStatusCard() {
+      const card = document.getElementById("loginStatusCard");
+      clearNode(card);
+      card.classList.add("hidden");
+    }
+
+    function formatAuthError(err, email) {
+      const code = err?.code || "";
+      if (code === "auth/operation-not-allowed") {
+        return "Email/Password sign-in is disabled in Firebase Console. Enable it under Authentication -> Sign-in method -> Email/Password.";
+      }
+      if (code === "auth/invalid-credential" || code === "auth/wrong-password" || code === "auth/user-not-found") {
+        return `Invalid email or password for ${email}. Confirm this exact user exists under Firebase Console -> Authentication -> Users.`;
+      }
+      if (code === "auth/invalid-email") {
+        return `Invalid email format: ${email}. Enter a valid email address or configured User ID.`;
+      }
+      if (code === "auth/too-many-requests") {
+        return "Too many login attempts. Wait a minute or use 'Send Password Reset Email'.";
+      }
+      if (code === "auth/operation-not-supported-in-this-environment") {
+        return "Google popup sign-in is blocked on local file:// URLs. Use Email & Password login above instead.";
+      }
+      if (code === "auth/network-request-failed") {
+        return "Network error while contacting Firebase Auth. Check your internet connection and retry.";
+      }
+      return `Sign-in failed (${code || "error"}): ${err?.message || "Unknown error"}`;
+    }
+
+    function showOwnerVerificationCard(user) {
+      const card = document.getElementById("loginStatusCard");
+      clearNode(card);
+      card.appendChild(
+        el("div", {
+          style: "font-weight:700;",
+          text: `Verify ${user.email} once to unlock Email & Password Admin login`,
+        })
+      );
+      card.appendChild(
+        el("div", {
+          text: "Your password matched! Firebase marks newly created Email/Password users as unverified until you click the verification link once.",
+        })
+      );
+      const sendBtn = el("button", {
+        type: "button",
+        class: "btn btn-primary btn-sm",
+        text: "Send Verification Email",
+        onClick: async () => {
+          try {
+            sendBtn.disabled = true;
+            await sendEmailVerification(user);
+            showToast(`Verification email sent to ${user.email}. Check inbox/spam, click link, then tap 'I Verified'.`);
+          } catch (err) {
+            showLoginError("Could not send verification email: " + err.message);
+          } finally {
+            sendBtn.disabled = false;
+          }
+        },
+      });
+      const retryBtn = el("button", {
+        type: "button",
+        class: "btn btn-sm",
+        text: "I Verified — Enter Admin Panel",
+        onClick: async () => {
+          try {
+            await user.reload();
+            await user.getIdToken(true);
+            if (auth.currentUser && (await verifyAdminRole(auth.currentUser))) {
+              enterAdminConsole(auth.currentUser);
+            } else {
+              showToast("Email not verified yet. Click the link in your inbox and try again.");
+            }
+          } catch (err) {
+            showLoginError("Verification check failed: " + err.message);
+          }
+        },
+      });
+      const signOutBtn = el("button", {
+        type: "button",
+        class: "btn btn-sm",
+        text: "Sign Out",
+        onClick: async () => {
+          clearLoginStatusCard();
+          if (auth) await signOut(auth);
+        },
+      });
+      card.appendChild(el("div", { style: "display:flex; gap:8px; flex-wrap:wrap;" }, [sendBtn, retryBtn, signOutBtn]));
+      card.classList.remove("hidden");
+    }
+
+    function showUnauthorizedUidCard(deniedEmail, deniedUid) {
+      const card = document.getElementById("loginStatusCard");
+      clearNode(card);
+      card.appendChild(
+        el("div", {
+          style: "font-weight:700;",
+          text: `Authorize ${deniedEmail} in Firestore admins/${deniedUid}`,
+        })
+      );
+      card.appendChild(
+        el("div", {
+          text: "Your Email & Password matched Firebase Authentication, but this UID is not yet listed in the Firestore 'admins' collection. Sign in once with verified meetfreeblog@gmail.com and click 'Admin Access' to add this UID.",
+        })
+      );
+      const copyBtn = el("button", {
+        type: "button",
+        class: "btn btn-primary btn-sm",
+        text: `Copy UID: ${deniedUid}`,
+        onClick: async () => {
+          try {
+            await navigator.clipboard.writeText(deniedUid);
+            showToast("Copied Firebase Auth UID.");
+          } catch {
+            showToast(`UID: ${deniedUid}`);
+          }
+        },
+      });
+      card.appendChild(el("div", { style: "display:flex; gap:8px; flex-wrap:wrap;" }, [copyBtn]));
+      card.classList.remove("hidden");
+    }
+
+    function enterAdminConsole(user) {
+      state.adminUser = user;
+      showLoginError("");
+      clearLoginStatusCard();
+      document.getElementById("adminOperatorLabel").textContent = `${user.email || user.uid} · Verified Admin`;
+      document.getElementById("loginView").classList.add("hidden");
+      document.getElementById("adminView").classList.remove("hidden");
+      startRealtimeListeners();
+    }
+
     async function initFirebase() {
       stopListeners();
       const cfg = getSavedFirebaseConfig();
@@ -1060,24 +1198,23 @@
         if (!authorized) {
           const deniedUid = user.uid;
           const deniedEmail = user.email || deniedUid;
+          if (deniedEmail.toLowerCase() === "meetfreeblog@gmail.com" && !user.emailVerified) {
+            showLoginError("");
+            showOwnerVerificationCard(user);
+            return;
+          }
           await signOut(auth);
-          showLoginError(
-            `Account ${deniedEmail} (UID: ${deniedUid}) is not authorized in Firestore admins/${deniedUid}. Sign in with Verified Google Admin (meetfreeblog@gmail.com) and click 'Admin Access' to authorize this UID.`
-          );
+          showLoginError(`Access denied for ${deniedEmail}: UID is not yet registered in Firestore admins.`);
+          showUnauthorizedUidCard(deniedEmail, deniedUid);
           return;
         }
-        state.adminUser = user;
-        showLoginError("");
-        document.getElementById("adminOperatorLabel").textContent = `${user.email || user.uid} · Verified Admin`;
-        document.getElementById("loginView").classList.add("hidden");
-        document.getElementById("adminView").classList.remove("hidden");
-        startRealtimeListeners();
+        enterAdminConsole(user);
       });
       return true;
     }
 
     async function verifyAdminRole(user) {
-      if (user.email === "meetfreeblog@gmail.com" && user.emailVerified) return true;
+      if ((user.email || "").toLowerCase() === "meetfreeblog@gmail.com" && user.emailVerified) return true;
       try {
         const snap = await getDoc(doc(db, "admins", user.uid));
         return snap.exists();
@@ -1857,20 +1994,65 @@
       showToast("Firebase settings applied.");
     });
 
+    document.getElementById("resetFbCfgBtn").addEventListener("click", async () => {
+      localStorage.removeItem("fasynq_fb_projectId");
+      localStorage.removeItem("fasynq_fb_databaseId");
+      localStorage.removeItem("fasynq_fb_apiKey");
+      localStorage.removeItem("fasynq_fb_appId");
+      populateConfigInputs();
+      await initFirebase();
+      showToast("Reset to default Fasynq Firebase Web config.");
+    });
+
+    function resolveLoginEmail() {
+      const rawId = document.getElementById("adminUserId").value.trim();
+      if (!rawId) return "";
+      return rawId.includes("@") ? rawId : (ADMIN_ALIAS_MAP[rawId.toLowerCase()] || `${rawId.toLowerCase()}@admin.minesaf.in`);
+    }
+
     document.getElementById("loginForm").addEventListener("submit", async (e) => {
       e.preventDefault();
+      const submitBtn = document.getElementById("loginSubmitBtn");
       if (!auth) {
         const ok = await initFirebase();
         if (!ok) return;
       }
-      const rawId = document.getElementById("adminUserId").value.trim();
-      const email = rawId.includes("@") ? rawId : (ADMIN_ALIAS_MAP[rawId.toLowerCase()] || `${rawId.toLowerCase()}@admin.minesaf.in`);
+      const email = resolveLoginEmail();
       const pwd = document.getElementById("adminPassword").value;
+      if (!email || !pwd) {
+        showLoginError("Enter both your Email / User ID and Password.");
+        return;
+      }
       try {
+        submitBtn.disabled = true;
+        submitBtn.textContent = "Signing in...";
         showLoginError("");
+        clearLoginStatusCard();
         await signInWithEmailAndPassword(auth, email, pwd);
       } catch (err) {
-        showLoginError(`Sign-in failed for ${email}: ${err.message}`);
+        showLoginError(formatAuthError(err, email));
+      } finally {
+        submitBtn.disabled = false;
+        submitBtn.textContent = "Sign In with Email & Password";
+      }
+    });
+
+    document.getElementById("forgotPwdBtn").addEventListener("click", async () => {
+      if (!auth) {
+        const ok = await initFirebase();
+        if (!ok) return;
+      }
+      const email = resolveLoginEmail();
+      if (!email) {
+        showLoginError("Enter your Admin Email first, then click 'Send Password Reset Email'.");
+        return;
+      }
+      try {
+        showLoginError("");
+        await sendPasswordResetEmail(auth, email);
+        showToast(`Password reset email sent to ${email}.`);
+      } catch (err) {
+        showLoginError(formatAuthError(err, email));
       }
     });
 
@@ -1881,9 +2063,10 @@
       }
       try {
         showLoginError("");
+        clearLoginStatusCard();
         await signInWithPopup(auth, new GoogleAuthProvider());
       } catch (err) {
-        showLoginError("Google Sign-In failed: " + err.message);
+        showLoginError(formatAuthError(err, "Google"));
       }
     });
 
