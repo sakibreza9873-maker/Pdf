@@ -1,0 +1,6 @@
+{
+  "name": "Fasynq",
+  "description": "Fasynq — All-in-One Privacy-First PDF & Image ToolKit by Minesaf.in",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

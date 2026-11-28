@@ -1,0 +1,273 @@
+{
+  "entities": {
+    "AdminRole": {
+      "title": "AdminRole",
+      "description": "Authorized Fasynq Admin Panel operator registry",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string" },
+        "email": { "type": "string" },
+        "adminId": { "type": "string" },
+        "role": { "type": "string", "enum": ["SUPER_ADMIN", "ADMIN"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "email", "role", "createdAt"]
+    },
+    "UserAccount": {
+      "title": "UserAccount",
+      "description": "Fasynq user profile, preferences, subscription state, referral identity, streak state, and wallet balances. Never stores PDF/image files or document content.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "fsqId": { "type": "string", "description": "Permanent unique FSQ... User ID and referral code (e.g. FSQNOV9826)" },
+        "referralCode": { "type": "string" },
+        "referredByUid": { "type": "string" },
+        "referredByCode": { "type": "string" },
+        "displayName": { "type": "string" },
+        "email": { "type": "string" },
+        "photoUrl": { "type": "string" },
+        "themeMode": { "type": "string", "enum": ["DARK", "LIGHT", "SYSTEM"] },
+        "language": { "type": "string", "enum": ["EN", "HI"] },
+        "hapticFeedback": { "type": "boolean" },
+        "notificationsEnabled": { "type": "boolean" },
+        "defaultPdfQuality": { "type": "string", "enum": ["LOW", "RECOMMENDED", "HIGH"] },
+        "defaultImageFormat": { "type": "string", "enum": ["PNG", "JPG", "WEBP"] },
+        "planTier": { "type": "string", "enum": ["FREE", "PRO"] },
+        "isAdFree": { "type": "boolean" },
+        "isBlocked": { "type": "boolean" },
+        "subscriptionExpiresAtMs": { "type": "integer" },
+        "activeSubscriptionId": { "type": "string" },
+        "subscriptionCount": { "type": "integer" },
+        "walletPendingInr": { "type": "number" },
+        "walletAvailableInr": { "type": "number" },
+        "totalReferrals": { "type": "integer" },
+        "streakCount": { "type": "integer" },
+        "streakLastOpenDay": { "type": "string" },
+        "streakStartAtMs": { "type": "integer" },
+        "streakStatus": { "type": "string", "enum": ["NONE", "IN_PROGRESS", "COMPLETED", "EXPIRED"] },
+        "referralJoinedAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId",
+        "displayName",
+        "email",
+        "themeMode",
+        "language",
+        "hapticFeedback",
+        "notificationsEnabled",
+        "defaultPdfQuality",
+        "defaultImageFormat",
+        "planTier",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "ReferralCode": {
+      "title": "ReferralCode",
+      "description": "Collision-free permanent FSQ... referral code lookup table (no PII)",
+      "type": "object",
+      "properties": {
+        "code": { "type": "string" },
+        "ownerUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["code", "ownerUid", "createdAt"]
+    },
+    "SubscriptionRecord": {
+      "title": "SubscriptionRecord",
+      "description": "Subscription order, billing breakdown, Razorpay reference, queue window, and lifecycle status",
+      "type": "object",
+      "properties": {
+        "subscriptionId": { "type": "string" },
+        "userId": { "type": "string" },
+        "fsqId": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "planId": { "type": "string" },
+        "planName": { "type": "string" },
+        "durationDays": { "type": "integer" },
+        "baseAmountInr": { "type": "number" },
+        "discountPercent": { "type": "number" },
+        "gstPercent": { "type": "number" },
+        "gstAmountInr": { "type": "number" },
+        "processingFeeInr": { "type": "number" },
+        "totalPayableInr": { "type": "number" },
+        "currency": { "type": "string" },
+        "paymentMode": { "type": "string", "enum": ["TEST", "LIVE", "ADMIN_GRANT"] },
+        "razorpayOrderId": { "type": "string" },
+        "razorpayPaymentId": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "ACTIVE", "QUEUED", "EXPIRED", "GRANTED", "FAILED"] },
+        "startsAtMs": { "type": "integer" },
+        "expiresAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "subscriptionId", "userId", "planId", "planName", "durationDays",
+        "baseAmountInr", "gstPercent", "gstAmountInr", "processingFeeInr",
+        "totalPayableInr", "currency", "paymentMode", "status", "createdAt", "updatedAt"
+      ]
+    },
+    "ReferralRecord": {
+      "title": "ReferralRecord",
+      "description": "Tracks who referred whom, 5-day streak status, ₹5 signup bonus, and subscription commission",
+      "type": "object",
+      "properties": {
+        "referrerUid": { "type": "string" },
+        "referrerFsqId": { "type": "string" },
+        "referredUid": { "type": "string" },
+        "referredFsqId": { "type": "string" },
+        "referralCode": { "type": "string" },
+        "signupBonusInr": { "type": "number" },
+        "signupBonusStatus": { "type": "string", "enum": ["IN_PROCESS", "CREDITED", "EXPIRED"] },
+        "streakDays": { "type": "integer" },
+        "streakStatus": { "type": "string", "enum": ["IN_PROGRESS", "COMPLETED", "EXPIRED"] },
+        "subscriptionCommissionInr": { "type": "number" },
+        "eligibilityStartsAtMs": { "type": "integer" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "referrerUid", "referredUid", "referralCode", "signupBonusInr",
+        "signupBonusStatus", "streakDays", "streakStatus", "subscriptionCommissionInr",
+        "eligibilityStartsAtMs", "createdAt", "updatedAt"
+      ]
+    },
+    "WithdrawalRequest": {
+      "title": "WithdrawalRequest",
+      "description": "Gift voucher (min ₹200) or Bank/UPI (min ₹1,000) payout request and Admin fulfillment details",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "fsqId": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "method": { "type": "string", "enum": ["GIFT_VOUCHER", "UPI", "BANK"] },
+        "amountInr": { "type": "number" },
+        "voucherBrand": { "type": "string" },
+        "upiId": { "type": "string" },
+        "bankAccountNumber": { "type": "string" },
+        "bankIfsc": { "type": "string" },
+        "accountHolderName": { "type": "string" },
+        "status": { "type": "string", "enum": ["IN_PROCESS", "SUCCESSFUL", "REJECTED"] },
+        "voucherCode": { "type": "string" },
+        "voucherExpiryDate": { "type": "string" },
+        "voucherPin": { "type": "string" },
+        "utrNumber": { "type": "string" },
+        "adminNote": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "userId", "method", "amountInr", "status", "createdAt", "updatedAt"
+      ]
+    },
+    "AppNotification": {
+      "title": "AppNotification",
+      "description": "Admin-dispatched notification targeting All, Free, Paid, or a Specific user",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string" },
+        "body": { "type": "string" },
+        "audience": { "type": "string", "enum": ["ALL", "FREE", "PAID", "SPECIFIC"] },
+        "targetUserId": { "type": "string" },
+        "targetFsqId": { "type": "string" },
+        "createdByUid": { "type": "string" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "body", "audience", "createdByUid", "createdAt"]
+    },
+    "AppBillingConfig": {
+      "title": "AppBillingConfig",
+      "description": "Live subscription plans, GST %, processing fee, Razorpay public Key ID/mode, official share URL, and referral commission settings",
+      "type": "object",
+      "properties": {
+        "gstPercent": { "type": "number" },
+        "processingFeeInr": { "type": "number" },
+        "razorpayMode": { "type": "string", "enum": ["TEST", "LIVE"] },
+        "razorpayKeyId": { "type": "string" },
+        "supportEmail": { "type": "string" },
+        "officialShareUrl": { "type": "string" },
+        "signupBonusInr": { "type": "number" },
+        "commission30dInr": { "type": "number" },
+        "commission3mInr": { "type": "number" },
+        "commission1yInr": { "type": "number" },
+        "minVoucherInr": { "type": "number" },
+        "minBankUpiInr": { "type": "number" },
+        "minUsageDaysForWithdrawal": { "type": "integer" },
+        "plans": { "type": "array" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["gstPercent", "processingFeeInr", "razorpayMode", "updatedAt"]
+    },
+    "AppLegalPage": {
+      "title": "AppLegalPage",
+      "description": "Live editable app info/legal page (About, Terms, Disclaimer, Subscription Policy, Privacy Policy, Support Team, Contact)",
+      "type": "object",
+      "properties": {
+        "pageId": { "type": "string" },
+        "title": { "type": "string" },
+        "content": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["pageId", "title", "content", "updatedAt"]
+    },
+    "SupportTicket": {
+      "title": "SupportTicket",
+      "description": "User-submitted bug report, issue report, or feature feedback without private document content.",
+      "type": "object",
+      "properties": {
+        "userId": { "type": "string" },
+        "category": { "type": "string", "enum": ["BUG", "FEEDBACK", "TOOL_REQUEST", "PRIVACY"] },
+        "subject": { "type": "string" },
+        "message": { "type": "string" },
+        "appVersion": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["userId", "category", "subject", "message", "appVersion", "status", "createdAt"]
+    }
+  },
+  "firestore": {
+    "/admins/{adminUid}": {
+      "schema": { "$ref": "#/entities/AdminRole" },
+      "description": "Authorized Admin Panel role registry"
+    },
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserAccount" },
+      "description": "Owner-isolated & admin-managed account profile, subscription status, referral identity, streak, and wallet"
+    },
+    "/users/{userId}/supportTickets/{ticketId}": {
+      "schema": { "$ref": "#/entities/SupportTicket" },
+      "description": "Owner-isolated support and feedback submissions"
+    },
+    "/referralCodes/{code}": {
+      "schema": { "$ref": "#/entities/ReferralCode" },
+      "description": "Collision-free permanent FSQ... referral code registry"
+    },
+    "/subscriptions/{subscriptionId}": {
+      "schema": { "$ref": "#/entities/SubscriptionRecord" },
+      "description": "Subscription orders, Razorpay payment tracking, and queued/active history"
+    },
+    "/referrals/{referralId}": {
+      "schema": { "$ref": "#/entities/ReferralRecord" },
+      "description": "Referral attribution, 5-day streak tracking, and commission ledger"
+    },
+    "/withdrawals/{withdrawalId}": {
+      "schema": { "$ref": "#/entities/WithdrawalRequest" },
+      "description": "Gift voucher and Bank/UPI withdrawal requests and fulfillment credentials"
+    },
+    "/notifications/{notificationId}": {
+      "schema": { "$ref": "#/entities/AppNotification" },
+      "description": "Admin-sent targeted and broadcast notifications"
+    },
+    "/app_config/{configId}": {
+      "schema": { "$ref": "#/entities/AppBillingConfig" },
+      "description": "Live subscription plans, GST/fee settings, Razorpay public config, and referral rules"
+    },
+    "/app_pages/{pageId}": {
+      "schema": { "$ref": "#/entities/AppLegalPage" },
+      "description": "Live editable legal and info pages synced to Android app"
+    }
+  }
+}

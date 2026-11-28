@@ -1,0 +1,483 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Reusable hardened security helpers
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isOwner(userId) {
+      return isSignedIn() && request.auth.uid == userId;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && (
+        exists(/databases/$(database)/documents/admins/$(request.auth.uid)) ||
+        (
+          'email' in request.auth.token &&
+          request.auth.token.email == 'meetfreeblog@gmail.com' &&
+          'email_verified' in request.auth.token &&
+          request.auth.token.email_verified == true
+        )
+      );
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function isValidFsqCode(code) {
+      return code is string && code.size() >= 6 && code.size() <= 24 && code.matches('^FSQ[A-Z0-9]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidTimestamp(ts) {
+      return ts is timestamp && ts <= request.time;
+    }
+
+    function isValidOptionalString(data, field, maxLen) {
+      return !(field in data) || data[field] == null || (data[field] is string && data[field].size() <= maxLen);
+    }
+
+    function isValidOptionalNumber(data, field, minVal, maxVal) {
+      return !(field in data) || (data[field] is number && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isValidOptionalInt(data, field, minVal, maxVal) {
+      return !(field in data) || (data[field] is int && data[field] >= minVal && data[field] <= maxVal);
+    }
+
+    function isValidUserAccountBase(data) {
+      return data.userId is string &&
+             data.userId.size() >= 1 && data.userId.size() <= 128 &&
+             data.displayName is string &&
+             data.displayName.size() >= 1 && data.displayName.size() <= 60 &&
+             data.email is string && data.email.size() <= 120 &&
+             (!('photoUrl' in data) || data.photoUrl == null || (data.photoUrl is string && data.photoUrl.size() <= 500)) &&
+             (!('fsqId' in data) || data.fsqId == '' || isValidFsqCode(data.fsqId)) &&
+             (!('referralCode' in data) || data.referralCode == '' || isValidFsqCode(data.referralCode)) &&
+             data.themeMode in ['DARK', 'LIGHT', 'SYSTEM'] &&
+             data.language in ['EN', 'HI'] &&
+             data.hapticFeedback is bool &&
+             data.notificationsEnabled is bool &&
+             data.defaultPdfQuality in ['LOW', 'RECOMMENDED', 'HIGH'] &&
+             data.defaultImageFormat in ['PNG', 'JPG', 'WEBP'] &&
+             data.planTier in ['FREE', 'PRO'] &&
+             (!('isAdFree' in data) || data.isAdFree is bool) &&
+             (!('isBlocked' in data) || data.isBlocked is bool) &&
+             (!('streakCount' in data) || (data.streakCount is int && data.streakCount >= 0 && data.streakCount <= 5)) &&
+             (!('streakStatus' in data) || data.streakStatus in ['NONE', 'IN_PROGRESS', 'COMPLETED', 'EXPIRED']) &&
+             (!('walletPendingInr' in data) || (data.walletPendingInr is number && data.walletPendingInr >= 0)) &&
+             (!('walletAvailableInr' in data) || (data.walletAvailableInr is number && data.walletAvailableInr >= 0)) &&
+             data.createdAt is timestamp && data.createdAt <= request.time &&
+             data.updatedAt is timestamp && data.updatedAt <= request.time;
+    }
+
+    function isValidUserAccountOwnerCreate(data) {
+      return isValidUserAccountBase(data) &&
+             data.userId == request.auth.uid &&
+             data.planTier == 'FREE' &&
+             (!('isAdFree' in data) || data.isAdFree == false) &&
+             (!('isBlocked' in data) || data.isBlocked == false) &&
+             (!('subscriptionExpiresAtMs' in data) || data.subscriptionExpiresAtMs == 0) &&
+             (!('subscriptionCount' in data) || data.subscriptionCount == 0) &&
+             (!('walletPendingInr' in data) || data.walletPendingInr == 0) &&
+             (!('walletAvailableInr' in data) || data.walletAvailableInr == 0) &&
+             (!('totalReferrals' in data) || data.totalReferrals == 0);
+    }
+
+    function isValidSupportTicket(data) {
+      return data.userId is string &&
+             data.userId == request.auth.uid &&
+             isValidId(data.userId) &&
+             data.category in ['BUG', 'FEEDBACK', 'TOOL_REQUEST', 'PRIVACY'] &&
+             data.subject is string &&
+             data.subject.size() >= 3 &&
+             data.subject.size() <= 120 &&
+             data.message is string &&
+             data.message.size() >= 5 &&
+             data.message.size() <= 1000 &&
+             data.appVersion is string &&
+             data.appVersion.size() >= 1 &&
+             data.appVersion.size() <= 20 &&
+             data.status in ['OPEN'] &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidReferralCode(data, code) {
+      return data.keys().hasAll(['code', 'ownerUid', 'createdAt']) &&
+             data.keys().hasOnly(['code', 'ownerUid', 'createdAt']) &&
+             data.code == code &&
+             isValidFsqCode(data.code) &&
+             isValidId(data.ownerUid) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidSubscription(data) {
+      return data.keys().hasAll([
+               'subscriptionId', 'userId', 'planId', 'planName', 'durationDays',
+               'baseAmountInr', 'gstPercent', 'gstAmountInr', 'processingFeeInr',
+               'totalPayableInr', 'currency', 'paymentMode', 'status', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'subscriptionId', 'userId', 'fsqId', 'userEmail', 'planId', 'planName',
+               'durationDays', 'baseAmountInr', 'discountPercent', 'gstPercent',
+               'gstAmountInr', 'processingFeeInr', 'totalPayableInr', 'currency',
+               'paymentMode', 'razorpayOrderId', 'razorpayPaymentId', 'status',
+               'startsAtMs', 'expiresAtMs', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.subscriptionId) &&
+             isValidId(data.userId) &&
+             isValidOptionalString(data, 'fsqId', 24) &&
+             isValidOptionalString(data, 'userEmail', 120) &&
+             data.planId is string && data.planId.size() >= 1 && data.planId.size() <= 40 &&
+             data.planName is string && data.planName.size() >= 1 && data.planName.size() <= 60 &&
+             data.durationDays is int && data.durationDays >= 1 && data.durationDays <= 3650 &&
+             data.baseAmountInr is number && data.baseAmountInr >= 0 && data.baseAmountInr <= 1000000 &&
+             isValidOptionalNumber(data, 'discountPercent', 0, 100) &&
+             data.gstPercent is number && data.gstPercent >= 0 && data.gstPercent <= 100 &&
+             data.gstAmountInr is number && data.gstAmountInr >= 0 && data.gstAmountInr <= 1000000 &&
+             data.processingFeeInr is number && data.processingFeeInr >= 0 && data.processingFeeInr <= 100000 &&
+             data.totalPayableInr is number && data.totalPayableInr >= 0 && data.totalPayableInr <= 2000000 &&
+             data.currency is string && data.currency.size() == 3 &&
+             data.paymentMode in ['TEST', 'LIVE', 'ADMIN_GRANT'] &&
+             isValidOptionalString(data, 'razorpayOrderId', 80) &&
+             isValidOptionalString(data, 'razorpayPaymentId', 80) &&
+             data.status in ['PENDING', 'ACTIVE', 'QUEUED', 'EXPIRED', 'GRANTED', 'FAILED'] &&
+             isValidOptionalInt(data, 'startsAtMs', 0, 9999999999999) &&
+             isValidOptionalInt(data, 'expiresAtMs', 0, 9999999999999) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidReferral(data) {
+      return data.keys().hasAll([
+               'referrerUid', 'referredUid', 'referralCode', 'signupBonusInr',
+               'signupBonusStatus', 'streakDays', 'streakStatus',
+               'subscriptionCommissionInr', 'eligibilityStartsAtMs', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'referrerUid', 'referrerFsqId', 'referredUid', 'referredFsqId',
+               'referralCode', 'signupBonusInr', 'signupBonusStatus', 'streakDays',
+               'streakStatus', 'subscriptionCommissionInr', 'eligibilityStartsAtMs',
+               'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.referrerUid) &&
+             isValidId(data.referredUid) &&
+             data.referrerUid != data.referredUid &&
+             isValidOptionalString(data, 'referrerFsqId', 24) &&
+             isValidOptionalString(data, 'referredFsqId', 24) &&
+             isValidFsqCode(data.referralCode) &&
+             data.signupBonusInr is number && data.signupBonusInr >= 0 && data.signupBonusInr <= 500 &&
+             data.signupBonusStatus in ['IN_PROCESS', 'CREDITED', 'EXPIRED'] &&
+             data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 5 &&
+             data.streakStatus in ['IN_PROGRESS', 'COMPLETED', 'EXPIRED'] &&
+             data.subscriptionCommissionInr is number && data.subscriptionCommissionInr >= 0 && data.subscriptionCommissionInr <= 100000 &&
+             data.eligibilityStartsAtMs is int && data.eligibilityStartsAtMs >= 0 &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidWithdrawal(data) {
+      return data.keys().hasAll([
+               'userId', 'method', 'amountInr', 'status', 'createdAt', 'updatedAt'
+             ]) &&
+             data.keys().hasOnly([
+               'userId', 'fsqId', 'userEmail', 'method', 'amountInr',
+               'voucherBrand', 'upiId', 'bankAccountNumber', 'bankIfsc',
+               'accountHolderName', 'status', 'voucherCode', 'voucherExpiryDate',
+               'voucherPin', 'utrNumber', 'adminNote', 'createdAt', 'updatedAt'
+             ]) &&
+             isValidId(data.userId) &&
+             isValidOptionalString(data, 'fsqId', 24) &&
+             isValidOptionalString(data, 'userEmail', 120) &&
+             data.method in ['GIFT_VOUCHER', 'UPI', 'BANK'] &&
+             data.amountInr is number &&
+             (
+               (data.method == 'GIFT_VOUCHER' && data.amountInr >= 200 && data.amountInr <= 500000 &&
+                ('voucherBrand' in data) && data.voucherBrand in ['Flipkart', 'Amazon', 'Zomato', 'Myntra', 'PhonePe']) ||
+               (data.method == 'UPI' && data.amountInr >= 1000 && data.amountInr <= 500000 &&
+                ('upiId' in data) && data.upiId is string && data.upiId.size() >= 3 && data.upiId.size() <= 100) ||
+               (data.method == 'BANK' && data.amountInr >= 1000 && data.amountInr <= 500000 &&
+                ('bankAccountNumber' in data) && data.bankAccountNumber is string && data.bankAccountNumber.size() >= 6 && data.bankAccountNumber.size() <= 34 &&
+                ('bankIfsc' in data) && data.bankIfsc is string && data.bankIfsc.size() >= 4 && data.bankIfsc.size() <= 20)
+             ) &&
+             isValidOptionalString(data, 'voucherBrand', 30) &&
+             isValidOptionalString(data, 'upiId', 100) &&
+             isValidOptionalString(data, 'bankAccountNumber', 34) &&
+             isValidOptionalString(data, 'bankIfsc', 20) &&
+             isValidOptionalString(data, 'accountHolderName', 80) &&
+             data.status in ['IN_PROCESS', 'SUCCESSFUL', 'REJECTED'] &&
+             isValidOptionalString(data, 'voucherCode', 80) &&
+             isValidOptionalString(data, 'voucherExpiryDate', 32) &&
+             isValidOptionalString(data, 'voucherPin', 32) &&
+             isValidOptionalString(data, 'utrNumber', 80) &&
+             isValidOptionalString(data, 'adminNote', 300) &&
+             isValidTimestamp(data.createdAt) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidNotification(data) {
+      return data.keys().hasAll(['title', 'body', 'audience', 'createdByUid', 'createdAt']) &&
+             data.keys().hasOnly(['title', 'body', 'audience', 'targetUserId', 'targetFsqId', 'createdByUid', 'createdAt']) &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             data.body is string && data.body.size() >= 1 && data.body.size() <= 1000 &&
+             data.audience in ['ALL', 'FREE', 'PAID', 'SPECIFIC'] &&
+             isValidOptionalString(data, 'targetUserId', 128) &&
+             isValidOptionalString(data, 'targetFsqId', 24) &&
+             isValidId(data.createdByUid) &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAppConfig(data) {
+      return data.keys().hasAll(['gstPercent', 'processingFeeInr', 'razorpayMode', 'updatedAt']) &&
+             data.gstPercent is number && data.gstPercent >= 0 && data.gstPercent <= 100 &&
+             data.processingFeeInr is number && data.processingFeeInr >= 0 && data.processingFeeInr <= 10000 &&
+             data.razorpayMode in ['TEST', 'LIVE'] &&
+             isValidOptionalString(data, 'razorpayKeyId', 80) &&
+             isValidOptionalString(data, 'supportEmail', 120) &&
+             isValidOptionalString(data, 'officialShareUrl', 300) &&
+             isValidOptionalNumber(data, 'signupBonusInr', 0, 1000) &&
+             isValidOptionalNumber(data, 'commission30dInr', 0, 50000) &&
+             isValidOptionalNumber(data, 'commission3mInr', 0, 50000) &&
+             isValidOptionalNumber(data, 'commission1yInr', 0, 50000) &&
+             isValidOptionalNumber(data, 'minVoucherInr', 1, 100000) &&
+             isValidOptionalNumber(data, 'minBankUpiInr', 1, 500000) &&
+             isValidOptionalInt(data, 'minUsageDaysForWithdrawal', 0, 365) &&
+             (!('adsEnabled' in data) || data.adsEnabled is bool) &&
+             (!('admobMode' in data) || data.admobMode in ['TEST', 'LIVE']) &&
+             isValidOptionalString(data, 'admobAppOpenId', 80) &&
+             isValidOptionalString(data, 'admobRewardedId', 80) &&
+             isValidOptionalString(data, 'fcmSenderId', 40) &&
+             isValidOptionalString(data, 'notificationApiAppId', 120) &&
+             (!('plans' in data) || data.plans is list) &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    function isValidAppPage(data, pageId) {
+      return data.keys().hasAll(['pageId', 'title', 'content', 'updatedAt']) &&
+             data.keys().hasOnly(['pageId', 'title', 'content', 'updatedAt']) &&
+             data.pageId == pageId &&
+             data.pageId in ['about', 'terms', 'disclaimer', 'subscription_policy', 'privacy_policy', 'support_team', 'contact'] &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 100 &&
+             data.content is string && data.content.size() >= 1 && data.content.size() <= 20000 &&
+             isValidTimestamp(data.updatedAt);
+    }
+
+    // 1. Admin role registry (users can check only their own UID doc)
+    match /admins/{adminUid} {
+      allow get: if isOwner(adminUid) || isAdmin();
+      allow list, create, update, delete: if isAdmin();
+    }
+
+    // 2. Owner-isolated & Admin-managed user profiles
+    match /users/{userId} {
+      allow get: if isValidId(userId) && (isOwner(userId) || isAdmin());
+      allow list: if isAdmin();
+
+      allow create: if isValidId(userId) &&
+                       incoming().keys().hasAll([
+                         'userId', 'displayName', 'email',
+                         'themeMode', 'language', 'hapticFeedback',
+                         'notificationsEnabled', 'defaultPdfQuality',
+                         'defaultImageFormat', 'planTier',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       incoming().keys().hasOnly([
+                         'userId', 'fsqId', 'referralCode', 'referredByUid', 'referredByCode',
+                         'displayName', 'email', 'photoUrl',
+                         'themeMode', 'language', 'hapticFeedback',
+                         'notificationsEnabled', 'defaultPdfQuality',
+                         'defaultImageFormat', 'planTier',
+                         'isAdFree', 'isBlocked', 'subscriptionExpiresAtMs',
+                         'activeSubscriptionId', 'subscriptionCount',
+                         'walletPendingInr', 'walletAvailableInr', 'totalReferrals',
+                         'streakCount', 'streakLastOpenDay', 'streakStartAtMs',
+                         'streakStatus', 'referralJoinedAtMs',
+                         'createdAt', 'updatedAt'
+                       ]) &&
+                       (
+                         (isOwner(userId) && isValidUserAccountOwnerCreate(incoming())) ||
+                         (isAdmin() && isValidUserAccountBase(incoming()))
+                       );
+
+      allow update: if isValidId(userId) &&
+                       isValidUserAccountBase(incoming()) && (
+                       isAdmin() ||
+                       (
+                         isOwner(userId) &&
+                         incoming().userId == existing().userId &&
+                         incoming().createdAt == existing().createdAt &&
+                         incoming().planTier == existing().planTier &&
+                         incoming().diff(existing()).affectedKeys().hasOnly([
+                           'displayName', 'email', 'photoUrl',
+                           'themeMode', 'language', 'hapticFeedback',
+                           'notificationsEnabled', 'defaultPdfQuality', 'defaultImageFormat',
+                           'fsqId', 'referralCode',
+                           'referredByUid', 'referredByCode', 'referralJoinedAtMs',
+                           'streakCount', 'streakLastOpenDay', 'streakStartAtMs', 'streakStatus',
+                           'updatedAt'
+                         ]) &&
+                         (!('fsqId' in existing()) || existing().fsqId == '' || incoming().fsqId == existing().fsqId) &&
+                         (!('referralCode' in existing()) || existing().referralCode == '' || incoming().referralCode == existing().referralCode) &&
+                         (!('referredByUid' in existing()) || existing().referredByUid == '' || incoming().referredByUid == existing().referredByUid) &&
+                         (!('referredByUid' in incoming()) || incoming().referredByUid != request.auth.uid)
+                       )
+                     );
+
+      allow delete: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+      // Owner-isolated support & feedback tickets
+      match /supportTickets/{ticketId} {
+        allow get: if isValidId(userId) && isValidId(ticketId) && (isOwner(userId) || isAdmin());
+        allow list: if isValidId(userId) && (isOwner(userId) || isAdmin());
+
+        allow create: if isOwner(userId) &&
+                         isValidId(userId) &&
+                         isValidId(ticketId) &&
+                         incoming().keys().hasAll([
+                           'userId', 'category', 'subject',
+                           'message', 'appVersion', 'status', 'createdAt'
+                         ]) &&
+                         incoming().keys().hasOnly([
+                           'userId', 'category', 'subject',
+                           'message', 'appVersion', 'status', 'createdAt'
+                         ]) &&
+                         isValidSupportTicket(incoming());
+
+        allow update: if false;
+        allow delete: if isValidId(userId) && isValidId(ticketId) && (isOwner(userId) || isAdmin());
+      }
+    }
+
+    // 3. Permanent FSQ... referral codes (lookup without exposing PII)
+    match /referralCodes/{code} {
+      allow get: if isSignedIn() && isValidId(code);
+      allow list: if isAdmin();
+      allow create: if isValidId(code) &&
+                       isValidReferralCode(incoming(), code) &&
+                       (isAdmin() || (isSignedIn() && incoming().ownerUid == request.auth.uid));
+      allow update: if isAdmin() && isValidId(code) && isValidReferralCode(incoming(), code);
+      allow delete: if isAdmin() && isValidId(code);
+    }
+
+    // 4. Subscriptions & payment history
+    match /subscriptions/{subscriptionId} {
+      allow get: if isValidId(subscriptionId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(subscriptionId) &&
+                       isValidSubscription(incoming()) &&
+                       (
+                         isAdmin() ||
+                         (isSignedIn() && incoming().userId == request.auth.uid && incoming().status == 'PENDING' && incoming().paymentMode in ['TEST', 'LIVE'])
+                       );
+      allow update: if isValidId(subscriptionId) &&
+                       isValidSubscription(incoming()) &&
+                       (
+                         isAdmin() ||
+                         (
+                           isSignedIn() &&
+                           existing().userId == request.auth.uid &&
+                           existing().status == 'PENDING' &&
+                           incoming().status == 'PENDING' &&
+                           incoming().userId == existing().userId &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['razorpayPaymentId', 'razorpayOrderId', 'updatedAt'])
+                         )
+                       );
+      allow delete: if isAdmin() && isValidId(subscriptionId);
+    }
+
+    // 5. Referral attribution & 5-day streak records
+    match /referrals/{referralId} {
+      allow get: if isValidId(referralId) &&
+                    (isAdmin() || (isSignedIn() && (existing().referrerUid == request.auth.uid || existing().referredUid == request.auth.uid)));
+      allow list: if isAdmin() ||
+                     (isSignedIn() && (resource.data.referrerUid == request.auth.uid || resource.data.referredUid == request.auth.uid));
+      allow create: if isValidId(referralId) &&
+                       isValidReferral(incoming()) &&
+                       (
+                         isAdmin() ||
+                         (
+                           isSignedIn() &&
+                           referralId == request.auth.uid &&
+                           incoming().referredUid == request.auth.uid &&
+                           incoming().referrerUid != request.auth.uid &&
+                           incoming().signupBonusInr == 5 &&
+                           incoming().signupBonusStatus == 'IN_PROCESS' &&
+                           incoming().subscriptionCommissionInr == 0
+                         )
+                       );
+      allow update: if isValidId(referralId) &&
+                       isValidReferral(incoming()) &&
+                       (
+                         isAdmin() ||
+                         (
+                           isSignedIn() &&
+                           existing().referredUid == request.auth.uid &&
+                           incoming().referrerUid == existing().referrerUid &&
+                           incoming().referredUid == existing().referredUid &&
+                           incoming().diff(existing()).affectedKeys().hasOnly(['streakDays', 'streakStatus', 'updatedAt'])
+                         )
+                       );
+      allow delete: if isAdmin() && isValidId(referralId);
+    }
+
+    // 6. Gift Voucher & Bank/UPI withdrawal requests
+    match /withdrawals/{withdrawalId} {
+      allow get: if isValidId(withdrawalId) && (isAdmin() || (isSignedIn() && existing().userId == request.auth.uid));
+      allow list: if isAdmin() || (isSignedIn() && resource.data.userId == request.auth.uid);
+      allow create: if isValidId(withdrawalId) &&
+                       isValidWithdrawal(incoming()) &&
+                       (
+                         isAdmin() ||
+                         (
+                           isSignedIn() &&
+                           incoming().userId == request.auth.uid &&
+                           incoming().status == 'IN_PROCESS' &&
+                           (!('voucherCode' in incoming()) || incoming().voucherCode == '') &&
+                           (!('voucherExpiryDate' in incoming()) || incoming().voucherExpiryDate == '') &&
+                           (!('voucherPin' in incoming()) || incoming().voucherPin == '') &&
+                           (!('utrNumber' in incoming()) || incoming().utrNumber == '')
+                         )
+                       );
+      allow update: if isAdmin() && isValidId(withdrawalId) && isValidWithdrawal(incoming());
+      allow delete: if isAdmin() && isValidId(withdrawalId);
+    }
+
+    // 7. Notifications (Admin-managed, user-targeted or broadcast)
+    match /notifications/{notificationId} {
+      allow get: if isValidId(notificationId) && (isAdmin() || (isSignedIn() && (existing().audience != 'SPECIFIC' || existing().targetUserId == request.auth.uid)));
+      allow list: if isAdmin() || (isSignedIn() && (resource.data.audience != 'SPECIFIC' || resource.data.targetUserId == request.auth.uid));
+      allow create, update: if isAdmin() && isValidId(notificationId) && isValidNotification(incoming());
+      allow delete: if isAdmin() && isValidId(notificationId);
+    }
+
+    // 8. Live App Billing & Referral Configuration (public catalog/keyId only; NEVER store secret keys here)
+    match /app_config/{configId} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isAdmin() && isValidId(configId) && isValidAppConfig(incoming());
+      allow delete: if isAdmin() && isValidId(configId);
+    }
+
+    // 9. Live Editable Legal & Info Pages
+    match /app_pages/{pageId} {
+      allow get, list: if isSignedIn();
+      allow create, update: if isAdmin() && isValidId(pageId) && isValidAppPage(incoming(), pageId);
+      allow delete: if isAdmin() && isValidId(pageId);
+    }
+  }
+}

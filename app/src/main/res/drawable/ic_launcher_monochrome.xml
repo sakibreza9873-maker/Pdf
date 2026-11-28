@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!--
+        Scalable Material You monochrome silhouette for Fasynq.
+        Strictly bounded inside the 66dp adaptive safe zone (x: 28..80, y: 30..78):
+        folded document arch + 3 speed pills + rounded image frame with mountain & sun.
+    -->
+    <!-- Upper folded document arch -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M42,33 L62,33 L74,45 L74,48 L64,48 C61,48 59,46 59,43 L59,38 L45,38 C42.5,38 41,39.5 41,42 L41,44 L36,44 L36,40 C36,36 38.5,33 42,33 Z" />
+
+    <!-- Three horizontal speed bars on the left -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M33,47 L46,47 C47.7,47 49,48.3 49,50 C49,51.7 47.7,53 46,53 L33,53 C31.3,53 30,51.7 30,50 C30,48.3 31.3,47 33,47 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M29,55.5 L42,55.5 C43.7,55.5 45,56.8 45,58.5 C45,60.2 43.7,61.5 42,61.5 L29,61.5 C27.3,61.5 26,60.2 26,58.5 C26,56.8 27.3,55.5 29,55.5 Z" />
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M32,64 L41,64 C42.7,64 44,65.3 44,67 C44,68.7 42.7,70 41,70 L32,70 C30.3,70 29,68.7 29,67 C29,65.3 30.3,64 32,64 Z" />
+
+    <!-- Landscape media frame with mountain peaks and sun -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:fillType="evenOdd"
+        android:pathData="M54,48 L72,48 C76.4,48 79,51.2 79,55.5 L79,67.5 C79,71.8 76.4,75 72,75 L48,75 C44.2,75 42,72.2 42,68.5 L47,56 C48.4,51.5 50.8,48 54,48 Z M54.8,53 C53.2,53 52,54.2 51.3,56.5 L47.5,68.2 C47.2,69.2 47.8,70 48.8,70 L71.5,70 C73.2,70 74,69 74,67.2 L74,56 C74,54.2 73,53 71.2,53 Z" />
+
+    <!-- Mountain peaks inside frame -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M49.5,68.5 L57.5,58.5 L63.5,64.8 L67.2,61.2 L72.5,68.5 Z" />
+
+    <!-- Sun circle inside frame -->
+    <path
+        android:fillColor="#FFFFFFFF"
+        android:pathData="M67.5,55.5 A3,3 0 1,1 67.49,55.5 Z" />
+</vector>
