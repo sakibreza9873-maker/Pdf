@@ -1,9 +1,10 @@
-name: Build and Release Debug APK
+name: Build and Release Debug APK & AAB
 
 on:
   push:
     branches:
       - main
+      - master
   workflow_dispatch:
 
 permissions:
@@ -53,6 +54,16 @@ jobs:
             exit 1
           fi
 
+      - name: Accept Android SDK licenses
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=${SDK_DIR}"
+          if [ -x "${SDK_DIR}/cmdline-tools/latest/bin/sdkmanager" ]; then
+            yes | "${SDK_DIR}/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          fi
+
       - name: Set up Gradle 9.3.1
         uses: gradle/actions/setup-gradle@v4
         with:
@@ -96,6 +107,14 @@ jobs:
           set -euo pipefail
           gradle :app:assembleDebug --stacktrace --no-daemon
 
+      - name: Build debug AAB
+        id: build_aab
+        continue-on-error: true
+        shell: bash
+        run: |
+          set -euo pipefail
+          gradle :app:bundleDebug --stacktrace --no-daemon
+
       - name: Verify debug APK
         id: verify_apk
         shell: bash
@@ -130,7 +149,16 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
 
-      - name: Prepare APK release asset
+      - name: Upload debug AAB artifact
+        id: upload_aab_artifact
+        if: steps.build_aab.outcome == 'success'
+        uses: actions/upload-artifact@v4
+        with:
+          name: app-debug-aab
+          path: app/build/outputs/bundle/debug/app-debug.aab
+          if-no-files-found: warn
+
+      - name: Prepare APK and AAB release assets
         id: prepare_release_asset
         shell: bash
         run: |
@@ -148,6 +176,15 @@ jobs:
             exit 1
           fi
           echo "asset_path=${TARGET_APK}" >> "$GITHUB_OUTPUT"
+
+          SOURCE_AAB="app/build/outputs/bundle/debug/app-debug.aab"
+          if [ -f "$SOURCE_AAB" ] && [ -s "$SOURCE_AAB" ]; then
+            TARGET_AAB="${RELEASE_DIR}/app-debug.aab"
+            cp "$SOURCE_AAB" "$TARGET_AAB"
+            echo "aab_asset_path=${TARGET_AAB}" >> "$GITHUB_OUTPUT"
+          else
+            echo "aab_asset_path=" >> "$GITHUB_OUTPUT"
+          fi
           echo "Prepared release asset filename: $(basename "$TARGET_APK")"
 
       - name: Publish APK to GitHub Releases
@@ -165,6 +202,7 @@ jobs:
           gh --version
 
           ASSET_PATH="${{ steps.prepare_release_asset.outputs.asset_path }}"
+          AAB_PATH="${{ steps.prepare_release_asset.outputs.aab_asset_path }}"
           if [ -z "$ASSET_PATH" ] || [ ! -f "$ASSET_PATH" ] || [ ! -s "$ASSET_PATH" ]; then
             echo "::error::Prepared release APK is missing or empty."
             exit 1
@@ -183,12 +221,12 @@ jobs:
           RELEASE_TITLE="Debug APK Build #${GITHUB_RUN_NUMBER}"
 
           RELEASE_NOTES="$(cat <<EOF
-          Automatically generated debug APK built by GitHub Actions.
+          Automatically generated debug APK & AAB built by GitHub Actions.
 
           - GitHub Actions Run Number: ${GITHUB_RUN_NUMBER}
           - GitHub Actions Run Attempt: ${GITHUB_RUN_ATTEMPT}
           - Source Commit SHA: ${GITHUB_SHA}
-          - Build Type: Debug APK intended for testing only
+          - Build Type: Debug APK & AAB intended for testing
           - Distribution Notice: Not a Google Play Store production release
           - Signing Notice: Signed only with a temporary debug keystore
           EOF
@@ -197,7 +235,12 @@ jobs:
           echo "release_tag=${RELEASE_TAG}" >> "$GITHUB_OUTPUT"
           echo "release_title=${RELEASE_TITLE}" >> "$GITHUB_OUTPUT"
 
-          gh release create "$RELEASE_TAG" "$ASSET_PATH" \
+          RELEASE_ASSETS=("$ASSET_PATH")
+          if [ -n "$AAB_PATH" ] && [ -f "$AAB_PATH" ] && [ -s "$AAB_PATH" ]; then
+            RELEASE_ASSETS+=("$AAB_PATH")
+          fi
+
+          gh release create "$RELEASE_TAG" "${RELEASE_ASSETS[@]}" \
             --target "$GITHUB_SHA" \
             --title "$RELEASE_TITLE" \
             --notes "$RELEASE_NOTES" \
@@ -215,7 +258,8 @@ jobs:
           RELEASE_OUTCOME="${{ steps.publish_release.outcome }}"
           RELEASE_TAG="${{ steps.publish_release.outputs.release_tag }}"
           RELEASE_TITLE="${{ steps.publish_release.outputs.release_title }}"
-          DIRECT_URL="https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/app-debug.apk"
+          DIRECT_APK_URL="https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/app-debug.apk"
+          DIRECT_AAB_URL="https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/app-debug.aab"
 
           if [ "$RELEASE_OUTCOME" = "success" ]; then
             RELEASE_URL="$(gh release view "$RELEASE_TAG" --json url --jq '.url')"
@@ -223,18 +267,19 @@ jobs:
             echo "Release Title: ${RELEASE_TITLE}"
             echo "Release Page URL: ${RELEASE_URL}"
             echo "APK Filename: app-debug.apk"
-            echo "DIRECT APK DOWNLOAD: ${DIRECT_URL}"
+            echo "DIRECT APK DOWNLOAD: ${DIRECT_APK_URL}"
+            echo "DIRECT AAB DOWNLOAD: ${DIRECT_AAB_URL}"
             echo "Backup Actions Artifact: app-debug-apk"
 
             {
               echo "### DIRECT APK DOWNLOAD"
               echo ""
-              echo "${DIRECT_URL}"
+              echo "- **APK:** ${DIRECT_APK_URL}"
+              echo "- **AAB:** ${DIRECT_AAB_URL}"
               echo ""
               echo "- **Release Tag:** \`${RELEASE_TAG}\`"
               echo "- **Release Title:** ${RELEASE_TITLE}"
               echo "- **Release Page:** ${RELEASE_URL}"
-              echo "- **APK Filename:** \`app-debug.apk\`"
               echo "- **Backup Artifact:** The normal GitHub Actions artifact \`app-debug-apk\` remains available as a backup."
             } >> "$GITHUB_STEP_SUMMARY"
           else

@@ -57,25 +57,25 @@ tasks.register("buildReleaseDistributions") {
 
 val exportApkToAppSrc by tasks.registering(Copy::class) {
   group = "distribution"
-  description = "Builds the debug APK and exports it to app/src/Fasynq.apk for direct mobile testing."
+  description = "Builds the debug APK and exports it to Fasynq.apk in the root folder for direct mobile testing."
   dependsOn(":app:assembleDebug")
   from(layout.projectDirectory.file("app/build/outputs/apk/debug/app-debug.apk"))
-  into(layout.projectDirectory.dir("app/src"))
+  into(layout.projectDirectory)
   rename { "Fasynq.apk" }
 }
 
 val exportAabToAppSrc by tasks.registering(Copy::class) {
   group = "distribution"
-  description = "Builds the debug AAB and exports it to app/src/Fasynq.aab."
+  description = "Builds the debug AAB and exports it to Fasynq.aab in the root folder."
   dependsOn(":app:bundleDebug")
   from(layout.projectDirectory.file("app/build/outputs/bundle/debug/app-debug.aab"))
-  into(layout.projectDirectory.dir("app/src"))
+  into(layout.projectDirectory)
   rename { "Fasynq.aab" }
 }
 
 tasks.register("exportDistributionsToAppSrc") {
   group = "distribution"
-  description = "Generates signed debug Fasynq.apk and Fasynq.aab directly inside app/src."
+  description = "Generates signed debug Fasynq.apk and Fasynq.aab directly in the root project folder."
   dependsOn(exportApkToAppSrc, exportAabToAppSrc)
 }
 
