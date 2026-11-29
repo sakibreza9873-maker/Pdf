@@ -55,6 +55,9 @@ android {
       isCrunchPngs = false
       isMinifyEnabled = true
       isShrinkResources = true
+      ndk {
+        abiFilters += listOf("arm64-v8a", "armeabi-v7a")
+      }
       proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
       // Do not remove or modify this signingConfig assignment. It is necessary for Android apps in
       // AI Studio.
@@ -139,7 +142,8 @@ dependencies {
   implementation(libs.androidx.lifecycle.runtime.ktx)
   implementation(libs.androidx.lifecycle.viewmodel.compose)
   implementation(libs.androidx.navigation.compose)
-  implementation(libs.mlkit.text.recognition)
+  // implementation(libs.mlkit.text.recognition) // Replaced by thin Play Services ML Kit OCR (~16 MB smaller APK/AAB)
+  implementation(libs.play.services.mlkit.text.recognition)
   implementation(libs.play.services.ads)
   implementation(libs.razorpay.checkout)
   implementation(libs.androidx.room.ktx)

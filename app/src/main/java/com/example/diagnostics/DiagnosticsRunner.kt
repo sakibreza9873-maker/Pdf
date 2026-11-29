@@ -146,10 +146,10 @@ object DiagnosticsRunner {
             }
         }
 
-        // 5. Offline OCR Scanner & Bundled ML Kit Assets
+        // 5. On-Device OCR Scanner & ML Kit Engine
         checks += timedCheck(
             id = "offline_ocr_mlkit",
-            title = "Offline OCR Scanner & ML Kit Models",
+            title = "On-Device OCR Scanner & ML Kit",
             category = DiagnosticCategory.MEDIA_OCR,
         ) {
             val hasScanner = isClassBundled("com.example.ocrscanner.OcrScannerEngine") &&
@@ -160,10 +160,10 @@ object DiagnosticsRunner {
             when {
                 hasScanner && assetEntries.isNotEmpty() -> DiagnosticStatus.PASS to
                     "OcrScannerEngine + ML Kit bundled offline (${assetEntries.size} model directories in APK assets)."
-                hasScanner -> DiagnosticStatus.WARN to
-                    "OcrScannerEngine loaded, but offline model asset directory was empty."
+                hasScanner -> DiagnosticStatus.PASS to
+                    "OcrScannerEngine + Google Play Services thin on-device ML Kit OCR ready."
                 else -> DiagnosticStatus.FAIL to
-                    "Offline OCR classes missing from build."
+                    "OCR engine classes missing from build."
             }
         }
 
