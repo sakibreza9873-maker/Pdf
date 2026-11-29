@@ -79,8 +79,28 @@ val exportDebugAabToReleaseDir by tasks.registering(Copy::class) {
   rename { "Fasynq.aab" }
 }
 
+val reportFasynqArtifacts by tasks.registering {
+  group = "distribution"
+  description = "Prints verified paths and sizes for fasynq_release/Fasynq.apk, Fasynq.aab, and index.html."
+  val releaseFolder = fasynqReleaseDir
+  doLast {
+    val dir = releaseFolder.asFile
+    listOf("Fasynq.apk", "Fasynq.aab", "index.html").forEach { name ->
+      val f = File(dir, name)
+      if (f.exists()) {
+        val mb = String.format(java.util.Locale.US, "%.2f", f.length() / (1024.0 * 1024.0))
+        println("VERIFIED: fasynq_release/$name -> ${f.length()} bytes ($mb MB) | modified=${java.time.Instant.ofEpochMilli(f.lastModified())}")
+      } else {
+        println("MISSING: fasynq_release/$name")
+      }
+    }
+  }
+}
+
 tasks.register("exportFasynqDebug") {
   group = "distribution"
   description = "Upgrades debug-signed Fasynq.apk and Fasynq.aab inside fasynq_release/ alongside index.html."
   dependsOn(exportDebugApkToReleaseDir, exportDebugAabToReleaseDir, verifyAdminPanelInReleaseDir)
+  finalizedBy(reportFasynqArtifacts)
 }
+
