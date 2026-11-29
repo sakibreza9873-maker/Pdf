@@ -1,52 +1,97 @@
-# Fasynq (A Minesaf.in Product) release R8 / ProGuard optimization & obfuscation rules
-# Protects app code while preserving Firebase, Room, ML Kit OCR, Credentials, Compose, Ads, Billing, and FileProvider.
+# Fasynq (A Minesaf.in Product) release R8 / ProGuard optimization & shrinking rules
+# Preserves Google Mobile Ads, Billing/Subscriptions, Room Database, Firestore & Serialization,
+# ML Kit OCR, Credential Manager, Compose ViewModels, and FileProvider.
 
 -keepattributes SourceFile,LineNumberTable
 -keepattributes Signature,InnerClasses,EnclosingMethod,*Annotation*
 
-# Strip verbose debug/info logs in release builds for speed & security
+# Strip verbose debug/info logs in release builds for smaller DEX & runtime security
 -assumenosideeffects class android.util.Log {
     public static int v(...);
     public static int d(...);
     public static int i(...);
 }
 
-# Keep Firebase Firestore, Account, Billing, Referral & Ads models (reflection serialization)
--keep class com.example.data.account.** { *; }
+# ---------------------------------------------------------------------------
+# 1. Google Mobile Ads (AdMob) & App Ads Entry Points
+# ---------------------------------------------------------------------------
+-keep class com.example.ads.** { *; }
+-keep public class com.google.android.gms.ads.** { public *; }
+-keep public class com.google.ads.** { public *; }
+-dontwarn com.google.android.gms.ads.**
+-dontwarn com.google.android.ump.**
+
+# ---------------------------------------------------------------------------
+# 2. Billing, Subscriptions, Razorpay & In-App Purchase Models
+# ---------------------------------------------------------------------------
 -keep class com.example.data.billing.** { *; }
 -keep class com.example.data.referral.** { *; }
--keep class com.example.data.model.** { *; }
--keep class com.example.ads.** { *; }
+-keep class com.android.billingclient.api.** { *; }
+-keep class com.razorpay.** { *; }
+-dontwarn com.android.billingclient.**
+-dontwarn com.razorpay.**
 
-# Keep Room database, entities, and generated implementations
+# ---------------------------------------------------------------------------
+# 3. Room Database, Entities, DAOs & Generated Implementations
+# ---------------------------------------------------------------------------
 -keep class com.example.data.local.db.** { *; }
 -keep class * extends androidx.room.RoomDatabase { *; }
+-keep @androidx.room.Entity class * { *; }
+-keep @androidx.room.Dao interface * { *; }
+-keep @androidx.room.Dao class * { *; }
+-keep @androidx.room.Database class * { *; }
+-keep @androidx.room.TypeConverters class * { *; }
 -dontwarn androidx.room.paging.**
 
-# Keep offline ML Kit Text Recognition & Vision classes
+# ---------------------------------------------------------------------------
+# 4. Serialization & Firebase Firestore Data Models (POJOs / Annotations)
+# ---------------------------------------------------------------------------
+-keep class com.example.data.account.** { *; }
+-keep class com.example.data.model.** { *; }
+-keep @com.google.firebase.firestore.IgnoreExtraProperties class * { *; }
+-keepclassmembers class * {
+    @com.google.firebase.firestore.PropertyName <fields>;
+    @com.google.firebase.firestore.PropertyName <methods>;
+    @com.google.firebase.firestore.DocumentId <fields>;
+    @com.google.firebase.firestore.ServerTimestamp <fields>;
+}
+
+# Kotlinx Serialization defensive rules (keeps serializers & companion factories if used)
+-keepattributes RuntimeVisibleAnnotations,AnnotationDefault
+-keep,includedescriptorclasses class com.example.**$$serializer { *; }
+-keepclassmembers class com.example.** {
+    *** Companion;
+}
+-keepclasseswithmembers class com.example.** {
+    kotlinx.serialization.KSerializer serializer(...);
+}
+-dontwarn kotlinx.serialization.**
+
+# ---------------------------------------------------------------------------
+# 5. Firebase Auth, Firestore, App Check, ML Kit OCR & Credential Manager
+# ---------------------------------------------------------------------------
+-keep class com.google.firebase.** { *; }
+-dontwarn com.google.firebase.**
+-dontwarn com.google.android.gms.**
+
 -keep class com.google.mlkit.vision.text.** { *; }
 -keep class com.google.mlkit.vision.common.** { *; }
 -keep class com.google.mlkit.common.** { *; }
 -dontwarn com.google.mlkit.**
 
-# Keep Jetpack Credential Manager, Google ID & Play Services Auth
 -keep class androidx.credentials.** { *; }
 -keep class com.google.android.libraries.identity.googleid.** { *; }
 -dontwarn androidx.credentials.**
 
-# Keep Firebase Auth, Firestore, App Check & Google Mobile Ads reflection entry points
--keep class com.google.firebase.** { *; }
--keep class com.google.android.gms.ads.** { *; }
--dontwarn com.google.firebase.**
--dontwarn com.google.android.gms.**
-
-# Keep FileProvider & AndroidX lifecycle ViewModels instantiated via reflection
+# ---------------------------------------------------------------------------
+# 6. AndroidX FileProvider & Lifecycle ViewModels
+# ---------------------------------------------------------------------------
 -keep class androidx.core.content.FileProvider { *; }
 -keep class * extends androidx.lifecycle.ViewModel {
     public <init>(...);
 }
 
-# Suppress harmless R8 warnings from optional transitive annotations
+# Suppress harmless R8 warnings from optional compile-time annotations
 -dontwarn javax.annotation.**
 -dontwarn org.codehaus.mojo.animal_sniffer.**
 -dontwarn kotlin.annotations.jvm.**

@@ -61,7 +61,6 @@ import com.example.data.model.ToolDefinition
 import com.example.data.registry.ImageToolRegistry
 import com.example.data.registry.PdfToolRegistry
 import com.example.data.registry.ToolCatalog
-import com.example.ui.components.BuildArtifactsDashboardCard
 import com.example.ui.components.EveryToolBrandLogo
 import com.example.ui.components.FasynqSearchBar
 import com.example.ui.components.GlassCard
@@ -238,7 +237,7 @@ fun HomeScreen(
                                 horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space8),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                items(prefs.recentSearches.take(5)) { recentTerm ->
+                                items(prefs.recentSearches.take(5), key = { "recent_search_$it" }) { recentTerm ->
                                     AssistChip(
                                         onClick = { onSearchQueryChange(recentTerm) },
                                         modifier = Modifier.heightIn(min = StudioGrid.MinTapTarget),
@@ -272,7 +271,7 @@ fun HomeScreen(
                             horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space8),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            items(ToolCatalog.searchSuggestions.take(7)) { suggestion ->
+                            items(ToolCatalog.searchSuggestions.take(7), key = { "trending_$it" }) { suggestion ->
                                 AssistChip(
                                     onClick = {
                                         onSearchQueryChange(suggestion)
@@ -625,12 +624,7 @@ fun HomeScreen(
                 }
             }
 
-            // 3.11 Build Artifacts Tracker (EveryTool.apk / EveryTool.aab)
-            item(key = "build_artifacts_dashboard") {
-                BuildArtifactsDashboardCard(isHindi = isHindi)
-            }
-
-            item { Spacer(modifier = Modifier.height(StudioGrid.Space16)) }
+            item(key = "home_bottom_spacer") { Spacer(modifier = Modifier.height(StudioGrid.Space16)) }
         }
         }
     }
@@ -656,6 +650,7 @@ private fun WorkspaceHeroCard(
         shape = StudioGrid.ShapeLg,
         highlighted = true,
         useSecondaryAccent = useSecondary,
+        shadowElevation = 4.dp,
         contentPadding = PaddingValues(StudioGrid.CardPadding),
         verticalArrangement = Arrangement.spacedBy(StudioGrid.Space12),
         onClick = onClick,

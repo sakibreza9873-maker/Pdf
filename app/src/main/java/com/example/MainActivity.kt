@@ -108,10 +108,10 @@ import com.example.ui.screens.QuickCalculatorScreen
 import com.example.ui.screens.QuickNotesToPdfScreen
 import com.example.ui.screens.ToolExecutionScreen
 import com.example.ui.screens.WhatsNewDialog
-import com.example.ui.FasynqGlassTheme
 import com.example.ui.navigation.DeepLinkDestination
 import com.example.ui.navigation.DeepLinkRouter
 import com.example.ui.theme.AppThemeMode
+import com.example.ui.theme.FasynqTheme
 import com.example.ui.theme.StudioGlass
 import com.example.ui.theme.StudioGrid
 import com.example.viewmodel.AccountUiState
@@ -248,7 +248,7 @@ private fun EveryToolRoot(
         }
     }
 
-    FasynqGlassTheme(themeMode = themeMode) {
+    FasynqTheme(themeMode = themeMode) {
         CompositionLocalProvider(
             LocalSoundEffectManager provides soundManager,
             LocalHapticFeedbackManager provides hapticManager,
@@ -262,7 +262,7 @@ private fun EveryToolRoot(
                 Box(modifier = StudioGlass.ambientBackdropModifier(Modifier.fillMaxSize())) {
                     Crossfade(
                         targetState = stage,
-                        animationSpec = tween(durationMillis = 260),
+                        animationSpec = tween(durationMillis = 180),
                         label = "fasynq_root_stage",
                     ) { activeStage ->
                     when (activeStage) {
@@ -458,14 +458,18 @@ private fun EveryToolMainShell(
     val isHomeRefreshing by appViewModel.isHomeRefreshing.collectAsStateWithLifecycle()
     val dashboardRefreshTick by appViewModel.dashboardRefreshTick.collectAsStateWithLifecycle()
 
-    val toggleFavoriteWithSound: (String) -> Unit = { toolId ->
-        soundManager.playSavedTick()
-        appViewModel.toggleFavorite(toolId)
+    val toggleFavoriteWithSound: (String) -> Unit = remember(soundManager, appViewModel) {
+        { toolId ->
+            soundManager.playSavedTick()
+            appViewModel.toggleFavorite(toolId)
+        }
     }
 
-    val chainToTool: (String) -> Unit = { toolId ->
-        soundManager.playClick()
-        appViewModel.openToolById(toolId)
+    val chainToTool: (String) -> Unit = remember(soundManager, appViewModel) {
+        { toolId ->
+            soundManager.playClick()
+            appViewModel.openToolById(toolId)
+        }
     }
 
     var showQuickEasyShare by remember { mutableStateOf(false) }
@@ -735,12 +739,14 @@ private fun EveryToolMainShell(
     }
 
     // 4 Core Navigation Sections: Home | PDF | Image | Account
-    val tabLabels = mapOf(
-        MainTab.HOME to if (isHindi) "होम" else "Home",
-        MainTab.PDF to "PDF",
-        MainTab.IMAGE to if (isHindi) "इमेज" else "Image",
-        MainTab.ACCOUNT to if (isHindi) "अकाउंट" else "Account",
-    )
+    val tabLabels = remember(isHindi) {
+        mapOf(
+            MainTab.HOME to if (isHindi) "होम" else "Home",
+            MainTab.PDF to "PDF",
+            MainTab.IMAGE to if (isHindi) "इमेज" else "Image",
+            MainTab.ACCOUNT to if (isHindi) "अकाउंट" else "Account",
+        )
+    }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useNavRail = maxWidth >= 680.dp

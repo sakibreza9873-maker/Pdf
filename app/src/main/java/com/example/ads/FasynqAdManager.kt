@@ -298,7 +298,7 @@ object FasynqAdManager : Application.ActivityLifecycleCallbacks, DefaultLifecycl
         onOutcome: (RewardedGateOutcome) -> Unit,
     ) {
         val now = System.currentTimeMillis()
-        if (policy.hasActiveRewardedPass(now)) {
+        if (!remoteAdsEnabled || policy.hasActiveRewardedPass(now)) {
             policy.markExternalFlowLaunched()
             onOutcome(RewardedGateOutcome.Unlocked)
             return
@@ -496,6 +496,7 @@ object FasynqAdManager : Application.ActivityLifecycleCallbacks, DefaultLifecycl
     }
 
     private fun maybeShowStartupAppOpenAd() {
+        if (!remoteAdsEnabled) return
         val now = System.currentTimeMillis()
         if (!policy.canShowStartupAppOpenAd(now, splashCompleted, _state.value.isShowingFullscreenAd)) {
             return
@@ -514,7 +515,7 @@ object FasynqAdManager : Application.ActivityLifecycleCallbacks, DefaultLifecycl
 
     private fun showAppOpenAd(activity: Activity) {
         val ad = appOpenAd ?: return
-        if (_state.value.isShowingFullscreenAd || policy.isAdFree) return
+        if (_state.value.isShowingFullscreenAd || isAdFree) return
 
         appOpenAd = null
         _state.update { it.copy(isShowingFullscreenAd = true) }
@@ -556,6 +557,7 @@ object FasynqAdManager : Application.ActivityLifecycleCallbacks, DefaultLifecycl
     }
 
     override fun onStart(owner: LifecycleOwner) {
+        if (!remoteAdsEnabled) return
         val now = System.currentTimeMillis()
         val shouldShow = policy.shouldShowAppOpenOnForeground(
             nowMs = now,

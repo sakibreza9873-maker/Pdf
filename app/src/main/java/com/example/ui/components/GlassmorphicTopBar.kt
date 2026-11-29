@@ -25,7 +25,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
@@ -107,26 +107,30 @@ fun GlassmorphicTopBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(barBrush)
-                .drawBehind {
-                    val radius = size.maxDimension * 0.62f
-                    if (radius > 0f) {
+                .drawWithCache {
+                    val radius = (size.maxDimension * 0.62f).coerceAtLeast(1f)
+                    val center = Offset(size.width * 0.10f, 0f)
+                    val bloomBrush = Brush.radialGradient(
+                        colors = listOf(bloomColor.copy(alpha = bloomAlpha), Color.Transparent),
+                        center = center,
+                        radius = radius,
+                    )
+                    val sheenHeight = 1.dp.toPx()
+                    val sheenBrush = Brush.horizontalGradient(
+                        colors = listOf(Color.Transparent, topSheenColor, Color.Transparent),
+                    )
+                    onDrawBehind {
                         drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(bloomColor.copy(alpha = bloomAlpha), Color.Transparent),
-                                center = Offset(size.width * 0.10f, 0f),
-                                radius = radius,
-                            ),
+                            brush = bloomBrush,
                             radius = radius,
-                            center = Offset(size.width * 0.10f, 0f),
+                            center = center,
+                        )
+                        drawRect(
+                            brush = sheenBrush,
+                            topLeft = Offset.Zero,
+                            size = Size(size.width, sheenHeight),
                         )
                     }
-                    drawRect(
-                        brush = Brush.horizontalGradient(
-                            colors = listOf(Color.Transparent, topSheenColor, Color.Transparent),
-                        ),
-                        topLeft = Offset.Zero,
-                        size = Size(size.width, 1.dp.toPx()),
-                    )
                 }
                 .padding(horizontal = StudioGrid.Space12, vertical = StudioGrid.Space12),
             verticalArrangement = Arrangement.spacedBy(StudioGrid.Space8),

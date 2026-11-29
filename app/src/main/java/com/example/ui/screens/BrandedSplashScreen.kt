@@ -32,7 +32,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
@@ -80,13 +80,13 @@ fun BrandedSplashScreen(
         launch {
             logoScale.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 420, easing = FastOutSlowInEasing),
+                animationSpec = tween(durationMillis = 280, easing = FastOutSlowInEasing),
             )
         }
         launch {
             contentAlpha.animateTo(
                 targetValue = 1f,
-                animationSpec = tween(durationMillis = 360, easing = FastOutSlowInEasing),
+                animationSpec = tween(durationMillis = 240, easing = FastOutSlowInEasing),
             )
         }
 
@@ -100,12 +100,12 @@ fun BrandedSplashScreen(
                 onUnauthenticated = { authProbeDone.complete(Unit) },
                 scope = this,
             )
-            withTimeoutOrNull(1300L) { authProbeDone.await() }
+            withTimeoutOrNull(750L) { authProbeDone.await() }
         }
 
-        // Ensure a calm, intentional branded splash display without flickering or hanging
+        // Fast, crisp branded splash handoff without artificial startup lag
         val elapsed = System.currentTimeMillis() - startMs
-        val minDisplayMs = 850L
+        val minDisplayMs = 420L
         if (elapsed < minDisplayMs) {
             delay(minDisplayMs - elapsed)
         }
@@ -122,21 +122,27 @@ fun BrandedSplashScreen(
         color = Color.Transparent,
     ) {
         Box(
-            modifier = StudioGlass.ambientBackdropModifier(Modifier.fillMaxSize())
-                .drawBehind {
-                    drawCircle(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                primaryTeal.copy(alpha = if (isDark) 0.24f else 0.14f),
-                                StudioBlue.copy(alpha = if (isDark) 0.12f else 0.06f),
-                                Color.Transparent,
-                            ),
-                            center = Offset(size.width * 0.5f, size.height * 0.40f),
-                            radius = size.width * 0.85f,
+            modifier = Modifier
+                .fillMaxSize()
+                .drawWithCache {
+                    val center = Offset(size.width * 0.5f, size.height * 0.40f)
+                    val radius = (size.width * 0.85f).coerceAtLeast(1f)
+                    val haloBrush = Brush.radialGradient(
+                        colors = listOf(
+                            primaryTeal.copy(alpha = if (isDark) 0.24f else 0.14f),
+                            StudioBlue.copy(alpha = if (isDark) 0.12f else 0.06f),
+                            Color.Transparent,
                         ),
-                        radius = size.width * 0.85f,
-                        center = Offset(size.width * 0.5f, size.height * 0.40f),
+                        center = center,
+                        radius = radius,
                     )
+                    onDrawBehind {
+                        drawCircle(
+                            brush = haloBrush,
+                            radius = radius,
+                            center = center,
+                        )
+                    }
                 }
                 .safeDrawingPadding()
                 .padding(horizontal = StudioGrid.Space24, vertical = StudioGrid.Space32),

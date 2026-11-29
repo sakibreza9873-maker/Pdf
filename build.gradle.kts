@@ -7,76 +7,63 @@ plugins {
   alias(libs.plugins.google.services) apply false
 }
 
-val buildDebugApk by tasks.registering(Copy::class) {
+val fasynqReleaseDir = layout.projectDirectory.dir("fasynq_release")
+
+val verifyAdminPanelInReleaseDir by tasks.registering {
   group = "distribution"
-  description = "Builds the debug APK and copies it to the root build directory for manual testing."
-  dependsOn(":app:assembleDebug")
-  from(layout.projectDirectory.file("app/build/outputs/apk/debug/app-debug.apk"))
-  into(layout.buildDirectory)
-  rename { "EveryTool-debug.apk" }
+  description = "Verifies that the single-file Admin Panel index.html exists in fasynq_release/."
+  val adminHtml = fasynqReleaseDir.file("index.html")
+  doLast {
+    check(adminHtml.asFile.exists()) {
+      "Expected single-file Admin Panel at ${adminHtml.asFile.absolutePath}"
+    }
+  }
 }
 
-val buildDebugAab by tasks.registering(Copy::class) {
+val exportReleaseApkToReleaseDir by tasks.registering(Copy::class) {
   group = "distribution"
-  description = "Builds the debug AAB and copies it to the root build directory for testing."
-  dependsOn(":app:bundleDebug")
-  from(layout.projectDirectory.file("app/build/outputs/bundle/debug/app-debug.aab"))
-  into(layout.buildDirectory)
-  rename { "EveryTool-debug.aab" }
-}
-
-tasks.register("buildDebugDistributions") {
-  group = "distribution"
-  description = "Generates both debug APK and debug AAB in the root build directory for manual testing."
-  dependsOn(buildDebugApk, buildDebugAab)
-}
-
-val buildReleaseApk by tasks.registering(Copy::class) {
-  group = "distribution"
-  description = "Builds the signed release APK and copies it to the root build directory."
+  description = "Builds the signed release APK and exports it to fasynq_release/Fasynq.apk."
   dependsOn(":app:assembleRelease")
   from(layout.projectDirectory.file("app/build/outputs/apk/release/app-release.apk"))
-  into(layout.buildDirectory)
-  rename { "EveryTool-release.apk" }
-}
-
-val buildReleaseAab by tasks.registering(Copy::class) {
-  group = "distribution"
-  description = "Builds the signed release AAB and copies it to the root build directory for Google Play Console distribution."
-  dependsOn(":app:bundleRelease")
-  from(layout.projectDirectory.file("app/build/outputs/bundle/release/app-release.aab"))
-  into(layout.buildDirectory)
-  rename { "EveryTool-release.aab" }
-}
-
-tasks.register("buildReleaseDistributions") {
-  group = "distribution"
-  description = "Generates both signed release APK and release AAB in the root build directory for Play Store distribution."
-  dependsOn(buildReleaseApk, buildReleaseAab)
-}
-
-val exportApkToAppSrc by tasks.registering(Copy::class) {
-  group = "distribution"
-  description = "Builds the debug APK and exports it to Fasynq.apk in the root folder for direct mobile testing."
-  dependsOn(":app:assembleDebug")
-  from(layout.projectDirectory.file("app/build/outputs/apk/debug/app-debug.apk"))
-  into(layout.projectDirectory)
+  into(fasynqReleaseDir)
   rename { "Fasynq.apk" }
 }
 
-val exportAabToAppSrc by tasks.registering(Copy::class) {
+val exportReleaseAabToReleaseDir by tasks.registering(Copy::class) {
   group = "distribution"
-  description = "Builds the debug AAB and exports it to Fasynq.aab in the root folder."
-  dependsOn(":app:bundleDebug")
-  from(layout.projectDirectory.file("app/build/outputs/bundle/debug/app-debug.aab"))
-  into(layout.projectDirectory)
+  description = "Builds the signed release AAB and exports it to fasynq_release/Fasynq.aab for Google Play Console."
+  dependsOn(":app:bundleRelease")
+  from(layout.projectDirectory.file("app/build/outputs/bundle/release/app-release.aab"))
+  into(fasynqReleaseDir)
   rename { "Fasynq.aab" }
 }
 
-tasks.register("exportDistributionsToAppSrc") {
+tasks.register("exportFasynqRelease") {
   group = "distribution"
-  description = "Generates signed debug Fasynq.apk and Fasynq.aab directly in the root project folder."
-  dependsOn(exportApkToAppSrc, exportAabToAppSrc)
+  description = "Builds signed release Fasynq.apk, signed release Fasynq.aab, and verifies fasynq_release/index.html."
+  dependsOn(exportReleaseApkToReleaseDir, exportReleaseAabToReleaseDir, verifyAdminPanelInReleaseDir)
 }
 
+val exportDebugApkToReleaseDir by tasks.registering(Copy::class) {
+  group = "distribution"
+  description = "Builds the debug APK and exports it to fasynq_release/Fasynq.apk for direct mobile testing."
+  dependsOn(":app:assembleDebug")
+  from(layout.projectDirectory.file("app/build/outputs/apk/debug/app-debug.apk"))
+  into(fasynqReleaseDir)
+  rename { "Fasynq.apk" }
+}
 
+val exportDebugAabToReleaseDir by tasks.registering(Copy::class) {
+  group = "distribution"
+  description = "Builds the debug AAB and exports it to fasynq_release/Fasynq.aab."
+  dependsOn(":app:bundleDebug")
+  from(layout.projectDirectory.file("app/build/outputs/bundle/debug/app-debug.aab"))
+  into(fasynqReleaseDir)
+  rename { "Fasynq.aab" }
+}
+
+tasks.register("exportFasynqDebug") {
+  group = "distribution"
+  description = "Generates debug-signed Fasynq.apk and Fasynq.aab inside fasynq_release/ alongside index.html."
+  dependsOn(exportDebugApkToReleaseDir, exportDebugAabToReleaseDir, verifyAdminPanelInReleaseDir)
+}

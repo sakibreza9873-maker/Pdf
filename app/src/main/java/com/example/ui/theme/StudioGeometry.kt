@@ -4,8 +4,9 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -69,68 +70,65 @@ object StudioGlass {
     fun isDarkThemeSurface(): Boolean = FasynqTheme.glass.isDark
 
     /**
-     * Full-screen ambient luminous backdrop: deep dark-teal glow on top-left flowing across
-     * deep studio charcoal (#0B0F17) into electric indigo-blue on bottom-right (Dark Mode),
-     * or crisp frosted silver-ice ambient gradient (Light Mode).
+     * Full-screen ambient luminous backdrop cached per canvas size via [drawWithCache]
+     * so scrolling and animations incur zero per-frame gradient allocations.
      */
     @Composable
     fun ambientBackdropModifier(modifier: Modifier = Modifier): Modifier {
         val glass = FasynqTheme.glass
         val bg = MaterialTheme.colorScheme.background
-        return modifier.drawBehind {
-            drawRect(color = bg)
+        return modifier.drawWithCache {
             if (glass.isDark) {
-                // Base diagonal dark-teal -> #0B0F17 -> deep indigo-blue wash
-                drawRect(
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            glass.ambientTeal.copy(alpha = 0.72f),
-                            glass.surfaceBase,
-                            glass.ambientIndigo.copy(alpha = 0.78f),
-                        ),
-                        start = Offset.Zero,
-                        end = Offset(size.width, size.height),
+                val baseWash = Brush.linearGradient(
+                    colors = listOf(
+                        glass.ambientTeal.copy(alpha = 0.72f),
+                        glass.surfaceBase,
+                        glass.ambientIndigo.copy(alpha = 0.78f),
                     ),
+                    start = Offset.Zero,
+                    end = Offset(size.width, size.height),
                 )
-                // Soft top-left luminous cyan-teal (#14B8A6) ambient bloom
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            glass.accentPrimary.copy(alpha = 0.16f),
-                            Color.Transparent,
-                        ),
-                        center = Offset(size.width * 0.12f, size.height * 0.08f),
-                        radius = size.maxDimension * 0.55f,
+                val topLeftCenter = Offset(size.width * 0.12f, size.height * 0.08f)
+                val topLeftRadius = (size.maxDimension * 0.55f).coerceAtLeast(1f)
+                val topLeftBloom = Brush.radialGradient(
+                    colors = listOf(
+                        glass.accentPrimary.copy(alpha = 0.16f),
+                        Color.Transparent,
                     ),
-                    radius = size.maxDimension * 0.55f,
-                    center = Offset(size.width * 0.12f, size.height * 0.08f),
+                    center = topLeftCenter,
+                    radius = topLeftRadius,
                 )
-                // Soft bottom-right electric blue-indigo (#3B82F6 / #6366F1) ambient bloom
-                drawCircle(
-                    brush = Brush.radialGradient(
-                        colors = listOf(
-                            glass.glowIndigo.copy(alpha = 0.18f),
-                            glass.accentSecondary.copy(alpha = 0.07f),
-                            Color.Transparent,
-                        ),
-                        center = Offset(size.width * 0.92f, size.height * 0.88f),
-                        radius = size.maxDimension * 0.62f,
+                val bottomRightCenter = Offset(size.width * 0.92f, size.height * 0.88f)
+                val bottomRightRadius = (size.maxDimension * 0.62f).coerceAtLeast(1f)
+                val bottomRightBloom = Brush.radialGradient(
+                    colors = listOf(
+                        glass.glowIndigo.copy(alpha = 0.18f),
+                        glass.accentSecondary.copy(alpha = 0.07f),
+                        Color.Transparent,
                     ),
-                    radius = size.maxDimension * 0.62f,
-                    center = Offset(size.width * 0.92f, size.height * 0.88f),
+                    center = bottomRightCenter,
+                    radius = bottomRightRadius,
                 )
+                onDrawBehind {
+                    drawRect(color = bg)
+                    drawRect(brush = baseWash)
+                    drawCircle(brush = topLeftBloom, radius = topLeftRadius, center = topLeftCenter)
+                    drawCircle(brush = bottomRightBloom, radius = bottomRightRadius, center = bottomRightCenter)
+                }
             } else {
-                drawRect(
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            glass.accentPrimary.copy(alpha = 0.06f),
-                            glass.surfaceBase,
-                            glass.accentSecondary.copy(alpha = 0.08f),
-                        ),
-                        start = Offset.Zero,
-                        end = Offset(size.width, size.height),
+                val lightWash = Brush.linearGradient(
+                    colors = listOf(
+                        glass.accentPrimary.copy(alpha = 0.06f),
+                        glass.surfaceBase,
+                        glass.accentSecondary.copy(alpha = 0.08f),
                     ),
+                    start = Offset.Zero,
+                    end = Offset(size.width, size.height),
                 )
+                onDrawBehind {
+                    drawRect(color = bg)
+                    drawRect(brush = lightWash)
+                }
             }
         }
     }
@@ -148,45 +146,47 @@ object StudioGlass {
         val primary = MaterialTheme.colorScheme.primary
         val secondary = MaterialTheme.colorScheme.secondary
 
-        return if (glass.isDark) {
-            if (accentHighlight) {
-                val leadAccent = if (useSecondaryAccent) secondary else glass.glowCyan
-                val trailAccent = if (useSecondaryAccent) glass.glowIndigo else secondary
-                Brush.linearGradient(
-                    colors = listOf(
-                        leadAccent.copy(alpha = 0.16f),
-                        glass.surfaceCardFillTop,
-                        glass.surfaceCardFillBottom,
-                        trailAccent.copy(alpha = 0.14f),
-                    ),
-                )
+        return remember(glass, surface, primary, secondary, accentHighlight, useSecondaryAccent) {
+            if (glass.isDark) {
+                if (accentHighlight) {
+                    val leadAccent = if (useSecondaryAccent) secondary else glass.glowCyan
+                    val trailAccent = if (useSecondaryAccent) glass.glowIndigo else secondary
+                    Brush.linearGradient(
+                        colors = listOf(
+                            leadAccent.copy(alpha = 0.16f),
+                            glass.surfaceCardFillTop,
+                            glass.surfaceCardFillBottom,
+                            trailAccent.copy(alpha = 0.14f),
+                        ),
+                    )
+                } else {
+                    Brush.linearGradient(
+                        colors = listOf(
+                            glass.frostedIconTop.copy(alpha = 0.07f),
+                            glass.surfaceCardFillTop,
+                            glass.surfaceCardFillBottom,
+                            glass.accentSecondary.copy(alpha = 0.06f),
+                        ),
+                    )
+                }
             } else {
-                Brush.linearGradient(
-                    colors = listOf(
-                        glass.frostedIconTop.copy(alpha = 0.07f),
-                        glass.surfaceCardFillTop,
-                        glass.surfaceCardFillBottom,
-                        glass.accentSecondary.copy(alpha = 0.06f),
-                    ),
-                )
-            }
-        } else {
-            if (accentHighlight) {
-                val accent = if (useSecondaryAccent) secondary else primary
-                Brush.linearGradient(
-                    colors = listOf(
-                        accent.copy(alpha = 0.11f),
-                        surface.copy(alpha = 0.96f),
-                        surface.copy(alpha = 0.98f),
-                    ),
-                )
-            } else {
-                Brush.linearGradient(
-                    colors = listOf(
-                        glass.surfaceCardFillTop,
-                        glass.surfaceCardFillBottom,
-                    ),
-                )
+                if (accentHighlight) {
+                    val accent = if (useSecondaryAccent) secondary else primary
+                    Brush.linearGradient(
+                        colors = listOf(
+                            accent.copy(alpha = 0.11f),
+                            surface.copy(alpha = 0.96f),
+                            surface.copy(alpha = 0.98f),
+                        ),
+                    )
+                } else {
+                    Brush.linearGradient(
+                        colors = listOf(
+                            glass.surfaceCardFillTop,
+                            glass.surfaceCardFillBottom,
+                        ),
+                    )
+                }
             }
         }
     }
@@ -197,23 +197,25 @@ object StudioGlass {
     @Composable
     fun heroDualAccentBrush(): Brush {
         val glass = FasynqTheme.glass
-        return if (glass.isDark) {
-            Brush.linearGradient(
-                colors = listOf(
-                    glass.glowCyan.copy(alpha = 0.18f),
-                    glass.surfaceCardFillTop,
-                    glass.accentSecondary.copy(alpha = 0.16f),
-                    glass.glowIndigo.copy(alpha = 0.18f),
-                ),
-            )
-        } else {
-            Brush.linearGradient(
-                colors = listOf(
-                    glass.accentPrimary.copy(alpha = 0.12f),
-                    Color.White.copy(alpha = 0.96f),
-                    glass.accentSecondary.copy(alpha = 0.10f),
-                ),
-            )
+        return remember(glass) {
+            if (glass.isDark) {
+                Brush.linearGradient(
+                    colors = listOf(
+                        glass.glowCyan.copy(alpha = 0.18f),
+                        glass.surfaceCardFillTop,
+                        glass.accentSecondary.copy(alpha = 0.16f),
+                        glass.glowIndigo.copy(alpha = 0.18f),
+                    ),
+                )
+            } else {
+                Brush.linearGradient(
+                    colors = listOf(
+                        glass.accentPrimary.copy(alpha = 0.12f),
+                        Color.White.copy(alpha = 0.96f),
+                        glass.accentSecondary.copy(alpha = 0.10f),
+                    ),
+                )
+            }
         }
     }
 
@@ -227,45 +229,47 @@ object StudioGlass {
         useSecondaryAccent: Boolean = false,
     ): BorderStroke {
         val glass = FasynqTheme.glass
-        return if (glass.isDark) {
-            if (highlighted) {
-                val lead = if (useSecondaryAccent) glass.accentSecondary else glass.glowCyan
-                val trail = if (useSecondaryAccent) glass.glowCyan else glass.glowIndigo
-                BorderStroke(
-                    width = StudioGrid.HairlineBorder,
-                    brush = Brush.linearGradient(
-                        colors = listOf(
-                            lead.copy(alpha = 0.85f),
-                            glass.frostedIconTop.copy(alpha = 0.55f),
-                            glass.accentSecondary.copy(alpha = 0.55f),
-                            trail.copy(alpha = 0.65f),
+        return remember(glass, highlighted, useSecondaryAccent) {
+            if (glass.isDark) {
+                if (highlighted) {
+                    val lead = if (useSecondaryAccent) glass.accentSecondary else glass.glowCyan
+                    val trail = if (useSecondaryAccent) glass.glowCyan else glass.glowIndigo
+                    BorderStroke(
+                        width = StudioGrid.HairlineBorder,
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                lead.copy(alpha = 0.85f),
+                                glass.frostedIconTop.copy(alpha = 0.55f),
+                                glass.accentSecondary.copy(alpha = 0.55f),
+                                trail.copy(alpha = 0.65f),
+                            ),
                         ),
-                    ),
-                )
+                    )
+                } else {
+                    BorderStroke(
+                        width = StudioGrid.HairlineBorder,
+                        brush = Brush.linearGradient(
+                            colors = listOf(
+                                glass.frostedIconTop.copy(alpha = 0.30f),
+                                glass.frostedIconMid.copy(alpha = 0.14f),
+                                glass.accentSecondary.copy(alpha = 0.24f),
+                            ),
+                        ),
+                    )
+                }
             } else {
+                val accent = if (useSecondaryAccent) glass.accentSecondary else glass.accentPrimary
                 BorderStroke(
                     width = StudioGrid.HairlineBorder,
                     brush = Brush.linearGradient(
-                        colors = listOf(
-                            glass.frostedIconTop.copy(alpha = 0.30f),
-                            glass.frostedIconMid.copy(alpha = 0.14f),
-                            glass.accentSecondary.copy(alpha = 0.24f),
-                        ),
+                        colors = if (highlighted) {
+                            listOf(accent.copy(alpha = 0.55f), glass.accentSecondary.copy(alpha = 0.35f))
+                        } else {
+                            listOf(Color.White, glass.borderSubtle)
+                        },
                     ),
                 )
             }
-        } else {
-            val accent = if (useSecondaryAccent) glass.accentSecondary else glass.accentPrimary
-            BorderStroke(
-                width = StudioGrid.HairlineBorder,
-                brush = Brush.linearGradient(
-                    colors = if (highlighted) {
-                        listOf(accent.copy(alpha = 0.55f), glass.accentSecondary.copy(alpha = 0.35f))
-                    } else {
-                        listOf(Color.White, glass.borderSubtle)
-                    },
-                ),
-            )
         }
     }
 
@@ -275,57 +279,63 @@ object StudioGlass {
     @Composable
     fun floatingCapsuleBorder(): BorderStroke {
         val glass = FasynqTheme.glass
-        return if (glass.isDark) {
-            BorderStroke(
-                width = 1.25.dp,
-                brush = Brush.horizontalGradient(
-                    colors = listOf(
-                        glass.glowCyan.copy(alpha = 0.92f),
-                        glass.frostedIconTop.copy(alpha = 0.68f),
-                        glass.accentSecondary.copy(alpha = 0.62f),
-                        glass.glowIndigo.copy(alpha = 0.86f),
+        return remember(glass) {
+            if (glass.isDark) {
+                BorderStroke(
+                    width = 1.25.dp,
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            glass.glowCyan.copy(alpha = 0.92f),
+                            glass.frostedIconTop.copy(alpha = 0.68f),
+                            glass.accentSecondary.copy(alpha = 0.62f),
+                            glass.glowIndigo.copy(alpha = 0.86f),
+                        ),
                     ),
-                ),
-            )
-        } else {
-            BorderStroke(
-                width = 1.25.dp,
-                brush = Brush.horizontalGradient(
-                    colors = listOf(
-                        glass.accentPrimary.copy(alpha = 0.55f),
-                        Color.White,
-                        glass.accentSecondary.copy(alpha = 0.55f),
+                )
+            } else {
+                BorderStroke(
+                    width = 1.25.dp,
+                    brush = Brush.horizontalGradient(
+                        colors = listOf(
+                            glass.accentPrimary.copy(alpha = 0.55f),
+                            Color.White,
+                            glass.accentSecondary.copy(alpha = 0.55f),
+                        ),
                     ),
-                ),
-            )
+                )
+            }
         }
     }
 
     @Composable
     fun activeGlowGradientBrush(): Brush {
         val glass = FasynqTheme.glass
-        return if (glass.isDark) {
-            Brush.linearGradient(
-                colors = listOf(glass.glowCyan, glass.accentPrimary, glass.accentSecondary),
-            )
-        } else {
-            Brush.linearGradient(
-                colors = listOf(glass.accentPrimary, glass.accentSecondary),
-            )
+        return remember(glass) {
+            if (glass.isDark) {
+                Brush.linearGradient(
+                    colors = listOf(glass.glowCyan, glass.accentPrimary, glass.accentSecondary),
+                )
+            } else {
+                Brush.linearGradient(
+                    colors = listOf(glass.accentPrimary, glass.accentSecondary),
+                )
+            }
         }
     }
 
     @Composable
     fun frostedIconGradientBrush(): Brush {
         val glass = FasynqTheme.glass
-        return if (glass.isDark) {
-            Brush.verticalGradient(
-                colors = listOf(glass.frostedIconTop, glass.frostedIconMid, glass.frostedIconBottom),
-            )
-        } else {
-            Brush.verticalGradient(
-                colors = listOf(glass.frostedIconTop, glass.frostedIconBottom),
-            )
+        return remember(glass) {
+            if (glass.isDark) {
+                Brush.verticalGradient(
+                    colors = listOf(glass.frostedIconTop, glass.frostedIconMid, glass.frostedIconBottom),
+                )
+            } else {
+                Brush.verticalGradient(
+                    colors = listOf(glass.frostedIconTop, glass.frostedIconBottom),
+                )
+            }
         }
     }
 

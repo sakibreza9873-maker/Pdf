@@ -253,6 +253,13 @@
     }
     th { color: var(--text-muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
     tr:hover td { background: rgba(20, 184, 166, 0.05); }
+    mark.search-hl {
+      background: rgba(20, 184, 166, 0.3);
+      color: #CCFBF1;
+      border-radius: 4px;
+      padding: 0 3px;
+      box-shadow: inset 0 0 0 1px rgba(94, 234, 212, 0.45);
+    }
 
     .badge {
       display: inline-block;
@@ -1419,7 +1426,33 @@
       showToast(`Exported ${usersToExport.length} user${usersToExport.length === 1 ? "" : "s"} to ${filename}.`);
     }
 
+    function buildHighlightedNodes(text, query) {
+      const raw = String(text ?? "");
+      const q = String(query || "").trim();
+      if (!q) return [document.createTextNode(raw)];
+
+      const lowerRaw = raw.toLowerCase();
+      const lowerQ = q.toLowerCase();
+      const nodes = [];
+      let cursor = 0;
+
+      while (cursor < raw.length) {
+        const matchIdx = lowerRaw.indexOf(lowerQ, cursor);
+        if (matchIdx === -1) {
+          nodes.push(document.createTextNode(raw.slice(cursor)));
+          break;
+        }
+        if (matchIdx > cursor) {
+          nodes.push(document.createTextNode(raw.slice(cursor, matchIdx)));
+        }
+        nodes.push(el("mark", { class: "search-hl", text: raw.slice(matchIdx, matchIdx + q.length) }));
+        cursor = matchIdx + q.length;
+      }
+      return nodes;
+    }
+
     function renderUsersTable() {
+      const q = (document.getElementById("userSearchInput").value || "").trim();
       const tbody = document.getElementById("usersTableBody");
       clearNode(tbody);
 
@@ -1433,11 +1466,21 @@
       filtered.forEach((u) => {
         const isPaid = Boolean(u.isAdFree && (!u.subscriptionExpiresAtMs || u.subscriptionExpiresAtMs > Date.now()));
         const userSubs = state.subscriptions.filter((s) => s.userId === u.id);
+        const fsqLabel = u.fsqId || "No FSQ";
+        const emailLabel = u.email || "";
+        const uidLabel = u.id || "";
         const tr = el("tr", {}, [
           el("td", {}, [
-            el("div", { style: "font-weight:700;", text: u.displayName || "Fasynq User" }),
-            el("div", { class: "muted", text: `${u.fsqId || "No FSQ"} · ${u.email || ""}` }),
-            el("div", { class: "muted", style: "font-size:11px;", text: `UID: ${u.id}` }),
+            el("div", { style: "font-weight:700;" }, buildHighlightedNodes(u.displayName || "Fasynq User", q)),
+            el("div", { class: "muted" }, [
+              ...buildHighlightedNodes(fsqLabel, q),
+              document.createTextNode(" · "),
+              ...buildHighlightedNodes(emailLabel, q),
+            ]),
+            el("div", { class: "muted", style: "font-size:11px;" }, [
+              document.createTextNode("UID: "),
+              ...buildHighlightedNodes(uidLabel, q),
+            ]),
           ]),
           el("td", {}, [
             el("span", { class: isPaid ? "badge badge-pro" : "badge badge-free", text: isPaid ? "PAID · AD-FREE" : "FREE" }),
