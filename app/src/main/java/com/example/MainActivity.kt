@@ -36,6 +36,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
@@ -65,12 +66,15 @@ import com.example.data.billing.AppLegalPage
 import com.example.data.billing.AppNotification
 import com.example.data.billing.BillingConfig
 import com.example.data.billing.FasynqCommerceRepository
-import com.example.data.billing.RazorpayCheckoutDialog
+import com.example.data.billing.RazorpayCheckoutHelper
 import com.example.data.billing.ReferralRecord
 import com.example.data.billing.SubscriptionBillingEngine
 import com.example.data.billing.SubscriptionPlan
 import com.example.data.billing.SubscriptionRecord
 import com.example.data.billing.WithdrawalRequest
+import com.razorpay.Checkout
+import com.razorpay.PaymentData
+import com.razorpay.PaymentResultWithDataListener
 import com.example.data.local.LocalPreferencesRepository
 import com.example.data.model.MainTab
 import com.example.engine.FileExportHelper
@@ -130,10 +134,60 @@ private data class PendingDeepLink(
     val destination: DeepLinkDestination,
 )
 
-class MainActivity : ComponentActivity() {
+class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
 
     private val _pendingDeepLink = MutableStateFlow<PendingDeepLink?>(null)
     private var deepLinkSequence: Long = 0L
+
+    private var pendingRazorpaySubscriptionId: String? = null
+    private var onRazorpayPaymentSuccessCallback: ((subscriptionId: String, paymentId: String) -> Unit)? = null
+    private var onRazorpayPaymentErrorCallback: ((reason: String) -> Unit)? = null
+    private var onRazorpayPaymentDismissCallback: (() -> Unit)? = null
+
+    fun registerRazorpayCallbacks(
+        subscriptionId: String,
+        onSuccess: (subscriptionId: String, paymentId: String) -> Unit,
+        onError: (reason: String) -> Unit,
+        onDismiss: () -> Unit,
+    ) {
+        pendingRazorpaySubscriptionId = subscriptionId
+        onRazorpayPaymentSuccessCallback = onSuccess
+        onRazorpayPaymentErrorCallback = onError
+        onRazorpayPaymentDismissCallback = onDismiss
+    }
+
+    fun clearRazorpayCallbacks(subscriptionId: String? = null) {
+        if (subscriptionId == null || pendingRazorpaySubscriptionId == subscriptionId) {
+            pendingRazorpaySubscriptionId = null
+            onRazorpayPaymentSuccessCallback = null
+            onRazorpayPaymentErrorCallback = null
+            onRazorpayPaymentDismissCallback = null
+        }
+    }
+
+    override fun onPaymentSuccess(razorpayPaymentId: String?, paymentData: PaymentData?) {
+        val subId = pendingRazorpaySubscriptionId
+        val callback = onRazorpayPaymentSuccessCallback
+        clearRazorpayCallbacks()
+        if (subId != null && callback != null) {
+            val resolvedPaymentId = razorpayPaymentId?.trim().takeUnless { it.isNullOrEmpty() }
+                ?: paymentData?.paymentId?.trim().orEmpty()
+            runOnUiThread { callback(subId, resolvedPaymentId) }
+        }
+    }
+
+    override fun onPaymentError(code: Int, response: String?, paymentData: PaymentData?) {
+        val errorCallback = onRazorpayPaymentErrorCallback
+        val dismissCallback = onRazorpayPaymentDismissCallback
+        clearRazorpayCallbacks()
+        runOnUiThread {
+            if (code == Checkout.PAYMENT_CANCELED) {
+                dismissCallback?.invoke()
+            } else {
+                errorCallback?.invoke(RazorpayCheckoutHelper.extractReadableError(code, response))
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -141,10 +195,13 @@ class MainActivity : ComponentActivity() {
         // STEP 1: Mandatory Firebase App Check wiring with launch intent BEFORE setContent or ViewModels
         configureAppCheck(this, intent)
 
-        // STEP 2: Off-main-thread stale temp file sweep so startup stays fast and cache stays bounded
+        // STEP 2: Preload native Razorpay SDK assets safely off the critical path
+        RazorpayCheckoutHelper.preload(applicationContext)
+
+        // STEP 3: Off-main-thread stale temp file sweep so startup stays fast and cache stays bounded
         RuntimeSafetyGuard.sweepStaleTempFilesAsync(applicationContext)
 
-        // STEP 3: Queue cold-launch fasynq:// deep link once (skip on configuration recreation)
+        // STEP 4: Queue cold-launch fasynq:// deep link once (skip on configuration recreation)
         if (savedInstanceState == null) {
             enqueueDeepLinkIfPresent(intent)
         }
@@ -379,24 +436,53 @@ private fun AuthenticatedEveryToolShell(
         }
     }
 
+    val hostActivity = LocalActivity.current as? MainActivity
     val checkoutOrder = activeCheckoutOrder
-    if (checkoutOrder != null && billingConfig.razorpayKeyId.isNotBlank()) {
-        val amountPaise = (checkoutOrder.totalPayableInr * 100.0).toLong().coerceAtLeast(100L)
-        RazorpayCheckoutDialog(
+    DisposableEffect(hostActivity, checkoutOrder?.subscriptionId) {
+        val subId = checkoutOrder?.subscriptionId
+        onDispose {
+            if (subId != null) {
+                hostActivity?.clearRazorpayCallbacks(subId)
+            }
+        }
+    }
+    LaunchedEffect(checkoutOrder?.subscriptionId) {
+        val order = checkoutOrder ?: return@LaunchedEffect
+        if (billingConfig.razorpayKeyId.isBlank()) {
+            accountViewModel.onRazorpayPaymentError("Razorpay Key ID is not configured yet in the Admin Panel.")
+            return@LaunchedEffect
+        }
+        val activity = hostActivity
+        if (activity == null) {
+            accountViewModel.onRazorpayPaymentError("Unable to open Razorpay Checkout right now. Please try again.")
+            return@LaunchedEffect
+        }
+        val amountPaise = (order.totalPayableInr * 100.0).toLong().coerceAtLeast(100L)
+        activity.registerRazorpayCallbacks(
+            subscriptionId = order.subscriptionId,
+            onSuccess = { subId, paymentId ->
+                accountViewModel.onRazorpayPaymentCaptured(subId, paymentId)
+            },
+            onError = accountViewModel::onRazorpayPaymentError,
+            onDismiss = accountViewModel::dismissCheckoutOrder,
+        )
+        val launchRes = RazorpayCheckoutHelper.openNativeCheckout(
+            activity = activity,
             razorpayKeyId = billingConfig.razorpayKeyId,
             paymentMode = billingConfig.razorpayMode,
             amountPaise = amountPaise,
-            subscriptionId = checkoutOrder.subscriptionId,
-            planName = checkoutOrder.planName,
+            subscriptionId = order.subscriptionId,
+            planName = order.planName,
             userName = syncedAccount?.displayName ?: firebaseUser.displayName.orEmpty(),
             userEmail = syncedAccount?.email ?: firebaseUser.email.orEmpty(),
             fsqId = syncedAccount?.fsqId.orEmpty(),
-            onPaymentSuccess = { paymentId ->
-                accountViewModel.onRazorpayPaymentCaptured(checkoutOrder.subscriptionId, paymentId)
-            },
-            onPaymentError = accountViewModel::onRazorpayPaymentError,
-            onDismiss = accountViewModel::dismissCheckoutOrder,
         )
+        launchRes.onFailure { err ->
+            activity.clearRazorpayCallbacks(order.subscriptionId)
+            accountViewModel.onRazorpayPaymentError(
+                err.localizedMessage ?: "Failed to launch Razorpay Checkout.",
+            )
+        }
     }
 
     EveryToolMainShell(

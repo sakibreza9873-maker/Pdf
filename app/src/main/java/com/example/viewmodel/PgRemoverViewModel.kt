@@ -512,7 +512,7 @@ class PgRemoverViewModel(
     fun loadCustomBackground(context: Context, uri: Uri) {
         val appContext = context.applicationContext
         viewModelScope.launch {
-            runCatching {
+            try {
                 val bmp = ImageProcessingEngine.decodeWorkingBitmap(appContext, uri, maxDim = 900)
                 _editorState.update {
                     it.copy(
@@ -521,6 +521,15 @@ class PgRemoverViewModel(
                     )
                 }
                 scheduleRecompose(appContext)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                val msg = if (e is OutOfMemoryError) {
+                    "Custom background image is too large for memory. Pick a smaller image."
+                } else {
+                    e.localizedMessage ?: "Could not load the selected background image."
+                }
+                _exportState.update { it.copy(errorMessage = msg) }
             }
         }
     }
@@ -623,29 +632,41 @@ class PgRemoverViewModel(
 
         recutJob?.cancel()
         recutJob = viewModelScope.launch {
-            delay(110L)
-            val updatedSession = ImageProcessingEngine.removeBackgroundOnDevice(
-                source = s.originalBitmap,
-                sensitivity = clamped,
-                edgeSmooth = _editorState.value.edgeSmooth,
-                sourceUri = s.sourceUri,
-                sourceWidth = s.sourceWidth,
-                sourceHeight = s.sourceHeight,
-            )
-            currentMask?.let { prev ->
-                undoStack = (undoStack + listOf(prev.copyOf())).takeLast(20)
-                redoStack = emptyList()
-            }
-            currentMask = updatedSession.alphaMask.copyOf()
-            _editorState.update {
-                it.copy(
-                    session = updatedSession,
-                    isReCutting = false,
-                    canUndo = undoStack.isNotEmpty(),
-                    canRedo = false,
+            try {
+                delay(110L)
+                val updatedSession = ImageProcessingEngine.removeBackgroundOnDevice(
+                    source = s.originalBitmap,
+                    sensitivity = clamped,
+                    edgeSmooth = _editorState.value.edgeSmooth,
+                    sourceUri = s.sourceUri,
+                    sourceWidth = s.sourceWidth,
+                    sourceHeight = s.sourceHeight,
                 )
+                currentMask?.let { prev ->
+                    undoStack = (undoStack + listOf(prev.copyOf())).takeLast(20)
+                    redoStack = emptyList()
+                }
+                currentMask = updatedSession.alphaMask.copyOf()
+                _editorState.update {
+                    it.copy(
+                        session = updatedSession,
+                        isReCutting = false,
+                        canUndo = undoStack.isNotEmpty(),
+                        canRedo = false,
+                    )
+                }
+                scheduleRecompose(appContext)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                _editorState.update { it.copy(isReCutting = false) }
+                val msg = if (e is OutOfMemoryError) {
+                    "Not enough memory to re-run cutout. Try exporting or selecting a smaller photo."
+                } else {
+                    e.localizedMessage ?: "Could not re-run background removal."
+                }
+                _exportState.update { it.copy(errorMessage = msg) }
             }
-            scheduleRecompose(appContext)
         }
     }
 
@@ -787,21 +808,41 @@ class PgRemoverViewModel(
                         else -> null
                     }
                     if (exp.hdExportEnabled) {
-                        ImageProcessingEngine.composePgHdBitmap(
-                            context = appContext,
-                            session = s,
-                            refinedWorkingMask = refined,
-                            bgMode = targetBgMode,
-                            solidColor = ed.solidColorArgb,
-                            templateResId = tplRes,
-                            customBgBitmap = ed.customBgBitmap,
-                            aspectRatio = ed.aspectRatio,
-                            scalePercent = ed.scalePercent,
-                            cropZoom = ed.cropZoom,
-                            cropOffsetX = ed.cropOffsetX,
-                            cropOffsetY = ed.cropOffsetY,
-                            hdMaxDim = 2400,
-                        )
+                        try {
+                            ImageProcessingEngine.composePgHdBitmap(
+                                context = appContext,
+                                session = s,
+                                refinedWorkingMask = refined,
+                                bgMode = targetBgMode,
+                                solidColor = ed.solidColorArgb,
+                                templateResId = tplRes,
+                                customBgBitmap = ed.customBgBitmap,
+                                aspectRatio = ed.aspectRatio,
+                                scalePercent = ed.scalePercent,
+                                cropZoom = ed.cropZoom,
+                                cropOffsetX = ed.cropOffsetX,
+                                cropOffsetY = ed.cropOffsetY,
+                                hdMaxDim = 2400,
+                            )
+                        } catch (_: OutOfMemoryError) {
+                            System.gc()
+                            withContext(Dispatchers.Default) {
+                                ImageProcessingEngine.composePgBitmap(
+                                    context = appContext,
+                                    original = s.originalBitmap,
+                                    alphaMask = refined,
+                                    bgMode = targetBgMode,
+                                    solidColor = ed.solidColorArgb,
+                                    templateResId = tplRes,
+                                    customBgBitmap = ed.customBgBitmap,
+                                    aspectRatio = ed.aspectRatio,
+                                    scalePercent = ed.scalePercent,
+                                    cropZoom = ed.cropZoom,
+                                    cropOffsetX = ed.cropOffsetX,
+                                    cropOffsetY = ed.cropOffsetY,
+                                )
+                            }
+                        }
                     } else {
                         withContext(Dispatchers.Default) {
                             ImageProcessingEngine.composePgBitmap(
@@ -897,12 +938,19 @@ class PgRemoverViewModel(
                         )
                     }
                 }
-            } catch (e: Exception) {
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
                 ImageProcessingEngine.cleanupStalePgTempFiles(appContext, keepFile = null)
+                val msg = if (e is OutOfMemoryError) {
+                    "Not enough memory for HD export. Turn off HD Export and try again."
+                } else {
+                    e.localizedMessage ?: "Export failed. Please retry."
+                }
                 _exportState.update {
                     it.copy(
                         isExporting = false,
-                        errorMessage = e.localizedMessage ?: "Export failed.",
+                        errorMessage = msg,
                     )
                 }
             }
@@ -1084,9 +1132,14 @@ class PgRemoverViewModel(
                 _navigationEvents.tryEmit(PgNavigationEvent.ProcessingCompleteToEditor)
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
+                val msg = if (e is OutOfMemoryError) {
+                    "This image is too large for available device memory. Please try a smaller photo."
+                } else {
+                    e.localizedMessage ?: "Background removal failed. Please try another image."
+                }
                 _uiState.value = PgRemoverUiState.Error(
-                    message = e.localizedMessage ?: "Background removal failed. Please try another image.",
+                    message = msg,
                     canRetry = true,
                 )
                 _navigationEvents.tryEmit(PgNavigationEvent.BackToSelection)
@@ -1101,39 +1154,50 @@ class PgRemoverViewModel(
 
         recomposeJob?.cancel()
         recomposeJob = viewModelScope.launch {
-            val composed = withContext(Dispatchers.Default) {
-                val refinedMask = if (ed.edgeSmooth > 0 || ed.featherLevel > 0) {
-                    ImageProcessingEngine.applyFeatherAndSmooth(
-                        mask,
-                        s.width,
-                        s.height,
-                        ed.edgeSmooth,
-                        ed.featherLevel,
+            try {
+                val composed = withContext(Dispatchers.Default) {
+                    val refinedMask = if (ed.edgeSmooth > 0 || ed.featherLevel > 0) {
+                        ImageProcessingEngine.applyFeatherAndSmooth(
+                            mask,
+                            s.width,
+                            s.height,
+                            ed.edgeSmooth,
+                            ed.featherLevel,
+                        )
+                    } else {
+                        mask
+                    }
+                    val tplRes = when (ed.bgMode) {
+                        PgBackgroundMode.TEMPLATE_STUDIO -> R.drawable.img_bg_studio_minimal_1795492297797
+                        PgBackgroundMode.TEMPLATE_GRADIENT -> R.drawable.img_bg_gradient_mesh_1795492263431
+                        else -> null
+                    }
+                    ImageProcessingEngine.composePgBitmap(
+                        context = appContext,
+                        original = s.originalBitmap,
+                        alphaMask = refinedMask,
+                        bgMode = ed.bgMode,
+                        solidColor = ed.solidColorArgb,
+                        templateResId = tplRes,
+                        customBgBitmap = ed.customBgBitmap,
+                        aspectRatio = ed.aspectRatio,
+                        scalePercent = ed.scalePercent,
+                        cropZoom = ed.cropZoom,
+                        cropOffsetX = ed.cropOffsetX,
+                        cropOffsetY = ed.cropOffsetY,
                     )
+                }
+                _editorState.update { it.copy(renderedBitmap = composed) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Throwable) {
+                val msg = if (e is OutOfMemoryError) {
+                    "Low memory while refreshing preview. Try reducing crop zoom or exporting now."
                 } else {
-                    mask
+                    e.localizedMessage ?: "Preview refresh failed. Please retry."
                 }
-                val tplRes = when (ed.bgMode) {
-                    PgBackgroundMode.TEMPLATE_STUDIO -> R.drawable.img_bg_studio_minimal_1795492297797
-                    PgBackgroundMode.TEMPLATE_GRADIENT -> R.drawable.img_bg_gradient_mesh_1795492263431
-                    else -> null
-                }
-                ImageProcessingEngine.composePgBitmap(
-                    context = appContext,
-                    original = s.originalBitmap,
-                    alphaMask = refinedMask,
-                    bgMode = ed.bgMode,
-                    solidColor = ed.solidColorArgb,
-                    templateResId = tplRes,
-                    customBgBitmap = ed.customBgBitmap,
-                    aspectRatio = ed.aspectRatio,
-                    scalePercent = ed.scalePercent,
-                    cropZoom = ed.cropZoom,
-                    cropOffsetX = ed.cropOffsetX,
-                    cropOffsetY = ed.cropOffsetY,
-                )
+                _exportState.update { it.copy(errorMessage = msg) }
             }
-            _editorState.update { it.copy(renderedBitmap = composed) }
         }
     }
 

@@ -9,10 +9,6 @@ object AdMobConfig {
     const val REWARDED_AD_UNIT_ID: String = "ca-app-pub-6456074893794695/5529952753"
     const val APP_OPEN_AD_UNIT_ID: String = "ca-app-pub-6456074893794695/5915151479"
 
-    /** Official Google AdMob Test Ad Unit IDs used for testing/debug builds and TEST mode. */
-    const val TEST_APP_OPEN_AD_UNIT_ID: String = "ca-app-pub-3940256099942544/9257395921"
-    const val TEST_REWARDED_AD_UNIT_ID: String = "ca-app-pub-3940256099942544/5224354917"
-
     /** 2-minute (120,000 ms) Rewarded Pass granting unlimited tool & input selection access. */
     const val REWARDED_PASS_DURATION_MS: Long = 120_000L
 

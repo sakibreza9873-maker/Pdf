@@ -1,29 +1,14 @@
 package com.example.data.billing
 
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
-import android.webkit.JavascriptInterface
-import android.webkit.WebResourceRequest
-import android.webkit.WebSettings
-import android.webkit.WebView
-import android.webkit.WebViewClient
-import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
-import androidx.compose.runtime.Composable
-import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
-import com.example.ui.theme.StudioGlass
+import com.razorpay.Checkout
 import org.json.JSONObject
 
 /**
- * Razorpay Checkout & Pending Subscription Email Report helper.
+ * Native Razorpay Android SDK (com.razorpay:checkout:1.6.41) & Pending Subscription Email Report helper.
  *
  * Security boundary:
  * - Uses ONLY the public Razorpay Key ID (rzp_test_... or rzp_live_...) configured in Admin Panel.
@@ -31,6 +16,128 @@ import org.json.JSONObject
  *   signature HMAC-SHA256 verification happens strictly server-side / via Admin review.
  */
 object RazorpayCheckoutHelper {
+
+    fun preload(context: Context) {
+        runCatching {
+            Checkout.preload(context.applicationContext)
+        }
+    }
+
+    fun isValidPublicKeyId(keyId: String): Boolean {
+        val trimmed = keyId.trim()
+        return (trimmed.startsWith("rzp_test_") || trimmed.startsWith("rzp_live_")) && trimmed.length >= 14
+    }
+
+    fun buildCheckoutOptions(
+        paymentMode: String,
+        amountPaise: Long,
+        subscriptionId: String,
+        planName: String,
+        userName: String,
+        userEmail: String,
+        fsqId: String,
+    ): JSONObject {
+        val safeAmount = amountPaise.coerceAtLeast(100L)
+        return JSONObject().apply {
+            put("name", "Fasynq · Minesaf.in")
+            put("description", "$planName ($subscriptionId)")
+            put("currency", "INR")
+            put("amount", safeAmount)
+            put("send_sms_hash", true)
+            put(
+                "prefill",
+                JSONObject().apply {
+                    val cleanName = userName.trim().take(60)
+                    val cleanEmail = userEmail.trim().take(120)
+                    if (cleanName.isNotEmpty()) put("name", cleanName)
+                    if (cleanEmail.isNotEmpty()) put("email", cleanEmail)
+                },
+            )
+            put(
+                "notes",
+                JSONObject().apply {
+                    put("subscription_id", subscriptionId)
+                    put("fsq_id", fsqId)
+                    put("payment_mode", paymentMode)
+                },
+            )
+            put(
+                "retry",
+                JSONObject().apply {
+                    put("enabled", true)
+                    put("max_count", 3)
+                },
+            )
+            put(
+                "theme",
+                JSONObject().apply {
+                    put("color", "#14B8A6")
+                },
+            )
+        }
+    }
+
+    fun openNativeCheckout(
+        activity: Activity,
+        razorpayKeyId: String,
+        paymentMode: String,
+        amountPaise: Long,
+        subscriptionId: String,
+        planName: String,
+        userName: String,
+        userEmail: String,
+        fsqId: String,
+    ): Result<Unit> {
+        val cleanKey = razorpayKeyId.trim()
+        if (!isValidPublicKeyId(cleanKey)) {
+            return Result.failure(
+                IllegalArgumentException(
+                    "Invalid Razorpay Public Key ID. Set a valid rzp_test_... or rzp_live_... Key ID in the Admin Panel.",
+                ),
+            )
+        }
+        return runCatching {
+            val checkout = Checkout()
+            checkout.setKeyID(cleanKey)
+            val options = buildCheckoutOptions(
+                paymentMode = paymentMode,
+                amountPaise = amountPaise,
+                subscriptionId = subscriptionId,
+                planName = planName,
+                userName = userName,
+                userEmail = userEmail,
+                fsqId = fsqId,
+            )
+            checkout.open(activity, options)
+        }
+    }
+
+    fun extractReadableError(code: Int, rawResponse: String?): String {
+        if (code == Checkout.PAYMENT_CANCELED) {
+            return "Payment cancelled. Your pending order ($code) remains in Subscription History if you need support."
+        }
+        if (code == Checkout.NETWORK_ERROR) {
+            return "Network error during Razorpay checkout. Please check your internet connection and retry."
+        }
+        if (code == Checkout.INVALID_OPTIONS) {
+            return "Razorpay checkout options are invalid. Verify the public Key ID in Admin Panel."
+        }
+        val parsedDesc = rawResponse
+            ?.trim()
+            ?.takeIf { it.startsWith("{") }
+            ?.let { jsonStr ->
+                runCatching {
+                    val root = JSONObject(jsonStr)
+                    val err = root.optJSONObject("error")
+                    err?.optString("description")?.takeIf { it.isNotBlank() }
+                        ?: err?.optString("reason")?.takeIf { it.isNotBlank() }
+                        ?: root.optString("description").takeIf { it.isNotBlank() }
+                }.getOrNull()
+            }
+        return parsedDesc
+            ?: rawResponse?.takeIf { it.isNotBlank() }?.take(160)
+            ?: "Payment did not complete (code $code)."
+    }
 
     fun buildPendingIssueEmailIntent(
         supportEmail: String,
@@ -89,192 +196,4 @@ object RazorpayCheckoutHelper {
             true
         }.getOrDefault(false)
     }
-
-    fun buildRazorpayCheckoutHtml(
-        razorpayKeyId: String,
-        amountPaise: Long,
-        subscriptionId: String,
-        planName: String,
-        userName: String,
-        userEmail: String,
-        fsqId: String,
-    ): String {
-        val optionsJson = JSONObject().apply {
-            put("key", razorpayKeyId.trim())
-            put("amount", amountPaise)
-            put("currency", "INR")
-            put("name", "Fasynq · Minesaf.in")
-            put("description", "$planName ($subscriptionId)")
-            put(
-                "prefill",
-                JSONObject().apply {
-                    put("name", userName.take(60))
-                    put("email", userEmail.take(120))
-                },
-            )
-            put(
-                "notes",
-                JSONObject().apply {
-                    put("subscription_id", subscriptionId)
-                    put("fsq_id", fsqId)
-                },
-            )
-            put(
-                "theme",
-                JSONObject().apply {
-                    put("color", "#14B8A6")
-                },
-            )
-        }.toString()
-
-        return """
-            <!DOCTYPE html>
-            <html>
-            <head>
-              <meta name="viewport" content="width=device-width, initial-scale=1.0">
-              <script src="https://checkout.razorpay.com/v1/checkout.js"></script>
-              <style>
-                body { background: #0B0F17; color: #E2E8F0; font-family: sans-serif; display:flex; align-items:center; justify-content:center; height:100vh; margin:0; text-align:center; }
-              </style>
-            </head>
-            <body>
-              <div>Opening secure Razorpay Checkout...</div>
-              <script>
-                (function() {
-                  try {
-                    var options = $optionsJson;
-                    options.handler = function(response) {
-                      if (window.FasynqPayBridge) {
-                        window.FasynqPayBridge.onPaymentSuccess(response.razorpay_payment_id || "");
-                      }
-                    };
-                    options.modal = {
-                      ondismiss: function() {
-                        if (window.FasynqPayBridge) {
-                          window.FasynqPayBridge.onPaymentDismissed();
-                        }
-                      }
-                    };
-                    var rzp = new Razorpay(options);
-                    rzp.on('payment.failed', function(resp) {
-                      var reason = (resp && resp.error && resp.error.description) ? resp.error.description : "Payment failed";
-                      if (window.FasynqPayBridge) {
-                        window.FasynqPayBridge.onPaymentError(reason);
-                      }
-                    });
-                    rzp.open();
-                  } catch (e) {
-                    if (window.FasynqPayBridge) {
-                      window.FasynqPayBridge.onPaymentError(String(e));
-                    }
-                  }
-                })();
-              </script>
-            </body>
-            </html>
-        """.trimIndent()
-    }
-}
-
-private class FasynqRazorpayBridge(
-    private val onSuccess: (String) -> Unit,
-    private val onError: (String) -> Unit,
-    private val onDismiss: () -> Unit,
-) {
-    @JavascriptInterface
-    fun onPaymentSuccess(paymentId: String) {
-        onSuccess(paymentId)
-    }
-
-    @JavascriptInterface
-    fun onPaymentError(reason: String) {
-        onError(reason)
-    }
-
-    @JavascriptInterface
-    fun onPaymentDismissed() {
-        onDismiss()
-    }
-}
-
-@Composable
-fun RazorpayCheckoutDialog(
-    razorpayKeyId: String,
-    paymentMode: String,
-    amountPaise: Long,
-    subscriptionId: String,
-    planName: String,
-    userName: String,
-    userEmail: String,
-    fsqId: String,
-    onPaymentSuccess: (paymentId: String) -> Unit,
-    onPaymentError: (reason: String) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    val html = RazorpayCheckoutHelper.buildRazorpayCheckoutHtml(
-        razorpayKeyId = razorpayKeyId,
-        amountPaise = amountPaise,
-        subscriptionId = subscriptionId,
-        planName = planName,
-        userName = userName,
-        userEmail = userEmail,
-        fsqId = fsqId,
-    )
-
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        containerColor = StudioGlass.modalContainerColor(),
-        title = {
-            Text(
-                text = "Razorpay Checkout ($paymentMode)",
-                style = MaterialTheme.typography.titleMedium,
-            )
-        },
-        text = {
-            Column(modifier = Modifier.fillMaxWidth()) {
-                AndroidView(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(440.dp),
-                    factory = { ctx ->
-                        WebView(ctx).apply {
-                            settings.javaScriptEnabled = true
-                            settings.domStorageEnabled = true
-                            settings.mixedContentMode = WebSettings.MIXED_CONTENT_NEVER_ALLOW
-                            webViewClient = object : WebViewClient() {
-                                override fun shouldOverrideUrlLoading(
-                                    view: WebView?,
-                                    request: WebResourceRequest?,
-                                ): Boolean {
-                                    val scheme = request?.url?.scheme?.lowercase()
-                                    if (scheme == "upi" || scheme == "intent" || scheme == "tez" || scheme == "phonepe" || scheme == "paytmmp") {
-                                        runCatching {
-                                            ctx.startActivity(Intent(Intent.ACTION_VIEW, request.url))
-                                        }
-                                        return true
-                                    }
-                                    return false
-                                }
-                            }
-                            addJavascriptInterface(
-                                FasynqRazorpayBridge(
-                                    onSuccess = { pid -> post { onPaymentSuccess(pid) } },
-                                    onError = { err -> post { onPaymentError(err) } },
-                                    onDismiss = { post { onDismiss() } },
-                                ),
-                                "FasynqPayBridge",
-                            )
-                            loadDataWithBaseURL("https://checkout.razorpay.com", html, "text/html", "UTF-8", null)
-                        }
-                    },
-                )
-            }
-        },
-        confirmButton = {},
-        dismissButton = {
-            TextButton(onClick = onDismiss) {
-                Text("Close")
-            }
-        },
-    )
 }

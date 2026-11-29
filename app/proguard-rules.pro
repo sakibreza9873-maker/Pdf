@@ -28,6 +28,17 @@
 -keep class com.example.data.referral.** { *; }
 -keep class com.android.billingclient.api.** { *; }
 -keep class com.razorpay.** { *; }
+-keepclassmembers class * implements com.razorpay.PaymentResultListener {
+    public void onPaymentSuccess(java.lang.String);
+    public void onPaymentError(int, java.lang.String);
+}
+-keepclassmembers class * implements com.razorpay.PaymentResultWithDataListener {
+    public void onPaymentSuccess(java.lang.String, com.razorpay.PaymentData);
+    public void onPaymentError(int, java.lang.String, com.razorpay.PaymentData);
+}
+-keepclassmembers class * {
+    @android.webkit.JavascriptInterface <methods>;
+}
 -dontwarn com.android.billingclient.**
 -dontwarn com.razorpay.**
 

@@ -189,6 +189,11 @@ class FasynqCommerceRepository(
                         admobMode = (snap.getString("admobMode")?.takeIf { it in setOf("TEST", "LIVE") }) ?: defaults.admobMode,
                         admobAppOpenId = snap.getString("admobAppOpenId")?.takeIf { it.isNotBlank() } ?: defaults.admobAppOpenId,
                         admobRewardedId = snap.getString("admobRewardedId")?.takeIf { it.isNotBlank() } ?: defaults.admobRewardedId,
+                        rewardedGraceWindowMs = (
+                            (snap.get("rewardedGraceWindowMs") as? Number)?.toLong()
+                                ?: (snap.get("rewardedGraceWindowSec") as? Number)?.toLong()?.times(1000L)
+                                ?: defaults.rewardedGraceWindowMs
+                            ).coerceIn(10_000L, 3_600_000L),
                         fcmSenderId = snap.getString("fcmSenderId")?.takeIf { it.isNotBlank() } ?: defaults.fcmSenderId,
                         notificationApiAppId = snap.getString("notificationApiAppId").orEmpty(),
                     )

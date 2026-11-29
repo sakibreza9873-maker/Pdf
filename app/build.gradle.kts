@@ -16,8 +16,8 @@ android {
     applicationId = "com.minesaf.everytool"
     minSdk = 24
     targetSdk = 36
-    versionCode = 2
-    versionName = "1.1"
+    versionCode = 3
+    versionName = "1.2"
 
     // Deterministic BuildConfig artifact metadata (avoids reading build outputs or wall-clock
     // time during Gradle configuration, keeping Configuration Cache & KSP fast across APK/AAB builds).
@@ -78,6 +78,9 @@ android {
     localeFilters += setOf("en")
   }
   packaging {
+    jniLibs {
+      useLegacyPackaging = false
+    }
     resources {
       excludes += setOf(
         "/META-INF/{AL2.0,LGPL2.1}",
@@ -89,6 +92,11 @@ android {
         "kotlin-tooling-metadata.json",
       )
     }
+  }
+  bundle {
+    language { enableSplit = true }
+    density { enableSplit = true }
+    abi { enableSplit = true }
   }
   testOptions { unitTests { isIncludeAndroidResources = true } }
   dependenciesInfo {
@@ -133,6 +141,7 @@ dependencies {
   implementation(libs.androidx.navigation.compose)
   implementation(libs.mlkit.text.recognition)
   implementation(libs.play.services.ads)
+  implementation(libs.razorpay.checkout)
   implementation(libs.androidx.room.ktx)
   implementation(libs.androidx.room.runtime)
   implementation(libs.coil.compose)

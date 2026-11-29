@@ -102,6 +102,7 @@ class AccountViewModel(
                 admobMode = cfg.admobMode,
                 liveAppOpenId = cfg.admobAppOpenId,
                 liveRewardedId = cfg.admobRewardedId,
+                rewardedGraceWindowMs = cfg.rewardedGraceWindowMs,
             )
         }
         .stateIn(

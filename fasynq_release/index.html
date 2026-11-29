@@ -5,12 +5,13 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Fasynq Admin Console — Minesaf.in</title>
   <style>
-    :root {
+    /* Blogger-safe isolated styling: all rules scoped strictly under #fasynq-admin-root */
+    #fasynq-admin-root {
       --bg-deep: #0B0F17;
-      --bg-card: rgba(19, 26, 38, 0.78);
+      --bg-card: rgba(19, 26, 38, 0.88);
       --bg-card-solid: #131A26;
-      --border-glass: rgba(20, 184, 166, 0.24);
-      --border-subtle: rgba(148, 163, 184, 0.16);
+      --border-glass: rgba(20, 184, 166, 0.28);
+      --border-subtle: rgba(148, 163, 184, 0.18);
       --teal: #14B8A6;
       --blue: #3B82F6;
       --text-primary: #F1F5F9;
@@ -21,24 +22,49 @@
       --radius-lg: 18px;
       --radius-md: 12px;
       --radius-sm: 8px;
-    }
 
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-
-    body {
+      position: relative;
+      z-index: 10;
+      isolation: isolate;
+      width: 100%;
+      min-height: 100vh;
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Inter, sans-serif;
       background:
         radial-gradient(circle at 12% 10%, rgba(20, 184, 166, 0.18), transparent 38%),
         radial-gradient(circle at 88% 12%, rgba(59, 130, 246, 0.18), transparent 40%),
         var(--bg-deep);
       color: var(--text-primary);
-      min-height: 100vh;
       line-height: 1.5;
+      font-size: 14px;
+      text-align: left;
+      overflow-x: hidden;
     }
 
-    .hidden { display: none !important; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      background: #0B0F17;
+    }
 
-    .glass-card {
+    #fasynq-admin-root *,
+    #fasynq-admin-root *::before,
+    #fasynq-admin-root *::after {
+      box-sizing: border-box;
+    }
+
+    #fasynq-admin-root h1,
+    #fasynq-admin-root h2,
+    #fasynq-admin-root h3,
+    #fasynq-admin-root p {
+      margin: 0;
+      color: inherit;
+    }
+
+    #fasynq-admin-root .hidden {
+      display: none !important;
+    }
+
+    #fasynq-admin-root .glass-card {
       background: var(--bg-card);
       border: 1px solid var(--border-glass);
       border-radius: var(--radius-lg);
@@ -48,7 +74,7 @@
       padding: 20px;
     }
 
-    .btn {
+    #fasynq-admin-root .btn {
       display: inline-flex;
       align-items: center;
       justify-content: center;
@@ -57,42 +83,55 @@
       padding: 8px 16px;
       border-radius: var(--radius-sm);
       border: 1px solid var(--border-subtle);
-      background: rgba(255, 255, 255, 0.05);
+      background: rgba(255, 255, 255, 0.06);
       color: var(--text-primary);
       font-size: 13px;
       font-weight: 600;
+      font-family: inherit;
+      line-height: 1.2;
+      text-decoration: none;
       cursor: pointer;
       transition: all 0.16s ease;
+      appearance: none;
+      -webkit-appearance: none;
     }
 
-    .btn:hover { border-color: var(--teal); background: rgba(20, 184, 166, 0.14); }
-    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
-    .btn-primary {
+    #fasynq-admin-root .btn:hover { border-color: var(--teal); background: rgba(20, 184, 166, 0.14); }
+    #fasynq-admin-root .btn:disabled { opacity: 0.55; cursor: not-allowed; }
+    #fasynq-admin-root .btn-primary {
       background: linear-gradient(135deg, var(--teal), var(--blue));
       border-color: transparent;
       color: #061018;
     }
-    .btn-primary:hover { filter: brightness(1.08); background: linear-gradient(135deg, var(--teal), var(--blue)); }
-    .btn-danger { border-color: rgba(239, 68, 68, 0.45); color: #FCA5A5; background: rgba(239, 68, 68, 0.12); }
-    .btn-danger:hover { border-color: var(--danger); background: rgba(239, 68, 68, 0.24); }
-    .btn-sm { min-height: 32px; padding: 4px 10px; font-size: 12px; }
+    #fasynq-admin-root .btn-primary:hover { filter: brightness(1.08); background: linear-gradient(135deg, var(--teal), var(--blue)); }
+    #fasynq-admin-root .btn-danger { border-color: rgba(239, 68, 68, 0.45); color: #FCA5A5; background: rgba(239, 68, 68, 0.12); }
+    #fasynq-admin-root .btn-danger:hover { border-color: var(--danger); background: rgba(239, 68, 68, 0.24); }
+    #fasynq-admin-root .btn-sm { min-height: 32px; padding: 4px 10px; font-size: 12px; }
 
-    input, select, textarea {
+    #fasynq-admin-root input,
+    #fasynq-admin-root select,
+    #fasynq-admin-root textarea {
+      display: block;
       width: 100%;
+      max-width: 100%;
       padding: 10px 12px;
       border-radius: var(--radius-sm);
       border: 1px solid var(--border-subtle);
-      background: rgba(11, 15, 23, 0.75);
+      background: rgba(11, 15, 23, 0.85);
       color: var(--text-primary);
-      font-size: 13px;
+      font-size: 14px;
       font-family: inherit;
+      line-height: 1.4;
+      margin: 0;
     }
-    input:focus, select:focus, textarea:focus {
+    #fasynq-admin-root input:focus,
+    #fasynq-admin-root select:focus,
+    #fasynq-admin-root textarea:focus {
       outline: none;
       border-color: var(--teal);
-      box-shadow: 0 0 0 2px rgba(20, 184, 166, 0.2);
+      box-shadow: 0 0 0 2px rgba(20, 184, 166, 0.22);
     }
-    label {
+    #fasynq-admin-root label {
       display: block;
       font-size: 12px;
       font-weight: 600;
@@ -100,29 +139,32 @@
       margin-bottom: 5px;
     }
 
-    /* Login Screen */
-    .login-wrap {
+    /* Login Screen — locked visible & centered even inside Blogger post/page wrappers */
+    #fasynq-admin-root .login-wrap {
       min-height: 100vh;
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 24px;
+      padding: 24px 16px;
+      visibility: visible;
+      opacity: 1;
     }
-    .login-box {
+    #fasynq-admin-root .login-box {
       width: 100%;
-      max-width: 440px;
+      max-width: 450px;
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 14px;
     }
-    .brand-mark {
+    #fasynq-admin-root .brand-mark {
       display: flex;
       align-items: center;
       gap: 12px;
     }
-    .brand-icon {
+    #fasynq-admin-root .brand-icon {
       width: 44px;
       height: 44px;
+      flex-shrink: 0;
       border-radius: 12px;
       background: linear-gradient(135deg, var(--teal), var(--blue));
       display: flex;
@@ -133,26 +175,46 @@
       font-size: 18px;
       letter-spacing: -0.5px;
     }
-    .pwd-field {
+    #fasynq-admin-root .pwd-field {
       position: relative;
       display: flex;
       align-items: center;
     }
-    .pwd-field input { padding-right: 72px; }
-    .pwd-toggle {
+    #fasynq-admin-root .pwd-field input { padding-right: 72px; }
+    #fasynq-admin-root .pwd-toggle {
       position: absolute;
       right: 6px;
       background: transparent;
       border: none;
       color: var(--teal);
       font-size: 12px;
-      font-weight: 600;
+      font-weight: 700;
       cursor: pointer;
-      padding: 6px 8px;
+      padding: 6px 10px;
+      min-height: 32px;
+    }
+
+    #fasynq-admin-root .sdk-status-bar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      padding: 8px 12px;
+      border-radius: var(--radius-sm);
+      font-size: 12px;
+      font-weight: 600;
+      background: rgba(20, 184, 166, 0.12);
+      border: 1px solid rgba(20, 184, 166, 0.32);
+      color: #99F6E4;
+    }
+    #fasynq-admin-root .sdk-status-bar.is-error {
+      background: rgba(239, 68, 68, 0.14);
+      border-color: rgba(239, 68, 68, 0.45);
+      color: #FCA5A5;
     }
 
     /* Main Shell */
-    .topbar {
+    #fasynq-admin-root .topbar {
       position: sticky;
       top: 0;
       z-index: 20;
@@ -161,12 +223,12 @@
       align-items: center;
       justify-content: space-between;
       gap: 12px;
-      padding: 14px 24px;
-      background: rgba(11, 15, 23, 0.86);
+      padding: 14px 20px;
+      background: rgba(11, 15, 23, 0.92);
       border-bottom: 1px solid var(--border-subtle);
       backdrop-filter: blur(16px);
     }
-    .status-pill {
+    #fasynq-admin-root .status-pill {
       display: inline-flex;
       align-items: center;
       gap: 8px;
@@ -178,7 +240,7 @@
       border: 1px solid rgba(16, 185, 129, 0.35);
       color: #6EE7B7;
     }
-    .status-dot {
+    #fasynq-admin-root .status-dot {
       width: 8px;
       height: 8px;
       border-radius: 50%;
@@ -186,74 +248,80 @@
       box-shadow: 0 0 8px var(--success);
     }
 
-    .nav-tabs {
+    #fasynq-admin-root .nav-tabs {
       display: flex;
       flex-wrap: wrap;
       gap: 8px;
-      padding: 16px 24px 0;
+      padding: 16px 20px 0;
     }
-    .tab-btn {
-      padding: 10px 16px;
+    #fasynq-admin-root .tab-btn {
+      padding: 10px 14px;
       border-radius: var(--radius-md);
       border: 1px solid var(--border-subtle);
-      background: rgba(19, 26, 38, 0.65);
+      background: rgba(19, 26, 38, 0.72);
       color: var(--text-muted);
       font-size: 13px;
       font-weight: 600;
+      font-family: inherit;
       cursor: pointer;
     }
-    .tab-btn.active {
+    #fasynq-admin-root .tab-btn.active {
       color: #061018;
       background: linear-gradient(135deg, var(--teal), var(--blue));
       border-color: transparent;
     }
 
-    .container {
+    #fasynq-admin-root .container {
       max-width: 1360px;
+      width: 100%;
       margin: 0 auto;
-      padding: 20px 24px 48px;
+      padding: 20px 20px 48px;
       display: flex;
       flex-direction: column;
       gap: 20px;
     }
 
-    .metrics-grid {
+    #fasynq-admin-root .metrics-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
-      gap: 14px;
+      grid-template-columns: repeat(auto-fit, minmax(165px, 1fr));
+      gap: 12px;
     }
-    .metric-card {
+    #fasynq-admin-root .metric-card {
       padding: 16px;
       border-radius: var(--radius-md);
       background: var(--bg-card);
       border: 1px solid var(--border-glass);
     }
-    .metric-label { font-size: 12px; color: var(--text-muted); }
-    .metric-value { font-size: 26px; font-weight: 700; margin-top: 4px; color: var(--text-primary); }
-    .metric-sub { font-size: 11px; color: var(--teal); margin-top: 2px; }
+    #fasynq-admin-root .metric-label { font-size: 12px; color: var(--text-muted); }
+    #fasynq-admin-root .metric-value { font-size: 26px; font-weight: 700; margin-top: 4px; color: var(--text-primary); }
+    #fasynq-admin-root .metric-sub { font-size: 11px; color: var(--teal); margin-top: 2px; }
 
-    .grid-2 {
+    #fasynq-admin-root .grid-2 {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(340px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(290px, 1fr));
       gap: 16px;
     }
-    .form-grid {
+    #fasynq-admin-root .form-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+      grid-template-columns: repeat(auto-fit, minmax(185px, 1fr));
       gap: 12px;
     }
 
-    .table-wrap { overflow-x: auto; margin-top: 12px; }
-    table { width: 100%; border-collapse: collapse; font-size: 13px; }
-    th, td {
+    #fasynq-admin-root .table-wrap { overflow-x: auto; margin-top: 12px; -webkit-overflow-scrolling: touch; }
+    #fasynq-admin-root table { width: 100%; border-collapse: collapse; font-size: 13px; background: transparent; }
+    #fasynq-admin-root th,
+    #fasynq-admin-root td {
       text-align: left;
       padding: 10px 12px;
+      border: none;
       border-bottom: 1px solid var(--border-subtle);
       vertical-align: top;
+      color: var(--text-primary);
+      background: transparent;
     }
-    th { color: var(--text-muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
-    tr:hover td { background: rgba(20, 184, 166, 0.05); }
-    mark.search-hl {
+    #fasynq-admin-root th { color: var(--text-muted); font-size: 11px; text-transform: uppercase; letter-spacing: 0.05em; }
+    #fasynq-admin-root tr:hover td { background: rgba(20, 184, 166, 0.05); }
+    #fasynq-admin-root mark.search-hl {
       background: rgba(20, 184, 166, 0.3);
       color: #CCFBF1;
       border-radius: 4px;
@@ -261,7 +329,7 @@
       box-shadow: inset 0 0 0 1px rgba(94, 234, 212, 0.45);
     }
 
-    .badge {
+    #fasynq-admin-root .badge {
       display: inline-block;
       padding: 3px 9px;
       border-radius: 999px;
@@ -269,13 +337,13 @@
       font-weight: 700;
       border: 1px solid var(--border-subtle);
     }
-    .badge-pro { background: rgba(20, 184, 166, 0.16); color: #5EEAD4; border-color: rgba(20, 184, 166, 0.4); }
-    .badge-free { background: rgba(148, 163, 184, 0.12); color: #CBD5E1; }
-    .badge-warn { background: rgba(245, 158, 11, 0.16); color: #FCD34D; border-color: rgba(245, 158, 11, 0.4); }
-    .badge-danger { background: rgba(239, 68, 68, 0.16); color: #FCA5A5; border-color: rgba(239, 68, 68, 0.4); }
+    #fasynq-admin-root .badge-pro { background: rgba(20, 184, 166, 0.16); color: #5EEAD4; border-color: rgba(20, 184, 166, 0.4); }
+    #fasynq-admin-root .badge-free { background: rgba(148, 163, 184, 0.12); color: #CBD5E1; }
+    #fasynq-admin-root .badge-warn { background: rgba(245, 158, 11, 0.16); color: #FCD34D; border-color: rgba(245, 158, 11, 0.4); }
+    #fasynq-admin-root .badge-danger { background: rgba(239, 68, 68, 0.16); color: #FCA5A5; border-color: rgba(239, 68, 68, 0.4); }
 
-    .actions-row { display: flex; flex-wrap: wrap; gap: 6px; }
-    .section-head {
+    #fasynq-admin-root .actions-row { display: flex; flex-wrap: wrap; gap: 6px; }
+    #fasynq-admin-root .section-head {
       display: flex;
       flex-wrap: wrap;
       align-items: center;
@@ -283,14 +351,16 @@
       gap: 12px;
       margin-bottom: 12px;
     }
-    .section-title { font-size: 16px; font-weight: 700; }
-    .muted { font-size: 12px; color: var(--text-muted); }
+    #fasynq-admin-root .section-title { font-size: 16px; font-weight: 700; color: var(--text-primary); }
+    #fasynq-admin-root .muted { font-size: 12px; color: var(--text-muted); }
 
-    .toast {
+    #fasynq-admin-root .toast {
       position: fixed;
       bottom: 20px;
       right: 20px;
-      z-index: 99;
+      left: auto;
+      max-width: calc(100vw - 32px);
+      z-index: 9999;
       padding: 12px 18px;
       border-radius: var(--radius-md);
       background: #0F172A;
@@ -298,20 +368,20 @@
       color: var(--text-primary);
       font-size: 13px;
       font-weight: 600;
-      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.5);
+      box-shadow: 0 12px 32px rgba(0, 0, 0, 0.55);
     }
 
-    .modal-backdrop {
+    #fasynq-admin-root .modal-backdrop {
       position: fixed;
       inset: 0;
-      z-index: 60;
-      background: rgba(3, 7, 15, 0.78);
+      z-index: 9990;
+      background: rgba(3, 7, 15, 0.8);
       display: flex;
       align-items: center;
       justify-content: center;
-      padding: 20px;
+      padding: 16px;
     }
-    .modal-card {
+    #fasynq-admin-root .modal-card {
       width: 100%;
       max-width: 480px;
       background: var(--bg-card-solid);
@@ -322,16 +392,16 @@
       flex-direction: column;
       gap: 14px;
     }
-    .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
-    .error-banner {
+    #fasynq-admin-root .modal-actions { display: flex; justify-content: flex-end; gap: 8px; margin-top: 8px; }
+    #fasynq-admin-root .error-banner {
       padding: 10px 12px;
       border-radius: var(--radius-sm);
       background: rgba(239, 68, 68, 0.14);
-      border: 1px solid rgba(239, 68, 68, 0.4);
+      border: 1px solid rgba(239, 68, 68, 0.45);
       color: #FCA5A5;
       font-size: 12px;
     }
-    .security-note {
+    #fasynq-admin-root .security-note {
       padding: 10px 12px;
       border-radius: var(--radius-sm);
       background: rgba(59, 130, 246, 0.12);
@@ -339,9 +409,18 @@
       color: #BFDBFE;
       font-size: 12px;
     }
+
+    @media (max-width: 640px) {
+      #fasynq-admin-root .glass-card { padding: 16px; }
+      #fasynq-admin-root .topbar { padding: 12px 14px; }
+      #fasynq-admin-root .nav-tabs { padding: 12px 14px 0; }
+      #fasynq-admin-root .container { padding: 14px 14px 40px; }
+      #fasynq-admin-root .toast { left: 16px; right: 16px; bottom: 16px; }
+    }
   </style>
 </head>
 <body>
+<div id="fasynq-admin-root" class="fq-root">
 
   <!-- AUTH / LOGIN SCREEN -->
   <section id="loginView" class="login-wrap">
@@ -350,14 +429,19 @@
         <div class="brand-icon">FQ</div>
         <div>
           <h1 style="font-size: 19px; font-weight: 700;">Fasynq Admin Panel</h1>
-          <p class="muted">Minesaf.in · Package in.minesaf.everytool</p>
+          <p class="muted">Minesaf.in · Real-Time Firebase Console</p>
         </div>
+      </div>
+
+      <div id="sdkStatusBar" class="sdk-status-bar">
+        <span id="sdkStatusText">Initializing Firebase SDK...</span>
+        <button type="button" id="retrySdkBtn" class="btn btn-sm hidden">Retry</button>
       </div>
 
       <div id="loginError" class="error-banner hidden"></div>
       <div id="loginStatusCard" class="security-note hidden" style="display:flex; flex-direction:column; gap:8px;"></div>
 
-      <form id="loginForm" style="display:flex; flex-direction:column; gap:12px;">
+      <form id="loginForm" novalidate style="display:flex; flex-direction:column; gap:12px;">
         <div>
           <label for="adminUserId">Admin Email or User ID</label>
           <input id="adminUserId" type="text" placeholder="meetfreeblog@gmail.com or 9826sakib" autocomplete="username" required />
@@ -366,7 +450,7 @@
           <label for="adminPassword">Password</label>
           <div class="pwd-field">
             <input id="adminPassword" type="password" placeholder="Enter your Firebase Auth Password" autocomplete="current-password" required />
-            <button type="button" id="togglePwdBtn" class="pwd-toggle">Show</button>
+            <button type="button" id="togglePwdBtn" class="pwd-toggle" aria-label="Toggle password visibility">Show</button>
           </div>
         </div>
         <button type="submit" id="loginSubmitBtn" class="btn btn-primary" style="width:100%;">Sign In with Email &amp; Password</button>
@@ -582,10 +666,9 @@
               </select>
             </div>
             <div>
-              <label for="cfgAdmobMode">AdMob Mode (Test vs Live)</label>
+              <label for="cfgAdmobMode">AdMob Mode</label>
               <select id="cfgAdmobMode">
                 <option value="LIVE">LIVE (Production Unit IDs)</option>
-                <option value="TEST">TEST (Google Official Test Ads)</option>
               </select>
             </div>
             <div>
@@ -595,6 +678,10 @@
             <div>
               <label for="cfgAdmobRewardedId">AdMob Rewarded Ad Unit ID</label>
               <input id="cfgAdmobRewardedId" type="text" value="ca-app-pub-6456074893794695/5529952753" />
+            </div>
+            <div>
+              <label for="cfgGraceWindowSec">Rewarded Ad Grace Window (Seconds)</label>
+              <input id="cfgGraceWindowSec" type="number" min="10" max="3600" value="120" />
             </div>
             <div>
               <label for="cfgFcmSenderId">Firebase Messaging Sender ID</label>
@@ -834,33 +921,122 @@
 
   <!-- TOAST -->
   <div id="toastEl" class="toast hidden"></div>
+</div><!-- /#fasynq-admin-root -->
+
+  <!-- Immediate Blogger-safe non-module bootstrap: ensures password toggle, form safety & visible SDK error reporting -->
+  <script>
+    (function () {
+      window.__fasynqSdkReady = false;
+      var root = document.getElementById("fasynq-admin-root");
+      if (!root) return;
+
+      var pwdInput = document.getElementById("adminPassword");
+      var toggleBtn = document.getElementById("togglePwdBtn");
+      if (pwdInput && toggleBtn) {
+        toggleBtn.addEventListener("click", function () {
+          var show = pwdInput.type === "password";
+          pwdInput.type = show ? "text" : "password";
+          toggleBtn.textContent = show ? "Hide" : "Show";
+        });
+      }
+
+      var loginForm = document.getElementById("loginForm");
+      if (loginForm) {
+        loginForm.addEventListener("submit", function (e) {
+          if (!window.__fasynqSdkReady) {
+            e.preventDefault();
+            var errBox = document.getElementById("loginError");
+            if (errBox) {
+              errBox.textContent = "Firebase SDK is still initializing or blocked on this page. Wait a moment or tap Retry above.";
+              errBox.classList.remove("hidden");
+            }
+          }
+        });
+      }
+
+      window.__fasynqSetSdkStatus = function (text, isError, showRetry) {
+        var bar = document.getElementById("sdkStatusBar");
+        var label = document.getElementById("sdkStatusText");
+        var retryBtn = document.getElementById("retrySdkBtn");
+        if (label) label.textContent = text;
+        if (bar) bar.classList.toggle("is-error", Boolean(isError));
+        if (retryBtn) retryBtn.classList.toggle("hidden", !showRetry);
+      };
+
+      var retryBtn = document.getElementById("retrySdkBtn");
+      if (retryBtn) {
+        retryBtn.addEventListener("click", function () {
+          if (typeof window.__fasynqRetryBoot === "function") {
+            window.__fasynqRetryBoot();
+          } else {
+            window.location.reload();
+          }
+        });
+      }
+
+      window.__fasynqSdkWatchdog = setTimeout(function () {
+        if (!window.__fasynqSdkReady) {
+          window.__fasynqSetSdkStatus("Firebase SDK failed to load (blocked or offline).", true, true);
+          var errBox = document.getElementById("loginError");
+          if (errBox) {
+            errBox.textContent = "Could not load Firebase Web SDK from gstatic.com. Check your internet connection, disable strict script blockers, or ensure Blogger theme allows module scripts, then click Retry.";
+            errBox.classList.remove("hidden");
+          }
+        }
+      }, 12000);
+    })();
+  </script>
 
   <script type="module">
-    import { initializeApp, deleteApp } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-app.js";
-    import {
-      getAuth,
-      signInWithEmailAndPassword,
-      signInWithPopup,
-      GoogleAuthProvider,
-      sendEmailVerification,
-      sendPasswordResetEmail,
-      signOut,
-      onAuthStateChanged,
-    } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-auth.js";
-    import {
-      getFirestore,
-      collection,
-      doc,
-      getDoc,
-      getDocs,
-      setDoc,
-      updateDoc,
-      deleteDoc,
-      addDoc,
-      onSnapshot,
-      serverTimestamp,
-      increment,
-    } from "https://www.gstatic.com/firebasejs/11.0.2/firebase-firestore.js";
+    const FIREBASE_SDK_VERSIONS = ["11.6.1", "11.0.2"];
+
+    let initializeApp, deleteApp;
+    let getAuth, signInWithEmailAndPassword, signInWithPopup, GoogleAuthProvider, sendEmailVerification, sendPasswordResetEmail, signOut, onAuthStateChanged;
+    let getFirestore, collection, doc, getDoc, getDocs, setDoc, updateDoc, deleteDoc, addDoc, onSnapshot, serverTimestamp, increment;
+
+    async function loadFirebaseModules() {
+      let lastErr = null;
+      for (const ver of FIREBASE_SDK_VERSIONS) {
+        try {
+          const base = `https://www.gstatic.com/firebasejs/${ver}`;
+          const [appMod, authMod, fsMod] = await Promise.all([
+            import(`${base}/firebase-app.js`),
+            import(`${base}/firebase-auth.js`),
+            import(`${base}/firebase-firestore.js`),
+          ]);
+          initializeApp = appMod.initializeApp;
+          deleteApp = appMod.deleteApp;
+          getAuth = authMod.getAuth;
+          signInWithEmailAndPassword = authMod.signInWithEmailAndPassword;
+          signInWithPopup = authMod.signInWithPopup;
+          GoogleAuthProvider = authMod.GoogleAuthProvider;
+          sendEmailVerification = authMod.sendEmailVerification;
+          sendPasswordResetEmail = authMod.sendPasswordResetEmail;
+          signOut = authMod.signOut;
+          onAuthStateChanged = authMod.onAuthStateChanged;
+          getFirestore = fsMod.getFirestore;
+          collection = fsMod.collection;
+          doc = fsMod.doc;
+          getDoc = fsMod.getDoc;
+          getDocs = fsMod.getDocs;
+          setDoc = fsMod.setDoc;
+          updateDoc = fsMod.updateDoc;
+          deleteDoc = fsMod.deleteDoc;
+          addDoc = fsMod.addDoc;
+          onSnapshot = fsMod.onSnapshot;
+          serverTimestamp = fsMod.serverTimestamp;
+          increment = fsMod.increment;
+          return ver;
+        } catch (err) {
+          lastErr = err;
+        }
+      }
+      throw lastErr || new Error("Unable to load Firebase Web SDK from gstatic.com.");
+    }
+
+    function clonePlans(list) {
+      return (Array.isArray(list) ? list : []).map((p) => ({ ...p }));
+    }
 
     const DEFAULT_FIREBASE_CFG = {
       apiKey: "AIzaSyC4dAupm-i_Y56sXmThJ-XsRRvNL1DQN5E",
@@ -886,7 +1062,7 @@
     ];
 
     const DEFAULT_PAGES = {
-      about: { title: "About Fasynq", content: "Fasynq (A Minesaf.in Product, package in.minesaf.everytool) is a privacy-first on-device PDF and Image studio." },
+      about: { title: "About Fasynq", content: "Fasynq (A Minesaf.in Product) is a privacy-first on-device PDF and Image studio." },
       terms: { title: "Terms & Conditions", content: "By using Fasynq, you retain 100% ownership of all documents and images processed locally." },
       disclaimer: { title: "Disclaimer", content: "Fasynq provides document and image utilities on an as-is basis. Always keep backups of critical original files." },
       subscription_policy: { title: "Subscription Policy", content: "Paid plans include applicable GST and processing charges. Buying before expiry queues and extends your plan automatically." },
@@ -923,12 +1099,13 @@
         minBankUpiInr: 1000,
         minUsageDaysForWithdrawal: 15,
         adsEnabled: true,
-        admobMode: "TEST",
+        admobMode: "LIVE",
         admobAppOpenId: "ca-app-pub-6456074893794695/5915151479",
         admobRewardedId: "ca-app-pub-6456074893794695/5529952753",
+        rewardedGraceWindowMs: 120000,
         fcmSenderId: "1085136311581",
         notificationApiAppId: "",
-        plans: structuredClone(DEFAULT_PLANS),
+        plans: clonePlans(DEFAULT_PLANS),
       },
     };
 
@@ -1287,7 +1464,7 @@
             state.billingConfig = {
               ...state.billingConfig,
               ...d,
-              plans: Array.isArray(d.plans) && d.plans.length ? d.plans : structuredClone(DEFAULT_PLANS),
+              plans: Array.isArray(d.plans) && d.plans.length ? clonePlans(d.plans) : clonePlans(DEFAULT_PLANS),
             };
           }
           populateBillingForm();
@@ -1607,9 +1784,13 @@
       document.getElementById("cfgMinBank").value = c.minBankUpiInr ?? 1000;
       document.getElementById("cfgMinUsageDays").value = c.minUsageDaysForWithdrawal ?? 15;
       document.getElementById("cfgAdsEnabled").value = c.adsEnabled === false ? "false" : "true";
-      document.getElementById("cfgAdmobMode").value = c.admobMode === "TEST" ? "TEST" : "LIVE";
+      document.getElementById("cfgAdmobMode").value = "LIVE";
       document.getElementById("cfgAdmobAppOpenId").value = c.admobAppOpenId || "ca-app-pub-6456074893794695/5915151479";
       document.getElementById("cfgAdmobRewardedId").value = c.admobRewardedId || "ca-app-pub-6456074893794695/5529952753";
+      const graceSec = c.rewardedGraceWindowMs
+        ? Math.round(Number(c.rewardedGraceWindowMs) / 1000)
+        : Number(c.rewardedGraceWindowSec ?? 120);
+      document.getElementById("cfgGraceWindowSec").value = Math.min(3600, Math.max(10, graceSec || 120));
       document.getElementById("cfgFcmSenderId").value = c.fcmSenderId || "1085136311581";
       document.getElementById("cfgNotifApiAppId").value = c.notificationApiAppId || "";
     }
@@ -1665,9 +1846,11 @@
           minBankUpiInr: Number(document.getElementById("cfgMinBank").value || 1000),
           minUsageDaysForWithdrawal: Number(document.getElementById("cfgMinUsageDays").value || 15),
           adsEnabled: document.getElementById("cfgAdsEnabled").value !== "false",
-          admobMode: document.getElementById("cfgAdmobMode").value === "TEST" ? "TEST" : "LIVE",
+          admobMode: "LIVE",
           admobAppOpenId: document.getElementById("cfgAdmobAppOpenId").value.trim() || "ca-app-pub-6456074893794695/5915151479",
           admobRewardedId: document.getElementById("cfgAdmobRewardedId").value.trim() || "ca-app-pub-6456074893794695/5529952753",
+          rewardedGraceWindowSec: Math.min(3600, Math.max(10, Number(document.getElementById("cfgGraceWindowSec").value || 120))),
+          rewardedGraceWindowMs: Math.min(3600, Math.max(10, Number(document.getElementById("cfgGraceWindowSec").value || 120))) * 1000,
           fcmSenderId: document.getElementById("cfgFcmSenderId").value.trim() || "1085136311581",
           notificationApiAppId: document.getElementById("cfgNotifApiAppId").value.trim(),
           plans: state.billingConfig.plans.map((p) => ({
@@ -2019,14 +2202,7 @@
       document.getElementById("cmsPageContent").value = page.content || "";
     }
 
-    // Event bindings
-    document.getElementById("togglePwdBtn").addEventListener("click", () => {
-      const inp = document.getElementById("adminPassword");
-      const btn = document.getElementById("togglePwdBtn");
-      const show = inp.type === "password";
-      inp.type = show ? "text" : "password";
-      btn.textContent = show ? "Hide" : "Show";
-    });
+    // Event bindings (togglePwdBtn already wired immediately in Blogger bootstrap)
 
     document.getElementById("saveFbCfgBtn").addEventListener("click", async () => {
       localStorage.setItem("fasynq_fb_projectId", document.getElementById("cfgProjectId").value.trim());
@@ -2264,8 +2440,35 @@
       if (e.target.id === "modalBackdrop") closeModal();
     });
 
-    populateConfigInputs();
-    initFirebase();
+    async function bootAdminPanel() {
+      populateConfigInputs();
+      if (typeof window.__fasynqSetSdkStatus === "function") {
+        window.__fasynqSetSdkStatus("Loading Firebase SDK...", false, false);
+      }
+      try {
+        const sdkVer = await loadFirebaseModules();
+        const ok = await initFirebase();
+        window.__fasynqSdkReady = Boolean(ok);
+        clearTimeout(window.__fasynqSdkWatchdog);
+        if (ok && typeof window.__fasynqSetSdkStatus === "function") {
+          window.__fasynqSetSdkStatus(`Firebase v${sdkVer} Connected · Ready to Sign In`, false, false);
+        } else if (typeof window.__fasynqSetSdkStatus === "function") {
+          window.__fasynqSetSdkStatus("Firebase config incomplete — open settings below.", true, true);
+        }
+      } catch (err) {
+        window.__fasynqSdkReady = false;
+        clearTimeout(window.__fasynqSdkWatchdog);
+        if (typeof window.__fasynqSetSdkStatus === "function") {
+          window.__fasynqSetSdkStatus("Firebase SDK initialization failed.", true, true);
+        }
+        showLoginError(
+          `Firebase SDK load failed: ${err?.message || "Network or script blocker error"}. Ensure gstatic.com is reachable on this browser and tap Retry.`
+        );
+      }
+    }
+
+    window.__fasynqRetryBoot = bootAdminPanel;
+    bootAdminPanel();
   </script>
 </body>
 </html>

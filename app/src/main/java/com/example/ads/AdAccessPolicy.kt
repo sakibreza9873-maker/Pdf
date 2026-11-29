@@ -26,7 +26,7 @@ data class AdAccessSnapshot(
  * - App Open Ad cooldown, background-duration, and external-picker suppression guards.
  */
 class AdAccessPolicy(
-    private val rewardedPassDurationMs: Long = AdMobConfig.REWARDED_PASS_DURATION_MS,
+    private var rewardedPassDurationMs: Long = AdMobConfig.REWARDED_PASS_DURATION_MS,
     private val appOpenCooldownMs: Long = AdMobConfig.APP_OPEN_COOLDOWN_MS,
     private val minBackgroundDurationMs: Long = AdMobConfig.MIN_BACKGROUND_DURATION_FOR_APP_OPEN_MS,
 ) {
@@ -50,6 +50,10 @@ class AdAccessPolicy(
 
     fun setAdFree(adFree: Boolean) {
         isAdFree = adFree
+    }
+
+    fun setRewardedPassDurationMs(durationMs: Long) {
+        rewardedPassDurationMs = durationMs.coerceIn(10_000L, 3_600_000L)
     }
 
     fun activateRewardedPass(nowMs: Long): Long {

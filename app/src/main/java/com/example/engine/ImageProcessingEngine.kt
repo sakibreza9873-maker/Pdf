@@ -7,6 +7,7 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.ColorMatrix
 import android.graphics.ColorMatrixColorFilter
+import android.graphics.ImageDecoder
 import android.graphics.Matrix
 import android.graphics.Paint
 import android.graphics.Rect
@@ -67,19 +68,36 @@ object ImageProcessingEngine {
     suspend fun readOrientedImageBounds(context: Context, uri: Uri): Pair<Int, Int> =
         withContext(Dispatchers.IO) {
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-            val rawW = bounds.outWidth.coerceAtLeast(1)
-            val rawH = bounds.outHeight.coerceAtLeast(1)
-            val orientation = readExifOrientation(context, uri)
-            if (orientation == ExifInterface.ORIENTATION_ROTATE_90 ||
-                orientation == ExifInterface.ORIENTATION_ROTATE_270 ||
-                orientation == ExifInterface.ORIENTATION_TRANSPOSE ||
-                orientation == ExifInterface.ORIENTATION_TRANSVERSE
-            ) {
-                rawH to rawW
-            } else {
-                rawW to rawH
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
             }
+            if (bounds.outWidth > 0 && bounds.outHeight > 0) {
+                val rawW = bounds.outWidth
+                val rawH = bounds.outHeight
+                val orientation = readExifOrientation(context, uri)
+                return@withContext if (orientation == ExifInterface.ORIENTATION_ROTATE_90 ||
+                    orientation == ExifInterface.ORIENTATION_ROTATE_270 ||
+                    orientation == ExifInterface.ORIENTATION_TRANSPOSE ||
+                    orientation == ExifInterface.ORIENTATION_TRANSVERSE
+                ) {
+                    rawH to rawW
+                } else {
+                    rawW to rawH
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                var headerDims: Pair<Int, Int>? = null
+                runCatching {
+                    val src = ImageDecoder.createSource(context.contentResolver, uri)
+                    ImageDecoder.decodeBitmap(src) { decoder, info, _ ->
+                        headerDims = info.size.width.coerceAtLeast(1) to info.size.height.coerceAtLeast(1)
+                        decoder.setTargetSize(16, 16)
+                        decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                    }.recycle()
+                }
+                if (headerDims != null) return@withContext headerDims!!
+            }
+            1 to 1
         }
 
     private fun readExifOrientation(context: Context, uri: Uri): Int {
@@ -116,6 +134,29 @@ object ImageProcessingEngine {
         return rotated
     }
 
+    private fun ensureSoftwareArgb8888(bitmap: Bitmap, maxDim: Int): Bitmap {
+        val currentMax = max(bitmap.width, bitmap.height).coerceAtLeast(1)
+        val scale = min(1f, maxDim.toFloat() / currentMax.toFloat())
+        var result = bitmap
+        if (scale < 0.99f) {
+            val w = max(1, (result.width * scale).roundToInt())
+            val h = max(1, (result.height * scale).roundToInt())
+            val scaled = Bitmap.createScaledBitmap(result, w, h, true)
+            if (scaled !== result) result.recycle()
+            result = scaled
+        }
+        val needsCopy = result.config != Bitmap.Config.ARGB_8888 ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && result.config == Bitmap.Config.HARDWARE)
+        if (needsCopy) {
+            val converted = result.copy(Bitmap.Config.ARGB_8888, false)
+                ?: throw IllegalStateException("Unable to normalize image pixel format for alpha editing.")
+            if (converted !== result) result.recycle()
+            result = converted
+        }
+        result.setHasAlpha(true)
+        return result
+    }
+
     suspend fun decodeWorkingBitmap(context: Context, uri: Uri, maxDim: Int = 960): Bitmap =
         withContext(Dispatchers.IO) {
             RuntimeSafetyGuard.validateUriReadable(context, uri)
@@ -126,10 +167,43 @@ object ImageProcessingEngine {
             }
 
             val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
-            context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
-            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
-                throw IllegalArgumentException("Unsupported or corrupted image file.")
+            runCatching {
+                context.contentResolver.openInputStream(uri)?.use { BitmapFactory.decodeStream(it, null, bounds) }
             }
+
+            // Fallback to ImageDecoder (API 28+) for HEIF/HEIC, animated WebP, or formats BitmapFactory bounds misses
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    val modernDecoded = try {
+                        val source = ImageDecoder.createSource(context.contentResolver, uri)
+                        ImageDecoder.decodeBitmap(source) { decoder, info, _ ->
+                            decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+                            val srcW = info.size.width.coerceAtLeast(1)
+                            val srcH = info.size.height.coerceAtLeast(1)
+                            val sc = min(1f, effectiveMaxDim.toFloat() / max(srcW, srcH).toFloat())
+                            if (sc < 0.99f) {
+                                decoder.setTargetSize(
+                                    max(1, (srcW * sc).roundToInt()),
+                                    max(1, (srcH * sc).roundToInt()),
+                                )
+                            }
+                        }
+                    } catch (_: OutOfMemoryError) {
+                        System.gc()
+                        throw IllegalStateException("Image is too large for device memory. Try a smaller photo.")
+                    } catch (e: Exception) {
+                        throw IllegalArgumentException(
+                            "Unsupported or corrupted image format. Please choose a JPG, PNG, WebP, or HEIC photo.",
+                            e,
+                        )
+                    }
+                    return@withContext ensureSoftwareArgb8888(modernDecoded, effectiveMaxDim)
+                }
+                throw IllegalArgumentException(
+                    "Unsupported or corrupted image file. Please select a valid JPG, PNG, or WebP image.",
+                )
+            }
+
             val orientation = readExifOrientation(context, uri)
             var sample = 1
             while (bounds.outWidth / sample > effectiveMaxDim * 2 || bounds.outHeight / sample > effectiveMaxDim * 2) {
@@ -140,16 +214,19 @@ object ImageProcessingEngine {
                 val opts = BitmapFactory.Options().apply {
                     inSampleSize = sampleSize.coerceAtLeast(1)
                     inPreferredConfig = preferredConfig
+                    inMutable = false
                 }
                 return context.contentResolver.openInputStream(uri)?.use {
                     BitmapFactory.decodeStream(it, null, opts)
-                } ?: throw IllegalStateException("Could not decode image.")
+                } ?: throw IllegalStateException("Could not decode image stream.")
             }
 
+            var targetCap = effectiveMaxDim
             val rawDecoded = try {
                 decodeAttempt(sample, Bitmap.Config.ARGB_8888)
             } catch (_: OutOfMemoryError) {
                 System.gc()
+                targetCap = min(effectiveMaxDim, 768)
                 try {
                     decodeAttempt(sample * 2, Bitmap.Config.RGB_565)
                 } catch (_: OutOfMemoryError) {
@@ -163,19 +240,15 @@ object ImageProcessingEngine {
                 rawDecoded
             }
 
-            val scale = min(1f, effectiveMaxDim.toFloat() / max(decoded.width, decoded.height).toFloat())
             try {
-                if (scale < 0.99f) {
-                    val w = max(1, (decoded.width * scale).roundToInt())
-                    val h = max(1, (decoded.height * scale).roundToInt())
-                    Bitmap.createScaledBitmap(decoded, w, h, true).also { decoded.recycle() }
-                } else if (decoded.config != Bitmap.Config.ARGB_8888) {
-                    decoded.copy(Bitmap.Config.ARGB_8888, false).also { decoded.recycle() }
-                } else {
-                    decoded
-                }
+                ensureSoftwareArgb8888(decoded, targetCap)
             } catch (_: OutOfMemoryError) {
-                decoded
+                System.gc()
+                try {
+                    ensureSoftwareArgb8888(decoded, min(targetCap, 640))
+                } catch (_: OutOfMemoryError) {
+                    throw IllegalStateException("Not enough free memory to prepare this image. Try a smaller photo.")
+                }
             }
         }
 
@@ -243,24 +316,32 @@ object ImageProcessingEngine {
         sourceHeight: Int = source.height,
         onProgress: (Float, String) -> Unit = { _, _ -> },
     ): PgCutoutSession = withContext(Dispatchers.Default) {
-        val w = source.width
-        val h = source.height
+        require(!source.isRecycled && source.width > 0 && source.height > 0) {
+            "Selected image is invalid or unavailable. Please pick another image."
+        }
+
+        // Normalize oversized or non-ARGB_8888 bitmaps defensively before pixel allocation
+        val workingBitmap = normalizeCutoutSource(source, maxDim = 1200)
+        val w = workingBitmap.width
+        val h = workingBitmap.height
         val total = w * h
         val pixels = IntArray(total)
-        source.getPixels(pixels, 0, w, 0, 0, w, h)
+        workingBitmap.getPixels(pixels, 0, w, 0, 0, w, h)
 
-        onProgress(0.20f, "Analyzing perimeter backdrop colors…")
+        onProgress(0.18f, "Analyzing perimeter backdrop colors & edges…")
         var preTransparentCount = 0
         for (i in 0 until total) {
             if (Color.alpha(pixels[i]) < 128) preTransparentCount++
         }
 
-        // Sample perimeter colors (full top, upper 82% of left/right, outer 18% of bottom corners)
+        val edgeMag = computeSobelEdgeMagnitude(pixels, w, h)
+
+        // Sample perimeter colors (full top, upper 84% of left/right, outer 20% of bottom corners)
         val borderSamples = mutableListOf<Int>()
-        val stepX = max(1, w / 32)
-        val stepY = max(1, h / 32)
-        val sideMaxY = max(1, (h * 0.82f).roundToInt())
-        val cornerSpanX = max(1, (w * 0.18f).roundToInt())
+        val stepX = max(1, w / 36)
+        val stepY = max(1, h / 36)
+        val sideMaxY = max(1, (h * 0.84f).roundToInt())
+        val cornerSpanX = max(1, (w * 0.20f).roundToInt())
 
         fun addOpaqueSample(c: Int) {
             if (Color.alpha(c) >= 128) borderSamples.add(c)
@@ -279,43 +360,75 @@ object ImageProcessingEngine {
 
         val anchors = buildBackdropAnchors(pixels, w, h, borderSamples)
 
-        onProgress(0.44f, "Detecting subject contour & removing background…")
+        onProgress(0.42f, "Detecting subject contour & removing background…")
         var isBg = floodFillBackdrop(
             pixels = pixels,
+            edgeMag = edgeMag,
             w = w,
             h = h,
             anchors = anchors,
             sensitivity = sensitivity,
+            protectCenterSubject = false,
         )
 
-        // Over-removal guard: if >92% of opaque pixels were erased, retry once with tighter tolerance
         val opaqueTotal = max(1, total - preTransparentCount)
-        var removedOpaque = 0
-        for (i in 0 until total) {
-            if (isBg[i] && Color.alpha(pixels[i]) >= 128) removedOpaque++
+        fun countRemovedOpaque(mask: BooleanArray): Int {
+            var removed = 0
+            for (i in 0 until total) {
+                if (mask[i] && Color.alpha(pixels[i]) >= 128) removed++
+            }
+            return removed
         }
-        if (removedOpaque > opaqueTotal * 0.92f && sensitivity > 0.14f) {
-            onProgress(0.60f, "Protecting subject details & recalibrating mask…")
-            isBg = floodFillBackdrop(
+
+        var removedOpaque = countRemovedOpaque(isBg)
+        // Over-removal guard: if >90% of opaque pixels were erased, retry with tighter tolerance + center guard
+        if (removedOpaque > opaqueTotal * 0.90f && sensitivity > 0.14f) {
+            onProgress(0.58f, "Protecting subject details & recalibrating mask…")
+            val tighter = floodFillBackdrop(
                 pixels = pixels,
+                edgeMag = edgeMag,
                 w = w,
                 h = h,
                 anchors = anchors,
-                sensitivity = (sensitivity * 0.45f).coerceAtLeast(0.10f),
+                sensitivity = (sensitivity * 0.48f).coerceAtLeast(0.10f),
+                protectCenterSubject = true,
             )
-        } else if (removedOpaque > opaqueTotal * 0.12f) {
+            val tighterRemoved = countRemovedOpaque(tighter)
+            if (tighterRemoved in (opaqueTotal * 0.03f).toInt()..(opaqueTotal * 0.90f).toInt()) {
+                isBg = tighter
+                removedOpaque = tighterRemoved
+            }
+        } else if (removedOpaque < opaqueTotal * 0.04f && preTransparentCount < total * 0.10f) {
+            // Under-removal guard: uneven lighting / textured wall backdrop — retry once with adaptive tolerance
+            onProgress(0.58f, "Calibrating for uneven backdrop lighting…")
+            val wider = floodFillBackdrop(
+                pixels = pixels,
+                edgeMag = edgeMag,
+                w = w,
+                h = h,
+                anchors = anchors,
+                sensitivity = (sensitivity + 0.24f).coerceAtMost(0.76f),
+                protectCenterSubject = true,
+            )
+            val widerRemoved = countRemovedOpaque(wider)
+            if (widerRemoved > removedOpaque && widerRemoved <= opaqueTotal * 0.88f) {
+                isBg = wider
+                removedOpaque = widerRemoved
+            }
+        }
+
+        if (removedOpaque > opaqueTotal * 0.10f && removedOpaque < opaqueTotal * 0.88f) {
             // Detect clean enclosed interior background pockets (e.g. between arm & torso)
-            onProgress(0.64f, "Cleaning enclosed background pockets…")
-            val pocketThreshold = (20f + sensitivity.coerceIn(0.05f, 0.95f) * 42f)
+            onProgress(0.66f, "Cleaning enclosed background pockets…")
+            val pocketThreshold = (20f + sensitivity.coerceIn(0.05f, 0.95f) * 40f)
             val primaryAnchor = anchors.first()
             for (y in 2 until h - 2) {
                 val row = y * w
                 for (x in 2 until w - 2) {
                     val idx = row + x
-                    if (!isBg[idx]) {
+                    if (!isBg[idx] && edgeMag[idx] < 36f) {
                         val c = pixels[idx]
                         if (Color.alpha(c) >= 128 && perceptualDistance(c, primaryAnchor) <= pocketThreshold) {
-                            // Ensure it belongs to a uniform interior region matching the dominant backdrop
                             val similarNeighbors =
                                 (if (perceptualDistance(pixels[idx - 1], primaryAnchor) <= pocketThreshold) 1 else 0) +
                                 (if (perceptualDistance(pixels[idx + 1], primaryAnchor) <= pocketThreshold) 1 else 0) +
@@ -367,16 +480,67 @@ object ImageProcessingEngine {
             alpha = smoothAlphaPass(alpha, w, h)
         }
 
+        workingBitmap.setHasAlpha(true)
         onProgress(1f, "Background removed cleanly")
         PgCutoutSession(
-            originalBitmap = source,
+            originalBitmap = workingBitmap,
             alphaMask = alpha,
             width = w,
             height = h,
             sourceUri = sourceUri,
-            sourceWidth = sourceWidth,
-            sourceHeight = sourceHeight,
+            sourceWidth = sourceWidth.coerceAtLeast(w),
+            sourceHeight = sourceHeight.coerceAtLeast(h),
         )
+    }
+
+    private fun normalizeCutoutSource(source: Bitmap, maxDim: Int): Bitmap {
+        val currentMax = max(source.width, source.height).coerceAtLeast(1)
+        val scale = min(1f, maxDim.toFloat() / currentMax.toFloat())
+        val isHardware = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && source.config == Bitmap.Config.HARDWARE
+        if (scale >= 0.99f && source.config == Bitmap.Config.ARGB_8888 && !isHardware) {
+            source.setHasAlpha(true)
+            return source
+        }
+        val safeCopy = if (isHardware || source.config != Bitmap.Config.ARGB_8888) {
+            source.copy(Bitmap.Config.ARGB_8888, false)
+                ?: throw IllegalStateException("Could not normalize image for background removal.")
+        } else {
+            source
+        }
+        val normalized = if (scale < 0.99f) {
+            val nw = max(1, (safeCopy.width * scale).roundToInt())
+            val nh = max(1, (safeCopy.height * scale).roundToInt())
+            Bitmap.createScaledBitmap(safeCopy, nw, nh, true).also {
+                if (safeCopy !== source) safeCopy.recycle()
+            }
+        } else {
+            safeCopy
+        }
+        normalized.setHasAlpha(true)
+        return normalized
+    }
+
+    private fun computeSobelEdgeMagnitude(pixels: IntArray, w: Int, h: Int): FloatArray {
+        val total = w * h
+        val luma = FloatArray(total) { i ->
+            val c = pixels[i]
+            0.299f * Color.red(c) + 0.587f * Color.green(c) + 0.114f * Color.blue(c)
+        }
+        val mag = FloatArray(total)
+        for (y in 1 until h - 1) {
+            val row = y * w
+            val prevRow = row - w
+            val nextRow = row + w
+            for (x in 1 until w - 1) {
+                val gx = -luma[prevRow + x - 1] + luma[prevRow + x + 1] -
+                    2f * luma[row + x - 1] + 2f * luma[row + x + 1] -
+                    luma[nextRow + x - 1] + luma[nextRow + x + 1]
+                val gy = -luma[prevRow + x - 1] - 2f * luma[prevRow + x] - luma[prevRow + x + 1] +
+                    luma[nextRow + x - 1] + 2f * luma[nextRow + x] + luma[nextRow + x + 1]
+                mag[row + x] = (abs(gx) + abs(gy)) * 0.25f
+            }
+        }
+        return mag
     }
 
     private fun buildBackdropAnchors(
@@ -420,14 +584,18 @@ object ImageProcessingEngine {
 
     private fun floodFillBackdrop(
         pixels: IntArray,
+        edgeMag: FloatArray,
         w: Int,
         h: Int,
         anchors: IntArray,
         sensitivity: Float,
+        protectCenterSubject: Boolean,
     ): BooleanArray {
         val total = w * h
-        val threshold = (38f + sensitivity.coerceIn(0.05f, 0.95f) * 114f)
-        val localEdgeLimit = 44f
+        val clampedSens = sensitivity.coerceIn(0.05f, 0.95f)
+        val threshold = (38f + clampedSens * 116f)
+        val localEdgeLimit = 46f
+        val strongContourEdge = if (protectCenterSubject) 44f else 58f
         val visited = BooleanArray(total)
         val isBg = BooleanArray(total)
         val queue = IntArray(total)
@@ -437,7 +605,7 @@ object ImageProcessingEngine {
         fun enqueueIfBg(idx: Int) {
             if (!visited[idx]) {
                 val c = pixels[idx]
-                if (Color.alpha(c) < 128 || minColorDistance(c, anchors) <= threshold * 1.15f) {
+                if (Color.alpha(c) < 128 || minColorDistance(c, anchors) <= threshold * 1.18f) {
                     visited[idx] = true
                     isBg[idx] = true
                     queue[tail++] = idx
@@ -456,6 +624,10 @@ object ImageProcessingEngine {
 
         val dx = intArrayOf(1, -1, 0, 0)
         val dy = intArrayOf(0, 0, 1, -1)
+        val centerX = w * 0.5f
+        val centerY = h * 0.52f
+        val coreRx = max(1f, w * 0.24f)
+        val coreRy = max(1f, h * 0.28f)
 
         while (head < tail) {
             val cur = queue[head++]
@@ -477,8 +649,22 @@ object ImageProcessingEngine {
                         } else {
                             val distAnchor = minColorDistance(nc, anchors)
                             val distNeighbor = if (curTransparent) distAnchor else perceptualDistance(curColor, nc)
-                            if (distAnchor <= threshold ||
-                                (distNeighbor <= localEdgeLimit * 0.45f && distAnchor <= threshold * 1.35f)
+                            val edgeStrength = edgeMag[nIdx]
+                            val inSubjectCore = if (protectCenterSubject) {
+                                val rx = (nx - centerX) / coreRx
+                                val ry = (ny - centerY) / coreRy
+                                (rx * rx + ry * ry) <= 1f
+                            } else {
+                                false
+                            }
+                            val effectiveThreshold = if (inSubjectCore) threshold * 0.58f else threshold
+                            val blockedByContour = edgeStrength >= strongContourEdge && distAnchor > effectiveThreshold * 0.72f
+                            if (!blockedByContour && (
+                                    distAnchor <= effectiveThreshold ||
+                                        (distNeighbor <= localEdgeLimit * 0.45f &&
+                                            edgeStrength < strongContourEdge * 0.75f &&
+                                            distAnchor <= effectiveThreshold * 1.35f)
+                                )
                             ) {
                                 visited[nIdx] = true
                                 isBg[nIdx] = true
@@ -704,19 +890,40 @@ object ImageProcessingEngine {
         cropOffsetX: Float = 0f,
         cropOffsetY: Float = 0f,
     ): Bitmap {
-        val w = original.width
-        val h = original.height
-        val srcPixels = IntArray(w * h)
-        original.getPixels(srcPixels, 0, w, 0, 0, w, h)
-        val fgPixels = IntArray(w * h) { idx ->
+        require(!original.isRecycled && original.width > 0 && original.height > 0) {
+            "Cutout source image is no longer available."
+        }
+        val safeOriginal = if (
+            original.config != Bitmap.Config.ARGB_8888 ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && original.config == Bitmap.Config.HARDWARE)
+        ) {
+            original.copy(Bitmap.Config.ARGB_8888, false)
+                ?: throw IllegalStateException("Could not prepare ARGB_8888 canvas for cutout.")
+        } else {
+            original
+        }
+        val w = safeOriginal.width
+        val h = safeOriginal.height
+        val total = w * h
+        val srcPixels = IntArray(total)
+        safeOriginal.getPixels(srcPixels, 0, w, 0, 0, w, h)
+        if (safeOriginal !== original) safeOriginal.recycle()
+
+        val fgPixels = IntArray(total) { idx ->
             val c = srcPixels[idx]
-            val a = alphaMask[idx].coerceIn(0, 255)
+            val a = if (idx < alphaMask.size) alphaMask[idx].coerceIn(0, 255) else Color.alpha(c)
             Color.argb(a, Color.red(c), Color.green(c), Color.blue(c))
         }
-        val fgBitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
-        fgBitmap.setPixels(fgPixels, 0, w, 0, 0, w, h)
+        val fgBitmap = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
+            setHasAlpha(true)
+            setPixels(fgPixels, 0, w, 0, 0, w, h)
+        }
 
-        val composed = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val isTransparentOutput = bgMode == PgBackgroundMode.TRANSPARENT
+        val composed = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888).apply {
+            setHasAlpha(isTransparentOutput)
+            if (isTransparentOutput) eraseColor(Color.TRANSPARENT)
+        }
         val canvas = Canvas(composed)
 
         drawPgBackdrop(
@@ -745,6 +952,7 @@ object ImageProcessingEngine {
             composed
         } else {
             Bitmap.createBitmap(composed, cropRect.left, cropRect.top, cropRect.width(), cropRect.height()).also {
+                it.setHasAlpha(isTransparentOutput)
                 composed.recycle()
             }
         }
@@ -753,8 +961,12 @@ object ImageProcessingEngine {
         return if (pct < 100) {
             val nw = max(32, (cropped.width * pct / 100f).roundToInt())
             val nh = max(32, (cropped.height * pct / 100f).roundToInt())
-            Bitmap.createScaledBitmap(cropped, nw, nh, true).also { cropped.recycle() }
+            Bitmap.createScaledBitmap(cropped, nw, nh, true).also {
+                it.setHasAlpha(isTransparentOutput)
+                cropped.recycle()
+            }
         } else {
+            cropped.setHasAlpha(isTransparentOutput)
             cropped
         }
     }
@@ -921,22 +1133,39 @@ object ImageProcessingEngine {
         whiteBgForJpg: Boolean = true,
         quality: Int = 95,
     ): File = withContext(Dispatchers.IO) {
+        require(!bitmap.isRecycled && bitmap.width > 0 && bitmap.height > 0) {
+            "Cutout preview is not ready to export. Please retry."
+        }
         val ext = if (asPng) "png" else "jpg"
         val outFile = FileExportHelper.createTempFile(context, "pg_remover", ext)
         val finalBmp = if (!asPng && whiteBgForJpg) {
             Bitmap.createBitmap(bitmap.width, bitmap.height, Bitmap.Config.ARGB_8888).also { flat ->
+                flat.setHasAlpha(false)
                 val c = Canvas(flat)
                 c.drawColor(Color.WHITE)
-                c.drawBitmap(bitmap, 0f, 0f, null)
+                c.drawBitmap(bitmap, 0f, 0f, Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG))
             }
+        } else if (asPng && bitmap.config != Bitmap.Config.ARGB_8888) {
+            bitmap.copy(Bitmap.Config.ARGB_8888, false)?.apply { setHasAlpha(true) }
+                ?: throw IllegalStateException("Unable to preserve PNG alpha channel during export.")
         } else {
+            if (asPng) bitmap.setHasAlpha(true)
             bitmap
         }
-        FileOutputStream(outFile).use { out ->
-            val fmt = if (asPng) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
-            finalBmp.compress(fmt, quality.coerceIn(50, 100), out)
+        var compressedOk = false
+        try {
+            FileOutputStream(outFile).use { out ->
+                val fmt = if (asPng) Bitmap.CompressFormat.PNG else Bitmap.CompressFormat.JPEG
+                compressedOk = finalBmp.compress(fmt, quality.coerceIn(50, 100), out)
+                out.flush()
+            }
+        } finally {
+            if (finalBmp !== bitmap) finalBmp.recycle()
         }
-        if (finalBmp !== bitmap) finalBmp.recycle()
+        if (!compressedOk || !outFile.exists() || outFile.length() <= 0L) {
+            outFile.delete()
+            throw IllegalStateException("Could not save output image file. Check available storage and retry.")
+        }
         outFile
     }
 

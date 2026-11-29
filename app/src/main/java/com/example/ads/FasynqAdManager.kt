@@ -10,7 +10,6 @@ import android.util.Log
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
-import com.example.BuildConfig
 import com.google.android.gms.ads.AdError
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.FullScreenContentCallback
@@ -84,10 +83,10 @@ object FasynqAdManager : Application.ActivityLifecycleCallbacks, DefaultLifecycl
     private var remoteAdsEnabled: Boolean = true
 
     @Volatile
-    private var activeAppOpenUnitId: String = AdMobConfig.TEST_APP_OPEN_AD_UNIT_ID
+    private var activeAppOpenUnitId: String = AdMobConfig.APP_OPEN_AD_UNIT_ID
 
     @Volatile
-    private var activeRewardedUnitId: String = AdMobConfig.TEST_REWARDED_AD_UNIT_ID
+    private var activeRewardedUnitId: String = AdMobConfig.REWARDED_AD_UNIT_ID
 
     private var appOpenAd: AppOpenAd? = null
     private var appOpenLoadTimeMs: Long = 0L
@@ -154,25 +153,18 @@ object FasynqAdManager : Application.ActivityLifecycleCallbacks, DefaultLifecycl
 
     /**
      * Applies live AdMob configuration synced from Firestore Admin Panel (`app_config/billing`).
-     * Supports switching between official Google Test Ad Unit IDs (`TEST`) and Live IDs (`LIVE`).
+     * Always uses the live production AdMob unit IDs (test ad unit IDs removed).
      */
     fun applyRemoteAdConfig(
         adsEnabled: Boolean,
-        admobMode: String,
+        @Suppress("UNUSED_PARAMETER") admobMode: String,
         liveAppOpenId: String,
         liveRewardedId: String,
+        rewardedGraceWindowMs: Long = AdMobConfig.REWARDED_PASS_DURATION_MS,
     ) {
-        val useTestIds = BuildConfig.DEBUG || admobMode.equals("TEST", ignoreCase = true)
-        val nextAppOpen = if (useTestIds) {
-            AdMobConfig.TEST_APP_OPEN_AD_UNIT_ID
-        } else {
-            liveAppOpenId.trim().ifBlank { AdMobConfig.APP_OPEN_AD_UNIT_ID }
-        }
-        val nextRewarded = if (useTestIds) {
-            AdMobConfig.TEST_REWARDED_AD_UNIT_ID
-        } else {
-            liveRewardedId.trim().ifBlank { AdMobConfig.REWARDED_AD_UNIT_ID }
-        }
+        policy.setRewardedPassDurationMs(rewardedGraceWindowMs)
+        val nextAppOpen = liveAppOpenId.trim().ifBlank { AdMobConfig.APP_OPEN_AD_UNIT_ID }
+        val nextRewarded = liveRewardedId.trim().ifBlank { AdMobConfig.REWARDED_AD_UNIT_ID }
         val changed = remoteAdsEnabled != adsEnabled ||
             activeAppOpenUnitId != nextAppOpen ||
             activeRewardedUnitId != nextRewarded

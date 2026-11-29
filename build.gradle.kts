@@ -20,10 +20,27 @@ val verifyAdminPanelInReleaseDir by tasks.registering {
   }
 }
 
+val cleanDuplicateReleaseBinaries by tasks.registering {
+  group = "distribution"
+  description = "Ensures fasynq_release/ contains no extra or duplicate APK/AAB files."
+  val releaseFolder = fasynqReleaseDir
+  doLast {
+    val dir = releaseFolder.asFile
+    if (dir.exists()) {
+      dir.listFiles()?.forEach { file ->
+        val isApkOrAab = file.name.endsWith(".apk", ignoreCase = true) || file.name.endsWith(".aab", ignoreCase = true)
+        if (isApkOrAab && file.name != "Fasynq.apk" && file.name != "Fasynq.aab") {
+          file.delete()
+        }
+      }
+    }
+  }
+}
+
 val exportReleaseApkToReleaseDir by tasks.registering(Copy::class) {
   group = "distribution"
-  description = "Builds the signed release APK and exports it to fasynq_release/Fasynq.apk."
-  dependsOn(":app:assembleRelease")
+  description = "Builds the signed release APK and upgrades fasynq_release/Fasynq.apk in place."
+  dependsOn(":app:assembleRelease", cleanDuplicateReleaseBinaries)
   from(layout.projectDirectory.file("app/build/outputs/apk/release/app-release.apk"))
   into(fasynqReleaseDir)
   rename { "Fasynq.apk" }
@@ -31,8 +48,8 @@ val exportReleaseApkToReleaseDir by tasks.registering(Copy::class) {
 
 val exportReleaseAabToReleaseDir by tasks.registering(Copy::class) {
   group = "distribution"
-  description = "Builds the signed release AAB and exports it to fasynq_release/Fasynq.aab for Google Play Console."
-  dependsOn(":app:bundleRelease")
+  description = "Builds the signed release AAB and upgrades fasynq_release/Fasynq.aab in place for Google Play Console."
+  dependsOn(":app:bundleRelease", cleanDuplicateReleaseBinaries)
   from(layout.projectDirectory.file("app/build/outputs/bundle/release/app-release.aab"))
   into(fasynqReleaseDir)
   rename { "Fasynq.aab" }
@@ -40,14 +57,14 @@ val exportReleaseAabToReleaseDir by tasks.registering(Copy::class) {
 
 tasks.register("exportFasynqRelease") {
   group = "distribution"
-  description = "Builds signed release Fasynq.apk, signed release Fasynq.aab, and verifies fasynq_release/index.html."
+  description = "Upgrades signed release Fasynq.apk, signed release Fasynq.aab, and verifies fasynq_release/index.html."
   dependsOn(exportReleaseApkToReleaseDir, exportReleaseAabToReleaseDir, verifyAdminPanelInReleaseDir)
 }
 
 val exportDebugApkToReleaseDir by tasks.registering(Copy::class) {
   group = "distribution"
-  description = "Builds the debug APK and exports it to fasynq_release/Fasynq.apk for direct mobile testing."
-  dependsOn(":app:assembleDebug")
+  description = "Builds the debug APK and upgrades fasynq_release/Fasynq.apk in place for direct mobile testing."
+  dependsOn(":app:assembleDebug", cleanDuplicateReleaseBinaries)
   from(layout.projectDirectory.file("app/build/outputs/apk/debug/app-debug.apk"))
   into(fasynqReleaseDir)
   rename { "Fasynq.apk" }
@@ -55,8 +72,8 @@ val exportDebugApkToReleaseDir by tasks.registering(Copy::class) {
 
 val exportDebugAabToReleaseDir by tasks.registering(Copy::class) {
   group = "distribution"
-  description = "Builds the debug AAB and exports it to fasynq_release/Fasynq.aab."
-  dependsOn(":app:bundleDebug")
+  description = "Builds the debug AAB and upgrades fasynq_release/Fasynq.aab in place."
+  dependsOn(":app:bundleDebug", cleanDuplicateReleaseBinaries)
   from(layout.projectDirectory.file("app/build/outputs/bundle/debug/app-debug.aab"))
   into(fasynqReleaseDir)
   rename { "Fasynq.aab" }
@@ -64,6 +81,6 @@ val exportDebugAabToReleaseDir by tasks.registering(Copy::class) {
 
 tasks.register("exportFasynqDebug") {
   group = "distribution"
-  description = "Generates debug-signed Fasynq.apk and Fasynq.aab inside fasynq_release/ alongside index.html."
+  description = "Upgrades debug-signed Fasynq.apk and Fasynq.aab inside fasynq_release/ alongside index.html."
   dependsOn(exportDebugApkToReleaseDir, exportDebugAabToReleaseDir, verifyAdminPanelInReleaseDir)
 }
