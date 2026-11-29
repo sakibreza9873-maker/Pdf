@@ -10,6 +10,7 @@ import android.util.Log
 import androidx.lifecycle.DefaultLifecycleObserver
 import androidx.lifecycle.LifecycleOwner
 import androidx.lifecycle.ProcessLifecycleOwner
+import com.example.BuildConfig
 import com.google.android.gms.ads.AdError
 import com.google.android.gms.ads.AdRequest
 import com.google.android.gms.ads.FullScreenContentCallback
@@ -83,13 +84,10 @@ object FasynqAdManager : Application.ActivityLifecycleCallbacks, DefaultLifecycl
     private var remoteAdsEnabled: Boolean = true
 
     @Volatile
-    private var activeAppOpenUnitId: String = AdMobConfig.APP_OPEN_AD_UNIT_ID
+    private var activeAppOpenUnitId: String = AdMobConfig.TEST_APP_OPEN_AD_UNIT_ID
 
     @Volatile
-    private var activeRewardedUnitId: String = AdMobConfig.REWARDED_AD_UNIT_ID
-
-    private const val TEST_APP_OPEN_AD_UNIT_ID = "ca-app-pub-3940256099942544/9257395921"
-    private const val TEST_REWARDED_AD_UNIT_ID = "ca-app-pub-3940256099942544/5224354917"
+    private var activeRewardedUnitId: String = AdMobConfig.TEST_REWARDED_AD_UNIT_ID
 
     private var appOpenAd: AppOpenAd? = null
     private var appOpenLoadTimeMs: Long = 0L
@@ -164,13 +162,14 @@ object FasynqAdManager : Application.ActivityLifecycleCallbacks, DefaultLifecycl
         liveAppOpenId: String,
         liveRewardedId: String,
     ) {
-        val nextAppOpen = if (admobMode.equals("TEST", ignoreCase = true)) {
-            TEST_APP_OPEN_AD_UNIT_ID
+        val useTestIds = BuildConfig.DEBUG || admobMode.equals("TEST", ignoreCase = true)
+        val nextAppOpen = if (useTestIds) {
+            AdMobConfig.TEST_APP_OPEN_AD_UNIT_ID
         } else {
             liveAppOpenId.trim().ifBlank { AdMobConfig.APP_OPEN_AD_UNIT_ID }
         }
-        val nextRewarded = if (admobMode.equals("TEST", ignoreCase = true)) {
-            TEST_REWARDED_AD_UNIT_ID
+        val nextRewarded = if (useTestIds) {
+            AdMobConfig.TEST_REWARDED_AD_UNIT_ID
         } else {
             liveRewardedId.trim().ifBlank { AdMobConfig.REWARDED_AD_UNIT_ID }
         }

@@ -55,6 +55,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
 import com.example.data.model.AppLocalPreferences
 import com.example.data.model.ProcessingPrivacy
 import com.example.data.model.ToolDefinition
@@ -613,7 +614,7 @@ fun HomeScreen(
                     InfoBannerCard(
                         icon = Icons.Rounded.NewReleases,
                         title = if (isHindi) "क्या नया है" else "What's New",
-                        subtitle = "v1.0 • PG Remover & AI PDF Studio",
+                        subtitle = "v${BuildConfig.VERSION_NAME} • PG Remover & AI PDF Studio",
                         useSecondaryAccent = true,
                         onClick = onOpenWhatsNew,
                         modifier = Modifier

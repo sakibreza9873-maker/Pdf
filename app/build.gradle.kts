@@ -16,8 +16,8 @@ android {
     applicationId = "com.minesaf.everytool"
     minSdk = 24
     targetSdk = 36
-    versionCode = 1
-    versionName = "1.0"
+    versionCode = 2
+    versionName = "1.1"
 
     // Deterministic BuildConfig artifact metadata (avoids reading build outputs or wall-clock
     // time during Gradle configuration, keeping Configuration Cache & KSP fast across APK/AAB builds).

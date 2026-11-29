@@ -37,7 +37,7 @@ data class BillingConfig(
     val minBankUpiInr: Double = 1000.0,
     val minUsageDaysForWithdrawal: Int = 15,
     val adsEnabled: Boolean = true,
-    val admobMode: String = "LIVE",
+    val admobMode: String = "TEST",
     val admobAppOpenId: String = "ca-app-pub-6456074893794695/5915151479",
     val admobRewardedId: String = "ca-app-pub-6456074893794695/5529952753",
     val fcmSenderId: String = "1085136311581",
