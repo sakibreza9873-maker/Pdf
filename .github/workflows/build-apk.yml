@@ -58,14 +58,34 @@ jobs:
         uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '9.3.1'
+          cache-disabled: true
 
-      - name: Accept Android SDK licenses
+      - name: Install Android SDK 36.1 & accept licenses
         shell: bash
         run: |
           set -euo pipefail
-          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
-          if [ -n "$SDK_DIR" ] && [ -x "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" ]; then
-            yes | "$SDK_DIR/cmdline-tools/latest/bin/sdkmanager" --licenses >/dev/null 2>&1 || true
+          SDK_DIR="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}"
+          echo "ANDROID_HOME=${SDK_DIR}" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=${SDK_DIR}" >> "$GITHUB_ENV"
+
+          SDKMANAGER=""
+          if [ -x "${SDK_DIR}/cmdline-tools/latest/bin/sdkmanager" ]; then
+            SDKMANAGER="${SDK_DIR}/cmdline-tools/latest/bin/sdkmanager"
+          elif command -v sdkmanager >/dev/null 2>&1; then
+            SDKMANAGER="$(command -v sdkmanager)"
+          fi
+
+          if [ -n "$SDKMANAGER" ]; then
+            echo "Using sdkmanager: ${SDKMANAGER}"
+            set +o pipefail
+            yes | "$SDKMANAGER" --sdk_root="$SDK_DIR" --licenses >/dev/null 2>&1 || true
+            set -o pipefail
+            "$SDKMANAGER" --sdk_root="$SDK_DIR" "platform-tools" "build-tools;36.0.0" "platforms;android-36.1" || true
+            if [ ! -d "${SDK_DIR}/platforms/android-36.1" ]; then
+              "$SDKMANAGER" --sdk_root="$SDK_DIR" "platforms;android-36" || true
+            fi
+          else
+            echo "::warning::sdkmanager not found under ${SDK_DIR}; relying on AGP auto-download."
           fi
 
       - name: Create temporary debug keystore
@@ -99,7 +119,20 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          gradle :app:assembleDebug --stacktrace --no-daemon
+          BUILD_LOG="${RUNNER_TEMP}/gradle-build.log"
+          set +e
+          gradle :app:assembleDebug --stacktrace --no-daemon 2>&1 | tee "$BUILD_LOG"
+          EXIT_CODE=${PIPESTATUS[0]}
+          set -e
+          if [ "$EXIT_CODE" -ne 0 ]; then
+            {
+              echo "### Gradle Build Failure Details"
+              echo '```text'
+              grep -E "^(FAILURE:|\\* What went wrong:|> |e: |Caused by:)" "$BUILD_LOG" | head -n 45 || tail -n 60 "$BUILD_LOG"
+              echo '```'
+            } >> "$GITHUB_STEP_SUMMARY"
+            exit "$EXIT_CODE"
+          fi
 
       - name: Verify debug APK
         id: verify_apk
