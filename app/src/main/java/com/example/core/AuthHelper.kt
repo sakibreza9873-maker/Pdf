@@ -124,13 +124,18 @@ fun onGoogleSignInClicked(
     onAuthCancelled: () -> Unit = {},
 ) {
     val clientId = try {
-        context.getString(R.string.default_web_client_id)
+        context.getString(R.string.default_web_client_id).trim()
     } catch (_: Exception) {
         onAuthError("Google Sign-In configuration missing: default_web_client_id not found")
         return
     }
+    if (clientId.isEmpty()) {
+        onAuthError("Google Sign-In Web Client ID is empty in Firebase configuration.")
+        return
+    }
+
     val signInOption = GetSignInWithGoogleOption.Builder(serverClientId = clientId).build()
-    val request = GetCredentialRequest.Builder()
+    val primaryRequest = GetCredentialRequest.Builder()
         .addCredentialOption(signInOption)
         .build()
 
@@ -138,25 +143,61 @@ fun onGoogleSignInClicked(
         try {
             val activity = context.findActivity()
                 ?: throw IllegalStateException("Activity context required for Google Sign-In")
-            val cred = credentialManager.getCredential(activity, request).credential
+
+            val cred = try {
+                credentialManager.getCredential(activity, primaryRequest).credential
+            } catch (primaryErr: NoCredentialException) {
+                Log.w(AUTH_TAG, "GetSignInWithGoogleOption returned NoCredentialException, retrying with GetGoogleIdOption", primaryErr)
+                val fallbackOption = GetGoogleIdOption.Builder()
+                    .setFilterByAuthorizedAccounts(false)
+                    .setServerClientId(clientId)
+                    .setAutoSelectEnabled(false)
+                    .build()
+                val fallbackRequest = GetCredentialRequest.Builder()
+                    .addCredentialOption(fallbackOption)
+                    .build()
+                credentialManager.getCredential(activity, fallbackRequest).credential
+            }
+
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
-                val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                Firebase.auth.signInWithCredential(
-                    GoogleAuthProvider.getCredential(token, null),
+                val idToken = GoogleIdTokenCredential.createFrom(cred.data).idToken
+                if (idToken.isBlank()) {
+                    onAuthError("Google returned an empty ID token. Please try again.")
+                    return@launch
+                }
+                val result = Firebase.auth.signInWithCredential(
+                    GoogleAuthProvider.getCredential(idToken, null),
                 ).await()
-                onAuthSuccess()
+                if (result.user != null || Firebase.auth.currentUser != null) {
+                    onAuthSuccess()
+                } else {
+                    onAuthError("Google sign-in completed, but Firebase session could not be created. Please try again.")
+                }
             } else {
-                onAuthError("Unexpected credential type received")
+                onAuthError("Unexpected credential type received (${cred.type}). Please try again.")
             }
         } catch (e: GetCredentialCancellationException) {
-            Log.w(AUTH_TAG, "Google Sign-In flow cancelled or dismissed: ${e.message}", e)
-            onAuthCancelled()
+            val msg = e.message.orEmpty()
+            val looksLikeConfigOrReauthError = msg.contains("reauth", ignoreCase = true) ||
+                msg.contains("28444", ignoreCase = true) ||
+                msg.contains("developer", ignoreCase = true) ||
+                msg.contains("[16]", ignoreCase = true) ||
+                msg.contains("10:", ignoreCase = true)
+            if (looksLikeConfigOrReauthError) {
+                Log.e(AUTH_TAG, "Google Sign-In blocked by Play Services / SHA-1 config: $msg", e)
+                onAuthError("Google Sign-In verification failed ($msg). Check internet, Google Play Services, and app signing SHA-1.")
+            } else {
+                Log.w(AUTH_TAG, "Google Sign-In flow cancelled or dismissed: $msg", e)
+                onAuthCancelled()
+            }
         } catch (e: NoCredentialException) {
             Log.w(AUTH_TAG, "No Google credential available on device: ${e.message}", e)
-            onAuthError("No Google account found on this device. Add a Google account in device settings or continue offline.")
-        } catch (e: Exception) {
+            onAuthError("No Google account found on this device. Add a Gmail account in phone Settings or continue offline.")
+        } catch (e: Throwable) {
+            if (e is kotlinx.coroutines.CancellationException) throw e
             Log.e(AUTH_TAG, "Google Sign-In failed", e)
-            onAuthError(e.localizedMessage ?: "Sign in failed. Please try again.")
+            val detail = e.localizedMessage?.takeIf { it.isNotBlank() } ?: e::class.java.simpleName
+            onAuthError("Google Sign-In failed: $detail")
         }
     }
 }

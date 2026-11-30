@@ -79,7 +79,7 @@ function validReferralPayload(referrerUid, referredUid, ts = new Date(Date.now()
     referredUid,
     referredFsqId: "FSQNOV4412",
     referralCode: "FSQNOV9826",
-    signupBonusInr: 5,
+    signupBonusInr: 10,
     signupBonusStatus: "IN_PROCESS",
     streakDays: 1,
     streakStatus: "IN_PROGRESS",
@@ -96,7 +96,7 @@ function validVoucherWithdrawal(uid, ts = new Date(Date.now() - 2000)) {
     fsqId: "FSQNOV9826",
     userEmail: "aarav@example.com",
     method: "GIFT_VOUCHER",
-    amountInr: 250,
+    amountInr: 51,
     voucherBrand: "Amazon",
     status: "IN_PROCESS",
     voucherCode: "",
@@ -115,7 +115,7 @@ function validBankWithdrawal(uid, ts = new Date(Date.now() - 2000)) {
     fsqId: "FSQNOV9826",
     userEmail: "aarav@example.com",
     method: "UPI",
-    amountInr: 1200,
+    amountInr: 301,
     upiId: "aarav@okhdfcbank",
     status: "IN_PROCESS",
     voucherCode: "",
@@ -193,12 +193,12 @@ test("User cannot self-escalate isAdFree, planTier, wallet, or isBlocked; Admin 
     })
   );
 
-  // Alice can update safe streak fields
+  // Alice can update safe 7-day streak fields
   await assertSucceeds(
     aliceDb.collection("users").doc(ALICE_UID).update({
-      streakCount: 2,
+      streakCount: 7,
       streakLastOpenDay: "2026-11-28",
-      streakStatus: "IN_PROGRESS",
+      streakStatus: "COMPLETED",
       updatedAt: new Date(Date.now() - 500),
     })
   );
@@ -250,7 +250,21 @@ test("Subscriptions enforce PENDING on user create, allow Razorpay paymentId att
   // Bob cannot read Alice's subscription
   await assertFails(bobDb.collection("subscriptions").doc("FSQSUB_1001").get());
 
-  // Admin can activate subscription
+  // User can also create a PENDING order and mark it CANCELLED/FAILED when checkout is dismissed
+  await assertSucceeds(
+    aliceDb.collection("subscriptions").doc("FSQSUB_CANCEL").set(
+      validSubscriptionPayload(ALICE_UID, "FSQSUB_CANCEL")
+    )
+  );
+  await assertSucceeds(
+    aliceDb.collection("subscriptions").doc("FSQSUB_CANCEL").update({
+      status: "CANCELLED",
+      failureReason: "Payment cancelled by user",
+      updatedAt: new Date(Date.now() - 300),
+    })
+  );
+
+  // Admin can activate confirmed subscription
   await assertSucceeds(
     adminDb.collection("subscriptions").doc("FSQSUB_1001").update({
       status: "ACTIVE",
@@ -261,7 +275,7 @@ test("Subscriptions enforce PENDING on user create, allow Razorpay paymentId att
   );
 });
 
-test("Referral codes, referral attribution, and 5-day streak updates enforce strict anti-abuse rules", async () => {
+test("Referral codes, referral attribution, and 7-day streak updates enforce strict anti-abuse rules", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
   const ts = new Date(Date.now() - 2000);
@@ -285,18 +299,24 @@ test("Referral codes, referral attribution, and 5-day streak updates enforce str
     )
   );
 
-  // Bob claims Alice's referral code with deterministic doc ID == BOB_UID
+  // Bob claims Alice's referral code (₹10 both users) with deterministic doc ID == BOB_UID
   await assertSucceeds(
     bobDb.collection("referrals").doc(BOB_UID).set(
       validReferralPayload(ALICE_UID, BOB_UID, ts)
     )
   );
 
-  // Bob can advance his streakDays, cannot tamper with subscriptionCommissionInr
+  // Bob can advance his streakDays up to 7, cannot tamper with subscriptionCommissionInr or self-credit bonus
   await assertSucceeds(
     bobDb.collection("referrals").doc(BOB_UID).update({
-      streakDays: 3,
-      streakStatus: "IN_PROGRESS",
+      streakDays: 7,
+      streakStatus: "COMPLETED",
+      updatedAt: new Date(Date.now() - 500),
+    })
+  );
+  await assertFails(
+    bobDb.collection("referrals").doc(BOB_UID).update({
+      signupBonusStatus: "CREDITED",
       updatedAt: new Date(Date.now() - 500),
     })
   );
@@ -311,30 +331,30 @@ test("Referral codes, referral attribution, and 5-day streak updates enforce str
   await assertSucceeds(aliceDb.collection("referrals").doc(BOB_UID).get());
 });
 
-test("Withdrawals enforce ₹200 voucher minimum, ₹1,000 UPI/Bank minimum, and Admin-only fulfillment", async () => {
+test("Withdrawals enforce ₹51 voucher minimum, ₹301 UPI/Bank minimum, and Admin-only fulfillment", async () => {
   const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
   const adminDb = testEnv.authenticatedContext(ADMIN_UID, {
     email: "meetfreeblog@gmail.com",
     email_verified: true,
   }).firestore();
 
-  // Below ₹200 voucher rejected
+  // Below ₹51 voucher rejected
   await assertFails(
     aliceDb.collection("withdrawals").doc("wd_low_voucher").set({
       ...validVoucherWithdrawal(ALICE_UID),
-      amountInr: 150,
+      amountInr: 50,
     })
   );
 
-  // Below ₹1000 UPI rejected
+  // Below ₹301 UPI rejected
   await assertFails(
     aliceDb.collection("withdrawals").doc("wd_low_upi").set({
       ...validBankWithdrawal(ALICE_UID),
-      amountInr: 800,
+      amountInr: 300,
     })
   );
 
-  // Valid voucher & UPI requests succeed
+  // Valid ₹51 voucher & ₹301 UPI requests succeed
   await assertSucceeds(
     aliceDb.collection("withdrawals").doc("wd_v1").set(validVoucherWithdrawal(ALICE_UID))
   );
@@ -379,7 +399,7 @@ test("Notifications, billing config, and legal pages are Admin-writeable and aut
   }).firestore();
   const ts = new Date(Date.now() - 1000);
 
-  // Admin updates billing config & legal page
+  // Admin updates Update 1.0 billing & ads-heavy monetization config
   await assertSucceeds(
     adminDb.collection("app_config").doc("billing").set({
       gstPercent: 18,
@@ -388,13 +408,26 @@ test("Notifications, billing config, and legal pages are Admin-writeable and aut
       razorpayKeyId: "rzp_test_sample123",
       supportEmail: "support@minesaf.in",
       officialShareUrl: "https://minesaf.in/fasynq",
-      signupBonusInr: 5,
+      signupBonusInr: 10,
       commission30dInr: 39,
       commission3mInr: 99,
       commission1yInr: 159,
-      minVoucherInr: 200,
-      minBankUpiInr: 1000,
+      minVoucherInr: 51,
+      minBankUpiInr: 301,
       minUsageDaysForWithdrawal: 15,
+      subscriptionEnabled: false,
+      adsEnabled: true,
+      appOpenAdsEnabled: true,
+      rewardedAdsEnabled: true,
+      bannerAdsEnabled: true,
+      interstitialAdsEnabled: true,
+      nativeAdsEnabled: true,
+      adDensityMode: "HIGH",
+      admobBannerId: "ca-app-pub-6456074893794695/1111111111",
+      admobInterstitialId: "ca-app-pub-6456074893794695/2222222222",
+      admobNativeId: "ca-app-pub-6456074893794695/3333333333",
+      interstitialFrequencyClicks: 2,
+      interstitialCooldownSec: 45,
       plans: [],
       updatedAt: ts,
     })
@@ -433,3 +466,23 @@ test("Notifications, billing config, and legal pages are Admin-writeable and aut
   await assertSucceeds(aliceDb.collection("notifications").doc("notif_1").get());
   await assertFails(bobDb.collection("notifications").doc("notif_1").get());
 });
+
+test("Client/frontend collections cannot store Razorpay secrets (default-deny enforced)", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const adminDb = testEnv.authenticatedContext(ADMIN_UID, {
+    email: "meetfreeblog@gmail.com",
+    email_verified: true,
+  }).firestore();
+  const ts = new Date(Date.now() - 1000);
+
+  await assertFails(
+    adminDb.collection("admin_secrets").doc("razorpay").set({
+      razorpayKeySecret: "must_never_be_client_stored",
+      updatedAt: ts,
+    })
+  );
+  await assertFails(aliceDb.collection("admin_secrets").doc("razorpay").get());
+  await assertFails(unauthDb.collection("admin_secrets").doc("razorpay").get());
+});
+

@@ -102,6 +102,7 @@ import com.example.engine.FileExportHelper
 import com.example.ui.audio.LocalSoundEffectManager
 import com.example.ui.components.BuildArtifactsDashboardCard
 import com.example.ui.components.EveryToolBrandLogo
+import com.example.ui.components.FasynqAdaptiveBannerSlot
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassmorphicTopBar
 import com.example.ui.components.LiveLegalPageDialog
@@ -114,6 +115,7 @@ import com.example.ui.components.ToolIcons
 import com.example.ui.components.ToolPrivacyChip
 import com.example.ui.theme.StudioGlass
 import com.example.ui.theme.StudioGrid
+import com.example.viewmodel.PaymentAttemptFeedback
 import com.google.firebase.auth.FirebaseUser
 
 @Composable
@@ -149,7 +151,10 @@ fun AccountScreen(
     withdrawals: List<WithdrawalRequest> = emptyList(),
     notifications: List<AppNotification> = emptyList(),
     appPages: Map<String, AppLegalPage> = FasynqCommerceRepository.DEFAULT_LEGAL_PAGES,
+    lastPaymentAttempt: PaymentAttemptFeedback? = null,
     onPurchasePlan: (SubscriptionPlan) -> Unit = {},
+    onRetryPayment: () -> Unit = {},
+    onDismissPaymentFeedback: () -> Unit = {},
     onApplyReferralCode: (String) -> Unit = {},
     onSubmitWithdrawal: (String, Double, String, String, String, String, String, () -> Unit) -> Unit = { _, _, _, _, _, _, _, _ -> },
     modifier: Modifier = Modifier,
@@ -606,7 +611,10 @@ fun AccountScreen(
                 billingConfig = billingConfig,
                 subscriptions = subscriptions,
                 isSignedIn = firebaseUser != null,
+                lastPaymentAttempt = lastPaymentAttempt,
                 onPurchasePlan = onPurchasePlan,
+                onRetryPayment = onRetryPayment,
+                onDismissPaymentFeedback = onDismissPaymentFeedback,
             )
         }
 
@@ -622,6 +630,10 @@ fun AccountScreen(
                 onSubmitWithdrawal = onSubmitWithdrawal,
                 onLocalFeedback = { localBanner = it },
             )
+        }
+
+        item(key = "account_banner_ad") {
+            FasynqAdaptiveBannerSlot(placementTag = "account_mid")
         }
 
         // 6.9 Live Notifications Inbox

@@ -48,6 +48,8 @@ import com.example.data.model.ToolDefinition
 import com.example.data.model.ToolWorkspace
 import com.example.data.registry.PdfToolRegistry
 import com.example.data.registry.ToolCatalog
+import com.example.ui.components.FasynqAdaptiveBannerSlot
+import com.example.ui.components.FasynqInlineNativeSlot
 import com.example.ui.components.FasynqSearchBar
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassmorphicTopBar
@@ -221,6 +223,9 @@ fun PdfWorkspaceScreen(
                         }
                     }
                 }
+                item(key = "pdf_workspace_banner_ad") {
+                    FasynqAdaptiveBannerSlot(placementTag = "pdf_workspace")
+                }
                 val intentGroups = listOf(
                     Triple(
                         if (isHindi) "बनाएं और कन्वर्ट करें" else "Create & Convert",
@@ -276,6 +281,9 @@ fun PdfWorkspaceScreen(
                             },
                         )
                     }
+                }
+                item(key = "pdf_workspace_inline_native") {
+                    FasynqInlineNativeSlot(placementTag = "pdf_workspace_feed", highDensityOnly = true)
                 }
                 item { Spacer(modifier = Modifier.height(StudioGrid.Space16)) }
             }

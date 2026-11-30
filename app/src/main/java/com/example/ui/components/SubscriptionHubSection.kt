@@ -14,9 +14,11 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CreditCard
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.ReportProblem
 import androidx.compose.material.icons.rounded.Schedule
 import androidx.compose.material.icons.rounded.WorkspacePremium
@@ -53,6 +55,7 @@ import com.example.data.billing.SubscriptionPlan
 import com.example.data.billing.SubscriptionRecord
 import com.example.ui.theme.StudioGlass
 import com.example.ui.theme.StudioGrid
+import com.example.viewmodel.PaymentAttemptFeedback
 import kotlinx.coroutines.delay
 
 @Composable
@@ -61,7 +64,10 @@ fun SubscriptionHubSection(
     billingConfig: BillingConfig,
     subscriptions: List<SubscriptionRecord>,
     isSignedIn: Boolean,
+    lastPaymentAttempt: PaymentAttemptFeedback? = null,
     onPurchasePlan: (SubscriptionPlan) -> Unit,
+    onRetryPayment: () -> Unit = {},
+    onDismissPaymentFeedback: () -> Unit = {},
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -127,7 +133,11 @@ fun SubscriptionHubSection(
                     verticalArrangement = Arrangement.spacedBy(StudioGrid.Space4),
                 ) {
                     Text(
-                        text = if (isAdFreeActive) "Fasynq Pro · Ad-Free Active" else "Fasynq Free Plan",
+                        text = when {
+                            isAdFreeActive -> "Fasynq Pro · Ad-Free Active"
+                            !billingConfig.subscriptionEnabled -> "Fasynq Free · Ad-Supported Access"
+                            else -> "Fasynq Free Plan"
+                        },
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.SemiBold,
                     )
@@ -136,6 +146,8 @@ fun SubscriptionHubSection(
                             "Expires in: ${SubscriptionBillingEngine.formatCountdown(expiresAtMs, nowMs)}"
                         } else if (isAdFreeActive) {
                             "Unlimited Ad-Free Access Enabled"
+                        } else if (!billingConfig.subscriptionEnabled) {
+                            "All PDF & Image tools are 100% unlocked via light ad support."
                         } else {
                             "Upgrade to remove App Open & Rewarded Ads across all tools."
                         },
@@ -185,31 +197,146 @@ fun SubscriptionHubSection(
             }
         }
 
-        // 2. Dynamic Subscription Plans & Checkout Breakdown
-        GlassCard(
-            modifier = Modifier
-                .fillMaxWidth()
-                .testTag("subscription_plans_card"),
-            shape = StudioGrid.ShapeLg,
-            contentPadding = PaddingValues(StudioGrid.CardPadding),
-            verticalArrangement = Arrangement.spacedBy(StudioGrid.Space12),
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+        if (!billingConfig.subscriptionEnabled) {
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("subscription_disabled_notice"),
+                shape = StudioGrid.ShapeLg,
+                contentPadding = PaddingValues(StudioGrid.CardPadding),
+                verticalArrangement = Arrangement.spacedBy(StudioGrid.Space8),
             ) {
-                Text(
-                    text = "Ad-Free Subscription Plans",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.SemiBold,
-                )
-                Text(
-                    text = "Razorpay ${billingConfig.razorpayMode}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space12),
+                ) {
+                    LuminousGlassIconBadge(
+                        imageVector = Icons.Rounded.AutoAwesome,
+                        contentDescription = "Ad-supported access",
+                        boxSize = StudioGrid.IconBoxSm,
+                        iconSize = 18.dp,
+                        shape = StudioGrid.ShapeXs,
+                        active = true,
+                    )
+                    Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(
+                            text = "Ad-Supported Free Mode Active",
+                            style = MaterialTheme.typography.titleSmall,
+                            fontWeight = FontWeight.SemiBold,
+                        )
+                        Text(
+                            text = "Subscription purchases are currently paused by Admin. Enjoy full PDF & PG Remover tools free with ads.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
             }
+        } else {
+            if (lastPaymentAttempt != null) {
+                GlassCard(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("payment_attempt_feedback_card"),
+                    shape = StudioGrid.ShapeLg,
+                    highlighted = false,
+                    contentPadding = PaddingValues(StudioGrid.CardPadding),
+                    verticalArrangement = Arrangement.spacedBy(StudioGrid.Space12),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space8),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.ReportProblem,
+                            contentDescription = "Payment status",
+                            tint = if (lastPaymentAttempt.isCancelled) {
+                                MaterialTheme.colorScheme.tertiary
+                            } else {
+                                MaterialTheme.colorScheme.error
+                            },
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = if (lastPaymentAttempt.isCancelled) {
+                                    "Payment Cancelled (${lastPaymentAttempt.plan.name})"
+                                } else {
+                                    "Payment Failed (${lastPaymentAttempt.plan.name})"
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.SemiBold,
+                            )
+                            Text(
+                                text = lastPaymentAttempt.message,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space8),
+                    ) {
+                        Button(
+                            onClick = onRetryPayment,
+                            enabled = isSignedIn,
+                            modifier = Modifier
+                                .weight(1f)
+                                .heightIn(min = StudioGrid.TouchTarget)
+                                .testTag("retry_razorpay_btn"),
+                            shape = StudioGrid.ShapeSm,
+                        ) {
+                            Icon(Icons.Rounded.Refresh, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(StudioGrid.Space8))
+                            Text("Retry Payment")
+                        }
+                        OutlinedButton(
+                            onClick = onDismissPaymentFeedback,
+                            modifier = Modifier
+                                .heightIn(min = StudioGrid.TouchTarget)
+                                .testTag("dismiss_payment_feedback_btn"),
+                            shape = StudioGrid.ShapeSm,
+                        ) {
+                            Text("Dismiss")
+                        }
+                    }
+                }
+            }
+
+            // 2. Dynamic Subscription Plans & Checkout Breakdown
+            val checkoutValidation = RazorpayCheckoutHelper.validateCheckoutReady(
+                razorpayKeyId = billingConfig.razorpayKeyId,
+                paymentMode = billingConfig.razorpayMode,
+                amountPaise = breakdown.totalPaise,
+                subscriptionEnabled = billingConfig.subscriptionEnabled,
+            )
+            val canLaunchCheckout = isSignedIn && checkoutValidation.isSuccess
+
+            GlassCard(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .testTag("subscription_plans_card"),
+                shape = StudioGrid.ShapeLg,
+                contentPadding = PaddingValues(StudioGrid.CardPadding),
+                verticalArrangement = Arrangement.spacedBy(StudioGrid.Space12),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Ad-Free Subscription Plans",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Text(
+                        text = "Razorpay ${billingConfig.razorpayMode}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.primary,
+                    )
+                }
 
             Column(verticalArrangement = Arrangement.spacedBy(StudioGrid.Space8)) {
                 plans.forEach { plan ->
@@ -340,9 +467,18 @@ fun SubscriptionHubSection(
                 }
             }
 
+            if (checkoutValidation.isFailure) {
+                Text(
+                    text = checkoutValidation.exceptionOrNull()?.localizedMessage
+                        ?: "Configure a valid Razorpay Key ID in Admin Panel to enable checkout.",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+
             Button(
                 onClick = { onPurchasePlan(selectedPlan) },
-                enabled = isSignedIn,
+                enabled = canLaunchCheckout,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = StudioGrid.TouchTarget)
@@ -354,12 +490,15 @@ fun SubscriptionHubSection(
                 Text(
                     text = if (!isSignedIn) {
                         "Sign In with Google to Subscribe"
+                    } else if (checkoutValidation.isFailure) {
+                        "Gateway Config Required"
                     } else if (isAdFreeActive) {
                         "Queue & Extend (${SubscriptionBillingEngine.formatInr(breakdown.totalPayableInr)})"
                     } else {
                         "Pay ${SubscriptionBillingEngine.formatInr(breakdown.totalPayableInr)} via Razorpay"
                     },
                 )
+            }
             }
         }
 
@@ -414,6 +553,17 @@ fun SubscriptionHubSection(
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
+                                if (sub.failureReason.isNotBlank() && sub.status in setOf("CANCELLED", "FAILED")) {
+                                    Text(
+                                        text = sub.failureReason,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = if (sub.status == "FAILED") {
+                                            MaterialTheme.colorScheme.error
+                                        } else {
+                                            MaterialTheme.colorScheme.tertiary
+                                        },
+                                    )
+                                }
                             }
                             Surface(
                                 shape = CircleShape,
@@ -425,7 +575,8 @@ fun SubscriptionHubSection(
                                     style = MaterialTheme.typography.labelSmall,
                                     color = when (sub.status) {
                                         "ACTIVE", "GRANTED" -> MaterialTheme.colorScheme.primary
-                                        "PENDING" -> MaterialTheme.colorScheme.tertiary
+                                        "PENDING", "CANCELLED" -> MaterialTheme.colorScheme.tertiary
+                                        "FAILED" -> MaterialTheme.colorScheme.error
                                         else -> MaterialTheme.colorScheme.onSurfaceVariant
                                     },
                                     modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),

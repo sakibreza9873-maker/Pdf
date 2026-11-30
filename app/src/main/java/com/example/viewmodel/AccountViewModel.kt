@@ -11,6 +11,7 @@ import com.example.data.billing.AppLegalPage
 import com.example.data.billing.AppNotification
 import com.example.data.billing.BillingConfig
 import com.example.data.billing.FasynqCommerceRepository
+import com.example.data.billing.RazorpayCheckoutHelper
 import com.example.data.billing.ReferralRecord
 import com.example.data.billing.SubscriptionBillingEngine
 import com.example.data.billing.SubscriptionPlan
@@ -40,6 +41,13 @@ sealed interface AccountUiState {
     data class Success(val account: UserAccount?) : AccountUiState
     data class Error(val message: String) : AccountUiState
 }
+
+data class PaymentAttemptFeedback(
+    val plan: SubscriptionPlan,
+    val subscriptionId: String,
+    val isCancelled: Boolean,
+    val message: String,
+)
 
 @OptIn(ExperimentalCoroutinesApi::class)
 class AccountViewModel(
@@ -103,7 +111,23 @@ class AccountViewModel(
                 liveAppOpenId = cfg.admobAppOpenId,
                 liveRewardedId = cfg.admobRewardedId,
                 rewardedGraceWindowMs = cfg.rewardedGraceWindowMs,
+                appOpenEnabled = cfg.appOpenAdsEnabled,
+                rewardedEnabled = cfg.rewardedAdsEnabled,
+                bannerEnabled = cfg.bannerAdsEnabled,
+                interstitialEnabled = cfg.interstitialAdsEnabled,
+                nativeEnabled = cfg.nativeAdsEnabled,
+                liveBannerId = cfg.admobBannerId,
+                liveInterstitialId = cfg.admobInterstitialId,
+                liveNativeId = cfg.admobNativeId,
+                interstitialFrequencyClicks = cfg.interstitialFrequencyClicks,
+                interstitialCooldownSec = cfg.interstitialCooldownSec,
+                densityMode = cfg.adDensityMode,
+                subscriptionEnabled = cfg.subscriptionEnabled,
             )
+            if (!cfg.subscriptionEnabled) {
+                _activeCheckoutOrder.value = null
+                _lastPaymentAttempt.value = null
+            }
         }
         .stateIn(
             scope = viewModelScope,
@@ -168,6 +192,9 @@ class AccountViewModel(
     private val _activeCheckoutOrder = MutableStateFlow<SubscriptionRecord?>(null)
     val activeCheckoutOrder: StateFlow<SubscriptionRecord?> = _activeCheckoutOrder.asStateFlow()
 
+    private val _lastPaymentAttempt = MutableStateFlow<PaymentAttemptFeedback?>(null)
+    val lastPaymentAttempt: StateFlow<PaymentAttemptFeedback?> = _lastPaymentAttempt.asStateFlow()
+
     private val _actionMessage = MutableStateFlow<String?>(null)
     val actionMessage: StateFlow<String?> = _actionMessage.asStateFlow()
 
@@ -175,8 +202,13 @@ class AccountViewModel(
         _actionMessage.value = null
     }
 
+    fun dismissPaymentAttemptFeedback() {
+        _lastPaymentAttempt.value = null
+    }
+
     fun dismissCheckoutOrder() {
-        _activeCheckoutOrder.value = null
+        val current = _activeCheckoutOrder.value ?: return
+        onRazorpayPaymentCancelled(current.subscriptionId)
     }
 
     fun ensureProvisioned(firebaseUser: FirebaseUser, localPrefs: AppLocalPreferences) {
@@ -227,15 +259,28 @@ class AccountViewModel(
             return
         }
         val config = billingConfig.value
+        val breakdown = SubscriptionBillingEngine.calculateBreakdown(
+            plan = plan,
+            gstPercent = config.gstPercent,
+            processingFeeInr = config.processingFeeInr,
+        )
+        val validation = RazorpayCheckoutHelper.validateCheckoutReady(
+            razorpayKeyId = config.razorpayKeyId,
+            paymentMode = config.razorpayMode,
+            amountPaise = breakdown.totalPaise,
+            subscriptionEnabled = config.subscriptionEnabled,
+        )
+        if (validation.isFailure) {
+            _actionMessage.value = validation.exceptionOrNull()?.localizedMessage
+                ?: "Subscriptions are currently unavailable."
+            return
+        }
+
+        _lastPaymentAttempt.value = null
         viewModelScope.launch {
             commerceRepository.createPendingSubscription(account, plan, config)
                 .onSuccess { record ->
-                    if (config.razorpayKeyId.isNotBlank()) {
-                        _activeCheckoutOrder.value = record
-                    } else {
-                        _actionMessage.value =
-                            "Order ${record.subscriptionId} created (Pending). Configure Razorpay Key ID in Admin Panel to launch live checkout, or verify directly in Admin Panel."
-                    }
+                    _activeCheckoutOrder.value = record
                 }
                 .onFailure { err ->
                     _actionMessage.value = err.localizedMessage ?: "Unable to create subscription order."
@@ -243,32 +288,96 @@ class AccountViewModel(
         }
     }
 
+    fun retryLastSubscriptionPurchase() {
+        val attempt = _lastPaymentAttempt.value ?: return
+        startSubscriptionPurchase(attempt.plan)
+    }
+
     fun onRazorpayPaymentCaptured(subscriptionId: String, paymentId: String) {
+        val currentOrder = _activeCheckoutOrder.value
         _activeCheckoutOrder.value = null
+        _lastPaymentAttempt.value = null
+        val cleanId = paymentId.trim()
+        if (cleanId.length < 8) {
+            onRazorpayPaymentError(subscriptionId, "Missing valid Razorpay payment ID. Please retry.")
+            return
+        }
         viewModelScope.launch {
-            commerceRepository.attachRazorpayPaymentId(subscriptionId, paymentId)
+            commerceRepository.attachRazorpayPaymentId(subscriptionId, cleanId)
                 .onSuccess {
                     _actionMessage.value =
-                        "Payment $paymentId recorded for $subscriptionId. Verification is Pending; use Report Issue if delayed."
+                        "Payment $cleanId received for $subscriptionId. Verification is Pending; your plan activates once verified."
                 }
                 .onFailure { err ->
-                    _actionMessage.value = err.localizedMessage ?: "Payment captured ($paymentId); sync pending."
+                    val plan = billingConfig.value.plans.firstOrNull { it.planId == currentOrder?.planId }
+                        ?: BillingConfig.DEFAULT_PLANS.first()
+                    _lastPaymentAttempt.value = PaymentAttemptFeedback(
+                        plan = plan,
+                        subscriptionId = subscriptionId,
+                        isCancelled = false,
+                        message = err.localizedMessage ?: "Payment reference sync failed ($cleanId).",
+                    )
+                    _actionMessage.value = err.localizedMessage ?: "Payment captured ($cleanId); sync pending."
                 }
         }
     }
 
-    fun onRazorpayPaymentError(reason: String) {
+    fun onRazorpayPaymentCancelled(subscriptionId: String) {
+        val currentOrder = _activeCheckoutOrder.value
         _activeCheckoutOrder.value = null
-        _actionMessage.value = "Checkout not completed: $reason. Your Pending order is saved in Subscription History."
+        val matchedPlan = billingConfig.value.plans.firstOrNull { it.planId == currentOrder?.planId }
+            ?: BillingConfig.DEFAULT_PLANS.first()
+        val msg = "Payment was cancelled before completion. No subscription access was granted."
+        _lastPaymentAttempt.value = PaymentAttemptFeedback(
+            plan = matchedPlan,
+            subscriptionId = subscriptionId,
+            isCancelled = true,
+            message = msg,
+        )
+        _actionMessage.value = msg
+        if (subscriptionId.isNotBlank()) {
+            viewModelScope.launch {
+                commerceRepository.markSubscriptionAttemptClosed(
+                    subscriptionId = subscriptionId,
+                    status = "CANCELLED",
+                    reason = "Cancelled by user",
+                )
+            }
+        }
+    }
+
+    fun onRazorpayPaymentError(subscriptionId: String, reason: String) {
+        val currentOrder = _activeCheckoutOrder.value
+        _activeCheckoutOrder.value = null
+        val matchedPlan = billingConfig.value.plans.firstOrNull { it.planId == currentOrder?.planId }
+            ?: BillingConfig.DEFAULT_PLANS.first()
+        val cleanReason = reason.trim().ifBlank { "Payment did not complete." }
+        _lastPaymentAttempt.value = PaymentAttemptFeedback(
+            plan = matchedPlan,
+            subscriptionId = subscriptionId,
+            isCancelled = false,
+            message = cleanReason,
+        )
+        _actionMessage.value = "Payment failed: $cleanReason"
+        if (subscriptionId.isNotBlank()) {
+            viewModelScope.launch {
+                commerceRepository.markSubscriptionAttemptClosed(
+                    subscriptionId = subscriptionId,
+                    status = "FAILED",
+                    reason = cleanReason,
+                )
+            }
+        }
     }
 
     fun applyReferralCode(rawCode: String) {
         val account = (accountState.value as? AccountUiState.Success)?.account ?: return
+        val bonus = billingConfig.value.signupBonusInr
         viewModelScope.launch {
-            commerceRepository.applyReferralCode(account, rawCode)
+            commerceRepository.applyReferralCode(account, rawCode, signupBonusInr = bonus)
                 .onSuccess {
                     _actionMessage.value =
-                        "Referral code applied! ₹5 welcome bonus is In Process — complete a 5-day consecutive streak to unlock."
+                        "Referral applied! Both you & your referrer have ₹${bonus.toInt()} In Process — complete a 7-day consecutive streak within 15 days to unlock."
                 }
                 .onFailure { err ->
                     _actionMessage.value = err.localizedMessage ?: "Could not apply referral code."

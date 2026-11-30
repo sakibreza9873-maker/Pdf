@@ -17,6 +17,9 @@ import org.json.JSONObject
  */
 object RazorpayCheckoutHelper {
 
+    private val KEY_PATTERN = Regex("^rzp_(test|live)_[A-Za-z0-9]{10,40}$")
+    private val EMAIL_PATTERN = Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
+
     fun preload(context: Context) {
         runCatching {
             Checkout.preload(context.applicationContext)
@@ -25,40 +28,103 @@ object RazorpayCheckoutHelper {
 
     fun isValidPublicKeyId(keyId: String): Boolean {
         val trimmed = keyId.trim()
-        return (trimmed.startsWith("rzp_test_") || trimmed.startsWith("rzp_live_")) && trimmed.length >= 14
+        if (!KEY_PATTERN.matches(trimmed)) return false
+        val lower = trimmed.lowercase()
+        if (lower.contains("xxxx") || lower.contains("example") || lower.contains("sample") || lower.contains("your_key")) {
+            return false
+        }
+        return true
+    }
+
+    fun validateCheckoutReady(
+        razorpayKeyId: String,
+        paymentMode: String,
+        amountPaise: Long,
+        subscriptionEnabled: Boolean,
+    ): Result<String> {
+        if (!subscriptionEnabled) {
+            return Result.failure(
+                IllegalStateException("Subscriptions are currently turned OFF by the admin. Continue using Fasynq free with ads."),
+            )
+        }
+        val cleanKey = razorpayKeyId.trim()
+        if (!isValidPublicKeyId(cleanKey)) {
+            return Result.failure(
+                IllegalArgumentException(
+                    "Invalid or missing Razorpay Key ID. Configure a valid rzp_test_... or rzp_live_... Key ID in the Admin Panel.",
+                ),
+            )
+        }
+        if (paymentMode == "LIVE" && cleanKey.startsWith("rzp_test_")) {
+            return Result.failure(
+                IllegalArgumentException(
+                    "Razorpay Mode is LIVE but a Test Key ID (rzp_test_...) is configured. Switch Mode to TEST or enter your Live Key ID in Admin Panel.",
+                ),
+            )
+        }
+        if (paymentMode == "TEST" && cleanKey.startsWith("rzp_live_")) {
+            return Result.failure(
+                IllegalArgumentException(
+                    "Razorpay Mode is TEST but a Live Key ID (rzp_live_...) is configured. Switch Mode to LIVE or enter your Test Key ID in Admin Panel.",
+                ),
+            )
+        }
+        if (amountPaise < 100L) {
+            return Result.failure(
+                IllegalArgumentException("Plan total must be at least ₹1.00 (100 paise) for Razorpay checkout."),
+            )
+        }
+        return Result.success(cleanKey)
     }
 
     fun buildCheckoutOptions(
+        keyId: String,
         paymentMode: String,
         amountPaise: Long,
         subscriptionId: String,
+        planId: String,
         planName: String,
         userName: String,
         userEmail: String,
         fsqId: String,
     ): JSONObject {
         val safeAmount = amountPaise.coerceAtLeast(100L)
+        val cleanPlanName = planName.trim().ifBlank { "Fasynq Pro Plan" }.take(60)
+        val cleanSubId = subscriptionId.trim().ifBlank { "FSQSUB" }.take(40)
+        val cleanName = userName.trim().replace(Regex("[\\r\\n]"), " ").take(50)
+        val cleanEmail = userEmail.trim().take(120).takeIf { EMAIL_PATTERN.matches(it) }.orEmpty()
+
         return JSONObject().apply {
-            put("name", "Fasynq · Minesaf.in")
-            put("description", "$planName ($subscriptionId)")
+            put("key", keyId.trim())
+            put("name", "Fasynq")
+            put("description", "$cleanPlanName ($cleanSubId)")
             put("currency", "INR")
             put("amount", safeAmount)
-            put("send_sms_hash", true)
-            put(
-                "prefill",
-                JSONObject().apply {
-                    val cleanName = userName.trim().take(60)
-                    val cleanEmail = userEmail.trim().take(120)
-                    if (cleanName.isNotEmpty()) put("name", cleanName)
-                    if (cleanEmail.isNotEmpty()) put("email", cleanEmail)
-                },
-            )
+            if (cleanName.isNotEmpty() || cleanEmail.isNotEmpty()) {
+                put(
+                    "prefill",
+                    JSONObject().apply {
+                        if (cleanName.isNotEmpty()) put("name", cleanName)
+                        if (cleanEmail.isNotEmpty()) put("email", cleanEmail)
+                    },
+                )
+            }
             put(
                 "notes",
                 JSONObject().apply {
-                    put("subscription_id", subscriptionId)
-                    put("fsq_id", fsqId)
-                    put("payment_mode", paymentMode)
+                    put("subscription_id", cleanSubId)
+                    put("plan_id", planId.trim().ifBlank { "plan" }.take(40))
+                    put("plan_name", cleanPlanName)
+                    if (fsqId.isNotBlank()) put("fsq_id", fsqId.trim().take(24))
+                    put("payment_mode", paymentMode.trim().ifBlank { "TEST" })
+                },
+            )
+            put(
+                "modal",
+                JSONObject().apply {
+                    put("confirm_close", true)
+                    put("backdropclose", false)
+                    put("escape", true)
                 },
             )
             put(
@@ -83,26 +149,32 @@ object RazorpayCheckoutHelper {
         paymentMode: String,
         amountPaise: Long,
         subscriptionId: String,
+        planId: String,
         planName: String,
         userName: String,
         userEmail: String,
         fsqId: String,
     ): Result<Unit> {
-        val cleanKey = razorpayKeyId.trim()
-        if (!isValidPublicKeyId(cleanKey)) {
-            return Result.failure(
-                IllegalArgumentException(
-                    "Invalid Razorpay Public Key ID. Set a valid rzp_test_... or rzp_live_... Key ID in the Admin Panel.",
-                ),
-            )
+        val cleanKey = validateCheckoutReady(
+            razorpayKeyId = razorpayKeyId,
+            paymentMode = paymentMode,
+            amountPaise = amountPaise,
+            subscriptionEnabled = true,
+        ).getOrElse { return Result.failure(it) }
+
+        if (activity.isFinishing || activity.isDestroyed) {
+            return Result.failure(IllegalStateException("Screen is closing. Please reopen and retry payment."))
         }
         return runCatching {
-            val checkout = Checkout()
+            val checkout = Checkout.getInstance(activity.applicationContext)
             checkout.setKeyID(cleanKey)
+            runCatching { checkout.setImage(com.example.R.mipmap.ic_launcher) }
             val options = buildCheckoutOptions(
+                keyId = cleanKey,
                 paymentMode = paymentMode,
                 amountPaise = amountPaise,
                 subscriptionId = subscriptionId,
+                planId = planId,
                 planName = planName,
                 userName = userName,
                 userEmail = userEmail,
@@ -114,13 +186,19 @@ object RazorpayCheckoutHelper {
 
     fun extractReadableError(code: Int, rawResponse: String?): String {
         if (code == Checkout.PAYMENT_CANCELED) {
-            return "Payment cancelled. Your pending order ($code) remains in Subscription History if you need support."
+            return "Payment cancelled before completion. Tap Retry to try again."
         }
         if (code == Checkout.NETWORK_ERROR) {
-            return "Network error during Razorpay checkout. Please check your internet connection and retry."
+            return "Network error during Razorpay checkout. Check your internet connection and tap Retry."
         }
         if (code == Checkout.INVALID_OPTIONS) {
-            return "Razorpay checkout options are invalid. Verify the public Key ID in Admin Panel."
+            return "Invalid Razorpay checkout options. Verify the Key ID and Mode in Admin Panel."
+        }
+        if (code == Checkout.TLS_ERROR) {
+            return "Secure connection (TLS) is required for payment. Please update WebView/Android System and retry."
+        }
+        if (code == Checkout.WEBVIEW_CREATION_FAILED) {
+            return "Could not open in-app payment sheet. Ensure Android System WebView is enabled and retry."
         }
         val parsedDesc = rawResponse
             ?.trim()
@@ -136,7 +214,7 @@ object RazorpayCheckoutHelper {
             }
         return parsedDesc
             ?: rawResponse?.takeIf { it.isNotBlank() }?.take(160)
-            ?: "Payment did not complete (code $code)."
+            ?: "Payment did not complete (code $code). Please retry."
     }
 
     fun buildPendingIssueEmailIntent(

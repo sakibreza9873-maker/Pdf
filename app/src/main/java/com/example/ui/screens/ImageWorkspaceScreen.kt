@@ -60,6 +60,8 @@ import com.example.data.model.ToolWorkspace
 import com.example.data.registry.ImageToolRegistry
 import com.example.data.registry.ToolCatalog
 import com.example.engine.ImageProcessingEngine
+import com.example.ui.components.FasynqAdaptiveBannerSlot
+import com.example.ui.components.FasynqInlineNativeSlot
 import com.example.ui.components.FasynqSearchBar
 import com.example.ui.components.GlassmorphicTopBar
 import com.example.ui.components.HomeToolGridCard
@@ -285,6 +287,13 @@ fun ImageWorkspaceScreen(
             }
         }
 
+        item(
+            key = "image_workspace_banner_ad",
+            span = { GridItemSpan(maxLineSpan) },
+        ) {
+            FasynqAdaptiveBannerSlot(placementTag = "image_workspace")
+        }
+
         // Search & Expandable Image Tools Header
         item(
             key = "img_search_and_chips",
@@ -370,6 +379,13 @@ fun ImageWorkspaceScreen(
                     },
                 )
             }
+        }
+
+        item(
+            key = "image_workspace_inline_native",
+            span = { GridItemSpan(maxLineSpan) },
+        ) {
+            FasynqInlineNativeSlot(placementTag = "image_workspace_feed", highDensityOnly = true)
         }
 
         item(span = { GridItemSpan(maxLineSpan) }) {

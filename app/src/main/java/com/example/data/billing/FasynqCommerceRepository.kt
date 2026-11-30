@@ -52,6 +52,7 @@ data class SubscriptionRecord(
     val razorpayOrderId: String = "",
     val razorpayPaymentId: String = "",
     val status: String = "PENDING",
+    val failureReason: String = "",
     val startsAtMs: Long = 0L,
     val expiresAtMs: Long = 0L,
     @ServerTimestamp val createdAt: Timestamp? = null,
@@ -67,7 +68,7 @@ data class ReferralRecord(
     val referredUid: String = "",
     val referredFsqId: String = "",
     val referralCode: String = "",
-    val signupBonusInr: Double = 5.0,
+    val signupBonusInr: Double = 10.0,
     val signupBonusStatus: String = "IN_PROCESS",
     val streakDays: Int = 0,
     val streakStatus: String = "IN_PROGRESS",
@@ -171,6 +172,7 @@ class FasynqCommerceRepository(
 
                     BillingConfig(
                         plans = parsedPlans.ifEmpty { defaults.plans },
+                        subscriptionEnabled = (snap.get("subscriptionEnabled") as? Boolean) ?: defaults.subscriptionEnabled,
                         gstPercent = (snap.get("gstPercent") as? Number)?.toDouble() ?: defaults.gstPercent,
                         processingFeeInr = (snap.get("processingFeeInr") as? Number)?.toDouble() ?: defaults.processingFeeInr,
                         razorpayMode = (snap.getString("razorpayMode")?.takeIf { it in setOf("TEST", "LIVE") }) ?: defaults.razorpayMode,
@@ -186,14 +188,28 @@ class FasynqCommerceRepository(
                         minUsageDaysForWithdrawal = (snap.get("minUsageDaysForWithdrawal") as? Number)?.toInt()
                             ?: defaults.minUsageDaysForWithdrawal,
                         adsEnabled = (snap.get("adsEnabled") as? Boolean) ?: defaults.adsEnabled,
+                        appOpenAdsEnabled = (snap.get("appOpenAdsEnabled") as? Boolean) ?: defaults.appOpenAdsEnabled,
+                        rewardedAdsEnabled = (snap.get("rewardedAdsEnabled") as? Boolean) ?: defaults.rewardedAdsEnabled,
+                        bannerAdsEnabled = (snap.get("bannerAdsEnabled") as? Boolean) ?: defaults.bannerAdsEnabled,
+                        interstitialAdsEnabled = (snap.get("interstitialAdsEnabled") as? Boolean) ?: defaults.interstitialAdsEnabled,
+                        nativeAdsEnabled = (snap.get("nativeAdsEnabled") as? Boolean) ?: defaults.nativeAdsEnabled,
                         admobMode = (snap.getString("admobMode")?.takeIf { it in setOf("TEST", "LIVE") }) ?: defaults.admobMode,
                         admobAppOpenId = snap.getString("admobAppOpenId")?.takeIf { it.isNotBlank() } ?: defaults.admobAppOpenId,
                         admobRewardedId = snap.getString("admobRewardedId")?.takeIf { it.isNotBlank() } ?: defaults.admobRewardedId,
+                        admobBannerId = snap.getString("admobBannerId").orEmpty(),
+                        admobInterstitialId = snap.getString("admobInterstitialId").orEmpty(),
+                        admobNativeId = snap.getString("admobNativeId").orEmpty(),
                         rewardedGraceWindowMs = (
                             (snap.get("rewardedGraceWindowMs") as? Number)?.toLong()
                                 ?: (snap.get("rewardedGraceWindowSec") as? Number)?.toLong()?.times(1000L)
                                 ?: defaults.rewardedGraceWindowMs
                             ).coerceIn(10_000L, 3_600_000L),
+                        interstitialFrequencyClicks = (snap.get("interstitialFrequencyClicks") as? Number)?.toInt()?.coerceIn(1, 20)
+                            ?: defaults.interstitialFrequencyClicks,
+                        interstitialCooldownSec = (snap.get("interstitialCooldownSec") as? Number)?.toInt()?.coerceIn(15, 600)
+                            ?: defaults.interstitialCooldownSec,
+                        adDensityMode = (snap.getString("adDensityMode")?.uppercase(Locale.US)?.takeIf { it in setOf("LOW", "BALANCED", "HIGH") })
+                            ?: defaults.adDensityMode,
                         fcmSenderId = snap.getString("fcmSenderId")?.takeIf { it.isNotBlank() } ?: defaults.fcmSenderId,
                         notificationApiAppId = snap.getString("notificationApiAppId").orEmpty(),
                     )
@@ -386,6 +402,7 @@ class FasynqCommerceRepository(
                 "razorpayOrderId" to "",
                 "razorpayPaymentId" to "",
                 "status" to "PENDING",
+                "failureReason" to "",
                 "startsAtMs" to queuedWindow.startsAtMs,
                 "expiresAtMs" to queuedWindow.expiresAtMs,
                 "createdAt" to FieldValue.serverTimestamp(),
@@ -411,6 +428,7 @@ class FasynqCommerceRepository(
                     currency = "INR",
                     paymentMode = config.razorpayMode,
                     status = "PENDING",
+                    failureReason = "",
                     startsAtMs = queuedWindow.startsAtMs,
                     expiresAtMs = queuedWindow.expiresAtMs,
                 ),
@@ -425,7 +443,9 @@ class FasynqCommerceRepository(
 
     suspend fun attachRazorpayPaymentId(subscriptionId: String, paymentId: String): Result<Unit> {
         val cleanPaymentId = paymentId.trim().take(80)
-        if (cleanPaymentId.isBlank()) return Result.failure(IllegalArgumentException("Empty payment reference"))
+        if (cleanPaymentId.length < 8) {
+            return Result.failure(IllegalArgumentException("Invalid Razorpay payment reference"))
+        }
         val path = "subscriptions/$subscriptionId"
         return try {
             requireUserId()
@@ -444,7 +464,39 @@ class FasynqCommerceRepository(
         }
     }
 
-    suspend fun applyReferralCode(myAccount: UserAccount, rawCode: String): Result<Unit> {
+    suspend fun markSubscriptionAttemptClosed(
+        subscriptionId: String,
+        status: String,
+        reason: String,
+    ): Result<Unit> {
+        val cleanStatus = if (status == "CANCELLED") "CANCELLED" else "FAILED"
+        val cleanReason = reason.trim().ifBlank {
+            if (cleanStatus == "CANCELLED") "Cancelled by user" else "Payment did not complete"
+        }.take(240)
+        val path = "subscriptions/$subscriptionId"
+        return try {
+            requireUserId()
+            db.collection("subscriptions").document(subscriptionId).update(
+                mapOf(
+                    "status" to cleanStatus,
+                    "failureReason" to cleanReason,
+                    "updatedAt" to FieldValue.serverTimestamp(),
+                ),
+            ).await()
+            Result.success(Unit)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            handleFirestoreError(e, OperationType.UPDATE, path)
+            Result.failure(e)
+        }
+    }
+
+    suspend fun applyReferralCode(
+        myAccount: UserAccount,
+        rawCode: String,
+        signupBonusInr: Double = 10.0,
+    ): Result<Unit> {
         val uid = auth.currentUser?.uid ?: return Result.failure(IllegalStateException("Sign in required"))
         val code = rawCode.trim().uppercase(Locale.US)
         if (!code.matches(Regex("^FSQ[A-Z0-9]{3,21}$"))) {
@@ -456,6 +508,7 @@ class FasynqCommerceRepository(
         if (myAccount.referralCode.equals(code, ignoreCase = true)) {
             return Result.failure(IllegalArgumentException("You cannot apply your own referral code."))
         }
+        val safeBonus = signupBonusInr.coerceIn(0.0, 50.0)
         val path = "referralCodes/$code"
         return try {
             val codeSnap = db.collection("referralCodes").document(code).get().await()
@@ -469,7 +522,7 @@ class FasynqCommerceRepository(
             val nowMs = System.currentTimeMillis()
             val today = ReferralStreakEngine.utcDayKey(nowMs)
 
-            // Create deterministic referral record (one per referred user)
+            // Create deterministic referral record (one per referred user; ₹10 tracked for both users)
             db.collection("referrals").document(uid).set(
                 mapOf(
                     "referrerUid" to referrerUid,
@@ -477,7 +530,7 @@ class FasynqCommerceRepository(
                     "referredUid" to uid,
                     "referredFsqId" to myAccount.fsqId.take(24),
                     "referralCode" to code,
-                    "signupBonusInr" to 5.0,
+                    "signupBonusInr" to safeBonus,
                     "signupBonusStatus" to "IN_PROCESS",
                     "streakDays" to 1,
                     "streakStatus" to "IN_PROGRESS",
@@ -534,13 +587,15 @@ class FasynqCommerceRepository(
             ).await()
             if (account.referredByUid.isNotBlank()) {
                 runCatching {
-                    db.collection("referrals").document(uid).update(
-                        mapOf(
-                            "streakDays" to eval.streakCount,
-                            "streakStatus" to eval.streakStatus,
-                            "updatedAt" to FieldValue.serverTimestamp(),
-                        ),
-                    ).await()
+                    val referralUpdates = buildMap<String, Any> {
+                        put("streakDays", eval.streakCount)
+                        put("streakStatus", eval.streakStatus)
+                        if (eval.streakStatus == "EXPIRED") {
+                            put("signupBonusStatus", "EXPIRED")
+                        }
+                        put("updatedAt", FieldValue.serverTimestamp())
+                    }
+                    db.collection("referrals").document(uid).update(referralUpdates).await()
                 }
             }
             Result.success(Unit)

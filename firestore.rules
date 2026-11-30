@@ -79,7 +79,7 @@ service cloud.firestore {
              data.planTier in ['FREE', 'PRO'] &&
              (!('isAdFree' in data) || data.isAdFree is bool) &&
              (!('isBlocked' in data) || data.isBlocked is bool) &&
-             (!('streakCount' in data) || (data.streakCount is int && data.streakCount >= 0 && data.streakCount <= 5)) &&
+             (!('streakCount' in data) || (data.streakCount is int && data.streakCount >= 0 && data.streakCount <= 7)) &&
              (!('streakStatus' in data) || data.streakStatus in ['NONE', 'IN_PROGRESS', 'COMPLETED', 'EXPIRED']) &&
              (!('walletPendingInr' in data) || (data.walletPendingInr is number && data.walletPendingInr >= 0)) &&
              (!('walletAvailableInr' in data) || (data.walletAvailableInr is number && data.walletAvailableInr >= 0)) &&
@@ -138,7 +138,7 @@ service cloud.firestore {
                'durationDays', 'baseAmountInr', 'discountPercent', 'gstPercent',
                'gstAmountInr', 'processingFeeInr', 'totalPayableInr', 'currency',
                'paymentMode', 'razorpayOrderId', 'razorpayPaymentId', 'status',
-               'startsAtMs', 'expiresAtMs', 'createdAt', 'updatedAt'
+               'failureReason', 'startsAtMs', 'expiresAtMs', 'createdAt', 'updatedAt'
              ]) &&
              isValidId(data.subscriptionId) &&
              isValidId(data.userId) &&
@@ -157,7 +157,8 @@ service cloud.firestore {
              data.paymentMode in ['TEST', 'LIVE', 'ADMIN_GRANT'] &&
              isValidOptionalString(data, 'razorpayOrderId', 80) &&
              isValidOptionalString(data, 'razorpayPaymentId', 80) &&
-             data.status in ['PENDING', 'ACTIVE', 'QUEUED', 'EXPIRED', 'GRANTED', 'FAILED'] &&
+             isValidOptionalString(data, 'failureReason', 240) &&
+             data.status in ['PENDING', 'ACTIVE', 'QUEUED', 'EXPIRED', 'GRANTED', 'FAILED', 'CANCELLED'] &&
              isValidOptionalInt(data, 'startsAtMs', 0, 9999999999999) &&
              isValidOptionalInt(data, 'expiresAtMs', 0, 9999999999999) &&
              isValidTimestamp(data.createdAt) &&
@@ -184,7 +185,7 @@ service cloud.firestore {
              isValidFsqCode(data.referralCode) &&
              data.signupBonusInr is number && data.signupBonusInr >= 0 && data.signupBonusInr <= 500 &&
              data.signupBonusStatus in ['IN_PROCESS', 'CREDITED', 'EXPIRED'] &&
-             data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 5 &&
+             data.streakDays is int && data.streakDays >= 0 && data.streakDays <= 7 &&
              data.streakStatus in ['IN_PROGRESS', 'COMPLETED', 'EXPIRED'] &&
              data.subscriptionCommissionInr is number && data.subscriptionCommissionInr >= 0 && data.subscriptionCommissionInr <= 100000 &&
              data.eligibilityStartsAtMs is int && data.eligibilityStartsAtMs >= 0 &&
@@ -208,11 +209,11 @@ service cloud.firestore {
              data.method in ['GIFT_VOUCHER', 'UPI', 'BANK'] &&
              data.amountInr is number &&
              (
-               (data.method == 'GIFT_VOUCHER' && data.amountInr >= 200 && data.amountInr <= 500000 &&
+               (data.method == 'GIFT_VOUCHER' && data.amountInr >= 51 && data.amountInr <= 500000 &&
                 ('voucherBrand' in data) && data.voucherBrand in ['Flipkart', 'Amazon', 'Zomato', 'Myntra', 'PhonePe']) ||
-               (data.method == 'UPI' && data.amountInr >= 1000 && data.amountInr <= 500000 &&
+               (data.method == 'UPI' && data.amountInr >= 301 && data.amountInr <= 500000 &&
                 ('upiId' in data) && data.upiId is string && data.upiId.size() >= 3 && data.upiId.size() <= 100) ||
-               (data.method == 'BANK' && data.amountInr >= 1000 && data.amountInr <= 500000 &&
+               (data.method == 'BANK' && data.amountInr >= 301 && data.amountInr <= 500000 &&
                 ('bankAccountNumber' in data) && data.bankAccountNumber is string && data.bankAccountNumber.size() >= 6 && data.bankAccountNumber.size() <= 34 &&
                 ('bankIfsc' in data) && data.bankIfsc is string && data.bankIfsc.size() >= 4 && data.bankIfsc.size() <= 20)
              ) &&
@@ -258,10 +259,24 @@ service cloud.firestore {
              isValidOptionalNumber(data, 'minVoucherInr', 1, 100000) &&
              isValidOptionalNumber(data, 'minBankUpiInr', 1, 500000) &&
              isValidOptionalInt(data, 'minUsageDaysForWithdrawal', 0, 365) &&
+             (!('subscriptionEnabled' in data) || data.subscriptionEnabled is bool) &&
              (!('adsEnabled' in data) || data.adsEnabled is bool) &&
+             (!('appOpenAdsEnabled' in data) || data.appOpenAdsEnabled is bool) &&
+             (!('rewardedAdsEnabled' in data) || data.rewardedAdsEnabled is bool) &&
+             (!('bannerAdsEnabled' in data) || data.bannerAdsEnabled is bool) &&
+             (!('interstitialAdsEnabled' in data) || data.interstitialAdsEnabled is bool) &&
+             (!('nativeAdsEnabled' in data) || data.nativeAdsEnabled is bool) &&
+             (!('adDensityMode' in data) || data.adDensityMode in ['LOW', 'BALANCED', 'HIGH']) &&
              (!('admobMode' in data) || data.admobMode in ['TEST', 'LIVE']) &&
              isValidOptionalString(data, 'admobAppOpenId', 80) &&
              isValidOptionalString(data, 'admobRewardedId', 80) &&
+             isValidOptionalString(data, 'admobBannerId', 80) &&
+             isValidOptionalString(data, 'admobInterstitialId', 80) &&
+             isValidOptionalString(data, 'admobNativeId', 80) &&
+             isValidOptionalInt(data, 'interstitialFrequencyClicks', 1, 20) &&
+             isValidOptionalInt(data, 'interstitialCooldownSec', 15, 600) &&
+             isValidOptionalInt(data, 'rewardedGraceWindowSec', 10, 3600) &&
+             isValidOptionalInt(data, 'rewardedGraceWindowMs', 10000, 3600000) &&
              isValidOptionalString(data, 'fcmSenderId', 40) &&
              isValidOptionalString(data, 'notificationApiAppId', 120) &&
              (!('plans' in data) || data.plans is list) &&
@@ -393,15 +408,25 @@ service cloud.firestore {
                            isSignedIn() &&
                            existing().userId == request.auth.uid &&
                            existing().status == 'PENDING' &&
-                           incoming().status == 'PENDING' &&
                            incoming().userId == existing().userId &&
-                           incoming().diff(existing()).affectedKeys().hasOnly(['razorpayPaymentId', 'razorpayOrderId', 'updatedAt'])
+                           (
+                             (
+                               incoming().status == 'PENDING' &&
+                               incoming().razorpayPaymentId is string &&
+                               incoming().razorpayPaymentId.size() >= 8 &&
+                               incoming().diff(existing()).affectedKeys().hasOnly(['razorpayPaymentId', 'razorpayOrderId', 'updatedAt'])
+                             ) ||
+                             (
+                               incoming().status in ['FAILED', 'CANCELLED'] &&
+                               incoming().diff(existing()).affectedKeys().hasOnly(['status', 'failureReason', 'updatedAt'])
+                             )
+                           )
                          )
                        );
       allow delete: if isAdmin() && isValidId(subscriptionId);
     }
 
-    // 5. Referral attribution & 5-day streak records
+    // 5. Referral attribution & 7-day streak records (15-day expiry -> ₹0)
     match /referrals/{referralId} {
       allow get: if isValidId(referralId) &&
                     (isAdmin() || (isSignedIn() && (existing().referrerUid == request.auth.uid || existing().referredUid == request.auth.uid)));
@@ -416,7 +441,8 @@ service cloud.firestore {
                            referralId == request.auth.uid &&
                            incoming().referredUid == request.auth.uid &&
                            incoming().referrerUid != request.auth.uid &&
-                           incoming().signupBonusInr == 5 &&
+                           incoming().signupBonusInr >= 0 &&
+                           incoming().signupBonusInr <= 50 &&
                            incoming().signupBonusStatus == 'IN_PROCESS' &&
                            incoming().subscriptionCommissionInr == 0
                          )
@@ -430,7 +456,14 @@ service cloud.firestore {
                            existing().referredUid == request.auth.uid &&
                            incoming().referrerUid == existing().referrerUid &&
                            incoming().referredUid == existing().referredUid &&
-                           incoming().diff(existing()).affectedKeys().hasOnly(['streakDays', 'streakStatus', 'updatedAt'])
+                           (
+                             incoming().diff(existing()).affectedKeys().hasOnly(['streakDays', 'streakStatus', 'updatedAt']) ||
+                             (
+                               incoming().diff(existing()).affectedKeys().hasOnly(['streakDays', 'streakStatus', 'signupBonusStatus', 'updatedAt']) &&
+                               incoming().streakStatus == 'EXPIRED' &&
+                               incoming().signupBonusStatus == 'EXPIRED'
+                             )
+                           )
                          )
                        );
       allow delete: if isAdmin() && isValidId(referralId);

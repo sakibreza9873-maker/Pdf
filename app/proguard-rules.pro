@@ -4,6 +4,9 @@
 
 -keepattributes SourceFile,LineNumberTable
 -keepattributes Signature,InnerClasses,EnclosingMethod,*Annotation*
+# Keep readable class/method names while still shrinking unused code & resources (~7 MB APK)
+# for Google Play Protect transparency and reliable Credential Manager / Razorpay reflection.
+-dontobfuscate
 
 # Strip verbose debug/info logs in release builds for smaller DEX & runtime security
 -assumenosideeffects class android.util.Log {
@@ -35,6 +38,9 @@
 -keepclassmembers class * implements com.razorpay.PaymentResultWithDataListener {
     public void onPaymentSuccess(java.lang.String, com.razorpay.PaymentData);
     public void onPaymentError(int, java.lang.String, com.razorpay.PaymentData);
+}
+-keepclassmembers class * implements com.razorpay.ExternalWalletListener {
+    public void onExternalWalletSelected(java.lang.String, com.razorpay.PaymentData);
 }
 -keepclassmembers class * {
     @android.webkit.JavascriptInterface <methods>;
@@ -91,7 +97,10 @@
 -dontwarn com.google.mlkit.**
 
 -keep class androidx.credentials.** { *; }
+-keep class androidx.credentials.playservices.** { *; }
 -keep class com.google.android.libraries.identity.googleid.** { *; }
+-keep class com.google.android.gms.auth.** { *; }
+-keep class com.google.firebase.auth.** { *; }
 -dontwarn androidx.credentials.**
 
 # ---------------------------------------------------------------------------

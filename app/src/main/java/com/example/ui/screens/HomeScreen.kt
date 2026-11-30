@@ -63,6 +63,8 @@ import com.example.data.registry.ImageToolRegistry
 import com.example.data.registry.PdfToolRegistry
 import com.example.data.registry.ToolCatalog
 import com.example.ui.components.EveryToolBrandLogo
+import com.example.ui.components.FasynqAdaptiveBannerSlot
+import com.example.ui.components.FasynqInlineNativeSlot
 import com.example.ui.components.FasynqSearchBar
 import com.example.ui.components.GlassCard
 import com.example.ui.components.GlassPullToRefreshIndicator
@@ -475,6 +477,10 @@ fun HomeScreen(
                 }
             }
 
+            item(key = "home_ad_banner_mid") {
+                FasynqAdaptiveBannerSlot(placementTag = "home_mid")
+            }
+
             // 3.4 Popular & Trending Tools
             item(key = "popular_tools") {
                 Column(verticalArrangement = Arrangement.spacedBy(StudioGrid.Space12)) {
@@ -590,6 +596,10 @@ fun HomeScreen(
                         }
                     }
                 }
+            }
+
+            item(key = "home_ad_inline_native") {
+                FasynqInlineNativeSlot(placementTag = "home_feed", highDensityOnly = false)
             }
 
             // 3.9 Privacy Center & 3.10 What's New (Exact Height Symmetry)

@@ -589,6 +589,19 @@
 
       <!-- TAB 2: PLANS, BILLING & RAZORPAY -->
       <section id="tab-billing" class="hidden tab-panel" style="display:flex; flex-direction:column; gap:18px;">
+        <div class="glass-card" style="border-color: rgba(20, 184, 166, 0.35);">
+          <div class="section-head" style="margin-bottom: 6px;">
+            <div>
+              <h2 class="section-title">Update 1.1 Final · Subscription Model Kill-Switch (Live Real-Time)</h2>
+              <p class="muted">Turn paid subscriptions ON or OFF in one click. When OFF, the Android app immediately hides all subscription plans/checkout buttons and runs purely on Ads monetization.</p>
+            </div>
+            <div style="display:flex; align-items:center; gap:10px; flex-wrap:wrap;">
+              <span id="subModelStatusBadge" class="badge badge-pro">ON · SUBSCRIPTIONS LIVE</span>
+              <button type="button" id="toggleSubscriptionModelBtn" class="btn btn-danger">Turn Subscription OFF</button>
+            </div>
+          </div>
+        </div>
+
         <div class="glass-card">
           <div class="section-head">
             <div>
@@ -599,7 +612,7 @@
           </div>
 
           <div class="security-note" style="margin-bottom: 14px;">
-            Security Boundary: Enter ONLY your public Razorpay Key ID (<code>rzp_test_...</code> or <code>rzp_live_...</code>) below. Keep your Razorpay Key Secret strictly inside Firebase Cloud Functions / backend webhook environment secrets—never in frontend or APK code.
+            Security Boundary: Pure In-App Native Razorpay Android SDK uses ONLY the public Razorpay Key ID (<code>rzp_test_...</code> / <code>rzp_live_...</code>) synced via <code>app_config/billing</code>. Keep your Razorpay Key Secret strictly on your secure server/backend — it is NEVER entered or stored in this frontend HTML or inside the APK.
           </div>
 
           <div class="form-grid">
@@ -631,8 +644,8 @@
               <input id="cfgShareUrl" type="url" value="https://minesaf.in/fasynq" />
             </div>
             <div>
-              <label for="cfgSignupBonus">Referral Streak Bonus (INR)</label>
-              <input id="cfgSignupBonus" type="number" min="0" value="5" />
+              <label for="cfgSignupBonus">Referral Streak Bonus Both Users (INR)</label>
+              <input id="cfgSignupBonus" type="number" min="0" value="10" />
             </div>
             <div>
               <label for="cfgComm30d">30-Day Plan Commission (INR)</label>
@@ -648,40 +661,15 @@
             </div>
             <div>
               <label for="cfgMinVoucher">Min Gift Voucher (INR)</label>
-              <input id="cfgMinVoucher" type="number" min="1" value="200" />
+              <input id="cfgMinVoucher" type="number" min="1" value="51" />
             </div>
             <div>
               <label for="cfgMinBank">Min Bank/UPI Withdrawal (INR)</label>
-              <input id="cfgMinBank" type="number" min="1" value="1000" />
+              <input id="cfgMinBank" type="number" min="1" value="301" />
             </div>
             <div>
-              <label for="cfgMinUsageDays">Min Usage Days Eligibility</label>
+              <label for="cfgMinUsageDays">Streak Expiry Window (Days)</label>
               <input id="cfgMinUsageDays" type="number" min="0" value="15" />
-            </div>
-            <div>
-              <label for="cfgAdsEnabled">AdMob Ads Enabled</label>
-              <select id="cfgAdsEnabled">
-                <option value="true">Enabled</option>
-                <option value="false">Disabled (All Users Ad-Free)</option>
-              </select>
-            </div>
-            <div>
-              <label for="cfgAdmobMode">AdMob Mode</label>
-              <select id="cfgAdmobMode">
-                <option value="LIVE">LIVE (Production Unit IDs)</option>
-              </select>
-            </div>
-            <div>
-              <label for="cfgAdmobAppOpenId">AdMob App Open Ad Unit ID</label>
-              <input id="cfgAdmobAppOpenId" type="text" value="ca-app-pub-6456074893794695/5915151479" />
-            </div>
-            <div>
-              <label for="cfgAdmobRewardedId">AdMob Rewarded Ad Unit ID</label>
-              <input id="cfgAdmobRewardedId" type="text" value="ca-app-pub-6456074893794695/5529952753" />
-            </div>
-            <div>
-              <label for="cfgGraceWindowSec">Rewarded Ad Grace Window (Seconds)</label>
-              <input id="cfgGraceWindowSec" type="number" min="10" max="3600" value="120" />
             </div>
             <div>
               <label for="cfgFcmSenderId">Firebase Messaging Sender ID</label>
@@ -690,6 +678,106 @@
             <div>
               <label for="cfgNotifApiAppId">Push Notification App / API ID (Public)</label>
               <input id="cfgNotifApiAppId" type="text" placeholder="Optional OneSignal / FCM App ID" />
+            </div>
+          </div>
+
+          <div style="margin-top: 18px; padding: 14px; border-radius: 12px; border: 1px solid rgba(20,184,166,0.32); background: rgba(15,23,42,0.58);">
+            <div class="section-head" style="margin-bottom: 12px;">
+              <div>
+                <h3 class="section-title" style="font-size: 14px;">Update 1.0 · Ads-Heavy Monetization Controls (Live Real-Time Sync)</h3>
+                <p class="muted" style="font-size: 12px;">Tune Ad Density, per-format toggles (App Open, Rewarded, Banner, Interstitial, Inline Native), AdMob Unit IDs, and Interstitial frequency/cooldown live without rebuilding the APK.</p>
+              </div>
+              <span class="badge badge-pro">Primary Earning Mode</span>
+            </div>
+            <div class="form-grid">
+              <div>
+                <label for="cfgAdsEnabled">Master Ads Switch</label>
+                <select id="cfgAdsEnabled">
+                  <option value="true">Enabled (Ads Monetization Active)</option>
+                  <option value="false">Disabled (All Users Ad-Free)</option>
+                </select>
+              </div>
+              <div>
+                <label for="cfgAdDensityMode">Ad Density Profile</label>
+                <select id="cfgAdDensityMode">
+                  <option value="HIGH">HIGH (Max Earning · All Slots + Extra Inline)</option>
+                  <option value="BALANCED">BALANCED (Standard Banners + Paced Interstitials)</option>
+                  <option value="LOW">LOW (Light Ads · App Open + Rewarded + Home Banner)</option>
+                </select>
+              </div>
+              <div>
+                <label for="cfgAdmobMode">AdMob Mode</label>
+                <select id="cfgAdmobMode">
+                  <option value="LIVE">LIVE (Production Unit IDs)</option>
+                </select>
+              </div>
+              <div>
+                <label for="cfgAppOpenAdsEnabled">App Open Ads</label>
+                <select id="cfgAppOpenAdsEnabled">
+                  <option value="true">Enabled</option>
+                  <option value="false">Disabled</option>
+                </select>
+              </div>
+              <div>
+                <label for="cfgRewardedAdsEnabled">Rewarded Ads (Tool Access)</label>
+                <select id="cfgRewardedAdsEnabled">
+                  <option value="true">Enabled</option>
+                  <option value="false">Disabled</option>
+                </select>
+              </div>
+              <div>
+                <label for="cfgBannerAdsEnabled">Adaptive Banner Slots</label>
+                <select id="cfgBannerAdsEnabled">
+                  <option value="true">Enabled</option>
+                  <option value="false">Disabled</option>
+                </select>
+              </div>
+              <div>
+                <label for="cfgInterstitialAdsEnabled">Interstitial Transition Ads</label>
+                <select id="cfgInterstitialAdsEnabled">
+                  <option value="true">Enabled</option>
+                  <option value="false">Disabled</option>
+                </select>
+              </div>
+              <div>
+                <label for="cfgNativeAdsEnabled">Inline Native-Style Slots</label>
+                <select id="cfgNativeAdsEnabled">
+                  <option value="true">Enabled</option>
+                  <option value="false">Disabled</option>
+                </select>
+              </div>
+              <div>
+                <label for="cfgGraceWindowSec">Rewarded Ad Grace Window (Seconds)</label>
+                <input id="cfgGraceWindowSec" type="number" min="10" max="3600" value="120" />
+              </div>
+              <div>
+                <label for="cfgInterstitialFreq">Interstitial Every N Tool Opens (1–20)</label>
+                <input id="cfgInterstitialFreq" type="number" min="1" max="20" value="2" />
+              </div>
+              <div>
+                <label for="cfgInterstitialCooldownSec">Interstitial Min Cooldown (Seconds · 15–600)</label>
+                <input id="cfgInterstitialCooldownSec" type="number" min="15" max="600" value="45" />
+              </div>
+              <div>
+                <label for="cfgAdmobAppOpenId">AdMob App Open Unit ID</label>
+                <input id="cfgAdmobAppOpenId" type="text" value="ca-app-pub-6456074893794695/5915151479" />
+              </div>
+              <div>
+                <label for="cfgAdmobRewardedId">AdMob Rewarded Unit ID</label>
+                <input id="cfgAdmobRewardedId" type="text" value="ca-app-pub-6456074893794695/5529952753" />
+              </div>
+              <div>
+                <label for="cfgAdmobBannerId">AdMob Banner Unit ID (Optional Live)</label>
+                <input id="cfgAdmobBannerId" type="text" placeholder="ca-app-pub-6456074893794695/xxxxxxxxxx" />
+              </div>
+              <div>
+                <label for="cfgAdmobInterstitialId">AdMob Interstitial Unit ID (Optional Live)</label>
+                <input id="cfgAdmobInterstitialId" type="text" placeholder="ca-app-pub-6456074893794695/xxxxxxxxxx" />
+              </div>
+              <div>
+                <label for="cfgAdmobNativeId">AdMob Inline/Native Unit ID (Falls back to Banner ID)</label>
+                <input id="cfgAdmobNativeId" type="text" placeholder="ca-app-pub-6456074893794695/xxxxxxxxxx" />
+              </div>
             </div>
           </div>
 
@@ -750,8 +838,26 @@
         <div class="glass-card">
           <div class="section-head">
             <div>
-              <h2 class="section-title">Referral Analytics &amp; 5-Day Streak Ledger</h2>
-              <p class="muted">Track who referred whom, 5-day streak ticks, ₹5 signup bonus settlement, and subscription commissions.</p>
+              <h2 class="section-title">Referral Analytics &amp; 7-Day Consecutive Streak Ledger</h2>
+              <p class="muted">Both Referrer &amp; Referred receive ₹10 In Process. Unlocks only after 7 consecutive days of app usage within 15 days; missing 1 day resets to Day 1; failing within 15 days expires with ₹0.</p>
+            </div>
+          </div>
+          <div class="metrics-grid" style="margin-bottom: 14px;">
+            <div class="metric-card">
+              <div class="metric-label">Total Referrals</div>
+              <div id="refStatTotal" class="metric-value">0</div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-label">Active 7-Day Streaks</div>
+              <div id="refStatActive" class="metric-value">0</div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-label">Completed (₹10 + ₹10)</div>
+              <div id="refStatCompleted" class="metric-value">0</div>
+            </div>
+            <div class="metric-card">
+              <div class="metric-label">Expired (₹0)</div>
+              <div id="refStatExpired" class="metric-value">0</div>
             </div>
           </div>
           <div class="table-wrap">
@@ -760,8 +866,8 @@
                 <tr>
                   <th>Referrer</th>
                   <th>Referred User</th>
-                  <th>5-Day Streak</th>
-                  <th>Signup Bonus</th>
+                  <th>7-Day Streak &amp; 15d Window</th>
+                  <th>Signup Bonus (Both)</th>
                   <th>Plan Commission</th>
                   <th>Actions</th>
                 </tr>
@@ -774,7 +880,7 @@
         <div class="glass-card">
           <div class="section-head">
             <div>
-              <h2 class="section-title">Gift Voucher Requests (Flipkart, Amazon, Zomato, Myntra, PhonePe — Min ₹200)</h2>
+              <h2 class="section-title">Gift Voucher Requests (Flipkart, Amazon, Zomato, Myntra, PhonePe — Min ₹51)</h2>
               <p class="muted">Accept with Gift Voucher Code, Expiry Date &amp; optional PIN to display Successful + details in the user's app.</p>
             </div>
           </div>
@@ -797,7 +903,7 @@
         <div class="glass-card">
           <div class="section-head">
             <div>
-              <h2 class="section-title">Bank &amp; UPI Withdrawal Requests (Min ₹1,000)</h2>
+              <h2 class="section-title">Bank &amp; UPI Withdrawal Requests (Min ₹301)</h2>
               <p class="muted">Accept &amp; enter UTR / Transaction UID after paying to mark Successful in the user's app.</p>
             </div>
           </div>
@@ -1091,17 +1197,29 @@
         razorpayKeyId: "",
         supportEmail: "support@minesaf.in",
         officialShareUrl: "https://minesaf.in/fasynq",
-        signupBonusInr: 5,
+        signupBonusInr: 10,
         commission30dInr: 39,
         commission3mInr: 99,
         commission1yInr: 159,
-        minVoucherInr: 200,
-        minBankUpiInr: 1000,
+        minVoucherInr: 51,
+        minBankUpiInr: 301,
         minUsageDaysForWithdrawal: 15,
+        subscriptionEnabled: true,
         adsEnabled: true,
+        appOpenAdsEnabled: true,
+        rewardedAdsEnabled: true,
+        bannerAdsEnabled: true,
+        interstitialAdsEnabled: true,
+        nativeAdsEnabled: true,
+        adDensityMode: "HIGH",
         admobMode: "LIVE",
         admobAppOpenId: "ca-app-pub-6456074893794695/5915151479",
         admobRewardedId: "ca-app-pub-6456074893794695/5529952753",
+        admobBannerId: "",
+        admobInterstitialId: "",
+        admobNativeId: "",
+        interstitialFrequencyClicks: 2,
+        interstitialCooldownSec: 45,
         rewardedGraceWindowMs: 120000,
         fcmSenderId: "1085136311581",
         notificationApiAppId: "",
@@ -1776,23 +1894,70 @@
       document.getElementById("cfgRazorpayKeyId").value = c.razorpayKeyId || "";
       document.getElementById("cfgSupportEmail").value = c.supportEmail || "support@minesaf.in";
       document.getElementById("cfgShareUrl").value = c.officialShareUrl || "https://minesaf.in/fasynq";
-      document.getElementById("cfgSignupBonus").value = c.signupBonusInr ?? 5;
+      document.getElementById("cfgSignupBonus").value = c.signupBonusInr ?? 10;
       document.getElementById("cfgComm30d").value = c.commission30dInr ?? 39;
       document.getElementById("cfgComm3m").value = c.commission3mInr ?? 99;
       document.getElementById("cfgComm1y").value = c.commission1yInr ?? 159;
-      document.getElementById("cfgMinVoucher").value = c.minVoucherInr ?? 200;
-      document.getElementById("cfgMinBank").value = c.minBankUpiInr ?? 1000;
+      document.getElementById("cfgMinVoucher").value = c.minVoucherInr ?? 51;
+      document.getElementById("cfgMinBank").value = c.minBankUpiInr ?? 301;
       document.getElementById("cfgMinUsageDays").value = c.minUsageDaysForWithdrawal ?? 15;
       document.getElementById("cfgAdsEnabled").value = c.adsEnabled === false ? "false" : "true";
+      document.getElementById("cfgAdDensityMode").value = ["LOW", "BALANCED", "HIGH"].includes(c.adDensityMode) ? c.adDensityMode : "HIGH";
+      document.getElementById("cfgAppOpenAdsEnabled").value = c.appOpenAdsEnabled === false ? "false" : "true";
+      document.getElementById("cfgRewardedAdsEnabled").value = c.rewardedAdsEnabled === false ? "false" : "true";
+      document.getElementById("cfgBannerAdsEnabled").value = c.bannerAdsEnabled === false ? "false" : "true";
+      document.getElementById("cfgInterstitialAdsEnabled").value = c.interstitialAdsEnabled === false ? "false" : "true";
+      document.getElementById("cfgNativeAdsEnabled").value = c.nativeAdsEnabled === false ? "false" : "true";
       document.getElementById("cfgAdmobMode").value = "LIVE";
       document.getElementById("cfgAdmobAppOpenId").value = c.admobAppOpenId || "ca-app-pub-6456074893794695/5915151479";
       document.getElementById("cfgAdmobRewardedId").value = c.admobRewardedId || "ca-app-pub-6456074893794695/5529952753";
+      document.getElementById("cfgAdmobBannerId").value = c.admobBannerId || "";
+      document.getElementById("cfgAdmobInterstitialId").value = c.admobInterstitialId || "";
+      document.getElementById("cfgAdmobNativeId").value = c.admobNativeId || "";
+      document.getElementById("cfgInterstitialFreq").value = Math.min(20, Math.max(1, Number(c.interstitialFrequencyClicks ?? 2)));
+      document.getElementById("cfgInterstitialCooldownSec").value = Math.min(600, Math.max(15, Number(c.interstitialCooldownSec ?? 45)));
       const graceSec = c.rewardedGraceWindowMs
         ? Math.round(Number(c.rewardedGraceWindowMs) / 1000)
         : Number(c.rewardedGraceWindowSec ?? 120);
       document.getElementById("cfgGraceWindowSec").value = Math.min(3600, Math.max(10, graceSec || 120));
       document.getElementById("cfgFcmSenderId").value = c.fcmSenderId || "1085136311581";
       document.getElementById("cfgNotifApiAppId").value = c.notificationApiAppId || "";
+      updateSubscriptionSwitchUi();
+    }
+
+    function updateSubscriptionSwitchUi() {
+      const enabled = state.billingConfig.subscriptionEnabled !== false;
+      const badge = document.getElementById("subModelStatusBadge");
+      const btn = document.getElementById("toggleSubscriptionModelBtn");
+      if (badge) {
+        badge.textContent = enabled ? "ON · SUBSCRIPTIONS LIVE" : "OFF · AD REVENUE ONLY";
+        badge.className = `badge ${enabled ? "badge-pro" : "badge-warn"}`;
+      }
+      if (btn) {
+        btn.textContent = enabled ? "Turn Subscription OFF" : "Turn Subscription ON";
+        btn.className = `btn ${enabled ? "btn-danger" : "btn-primary"}`;
+      }
+    }
+
+    async function toggleSubscriptionModel() {
+      const btn = document.getElementById("toggleSubscriptionModelBtn");
+      const nextVal = state.billingConfig.subscriptionEnabled === false;
+      try {
+        if (btn) btn.disabled = true;
+        await setDoc(doc(db, "app_config", "billing"), {
+          subscriptionEnabled: nextVal,
+          updatedAt: serverTimestamp(),
+        }, { merge: true });
+        state.billingConfig.subscriptionEnabled = nextVal;
+        updateSubscriptionSwitchUi();
+        showToast(nextVal
+          ? "Subscription Model turned ON live across Fasynq."
+          : "Subscription Model turned OFF live — app switched to Ad-Supported Free Mode.");
+      } catch (err) {
+        showToast("Toggle failed: " + err.message);
+      } finally {
+        if (btn) btn.disabled = false;
+      }
     }
 
     function renderPlansEditor() {
@@ -1831,26 +1996,60 @@
 
     async function saveBillingConfig() {
       try {
+        const rawDensity = document.getElementById("cfgAdDensityMode").value;
+        const densityMode = ["LOW", "BALANCED", "HIGH"].includes(rawDensity) ? rawDensity : "HIGH";
+        const graceSec = Math.min(3600, Math.max(10, Number(document.getElementById("cfgGraceWindowSec").value || 120)));
+        const interFreq = Math.min(20, Math.max(1, Math.round(Number(document.getElementById("cfgInterstitialFreq").value || 2))));
+        const interCooldown = Math.min(600, Math.max(15, Math.round(Number(document.getElementById("cfgInterstitialCooldownSec").value || 45))));
+        const razorpayMode = document.getElementById("cfgRazorpayMode").value === "LIVE" ? "LIVE" : "TEST";
+        const razorpayKeyId = document.getElementById("cfgRazorpayKeyId").value.trim();
+        if (razorpayKeyId) {
+          const validKey = /^rzp_(test|live)_[A-Za-z0-9]{10,40}$/.test(razorpayKeyId) && !/xxxx|example|sample/i.test(razorpayKeyId);
+          if (!validKey) {
+            showToast("Invalid Razorpay Key ID format. Use a valid rzp_test_... or rzp_live_... public Key ID.");
+            return;
+          }
+          if (razorpayMode === "LIVE" && razorpayKeyId.startsWith("rzp_test_")) {
+            showToast("Mode is LIVE but Key ID starts with rzp_test_. Match Mode to Key ID before saving.");
+            return;
+          }
+          if (razorpayMode === "TEST" && razorpayKeyId.startsWith("rzp_live_")) {
+            showToast("Mode is TEST but Key ID starts with rzp_live_. Match Mode to Key ID before saving.");
+            return;
+          }
+        }
         const payload = {
           gstPercent: Number(document.getElementById("cfgGstPercent").value || 18),
           processingFeeInr: Number(document.getElementById("cfgProcessingFee").value || 0),
-          razorpayMode: document.getElementById("cfgRazorpayMode").value === "LIVE" ? "LIVE" : "TEST",
-          razorpayKeyId: document.getElementById("cfgRazorpayKeyId").value.trim(),
+          razorpayMode,
+          razorpayKeyId,
+          subscriptionEnabled: state.billingConfig.subscriptionEnabled !== false,
           supportEmail: document.getElementById("cfgSupportEmail").value.trim() || "support@minesaf.in",
           officialShareUrl: safeUrl(document.getElementById("cfgShareUrl").value),
-          signupBonusInr: Number(document.getElementById("cfgSignupBonus").value || 5),
+          signupBonusInr: Number(document.getElementById("cfgSignupBonus").value || 10),
           commission30dInr: Number(document.getElementById("cfgComm30d").value || 39),
           commission3mInr: Number(document.getElementById("cfgComm3m").value || 99),
           commission1yInr: Number(document.getElementById("cfgComm1y").value || 159),
-          minVoucherInr: Number(document.getElementById("cfgMinVoucher").value || 200),
-          minBankUpiInr: Number(document.getElementById("cfgMinBank").value || 1000),
+          minVoucherInr: Number(document.getElementById("cfgMinVoucher").value || 51),
+          minBankUpiInr: Number(document.getElementById("cfgMinBank").value || 301),
           minUsageDaysForWithdrawal: Number(document.getElementById("cfgMinUsageDays").value || 15),
           adsEnabled: document.getElementById("cfgAdsEnabled").value !== "false",
+          appOpenAdsEnabled: document.getElementById("cfgAppOpenAdsEnabled").value !== "false",
+          rewardedAdsEnabled: document.getElementById("cfgRewardedAdsEnabled").value !== "false",
+          bannerAdsEnabled: document.getElementById("cfgBannerAdsEnabled").value !== "false",
+          interstitialAdsEnabled: document.getElementById("cfgInterstitialAdsEnabled").value !== "false",
+          nativeAdsEnabled: document.getElementById("cfgNativeAdsEnabled").value !== "false",
+          adDensityMode: densityMode,
           admobMode: "LIVE",
           admobAppOpenId: document.getElementById("cfgAdmobAppOpenId").value.trim() || "ca-app-pub-6456074893794695/5915151479",
           admobRewardedId: document.getElementById("cfgAdmobRewardedId").value.trim() || "ca-app-pub-6456074893794695/5529952753",
-          rewardedGraceWindowSec: Math.min(3600, Math.max(10, Number(document.getElementById("cfgGraceWindowSec").value || 120))),
-          rewardedGraceWindowMs: Math.min(3600, Math.max(10, Number(document.getElementById("cfgGraceWindowSec").value || 120))) * 1000,
+          admobBannerId: document.getElementById("cfgAdmobBannerId").value.trim(),
+          admobInterstitialId: document.getElementById("cfgAdmobInterstitialId").value.trim(),
+          admobNativeId: document.getElementById("cfgAdmobNativeId").value.trim(),
+          interstitialFrequencyClicks: interFreq,
+          interstitialCooldownSec: interCooldown,
+          rewardedGraceWindowSec: graceSec,
+          rewardedGraceWindowMs: graceSec * 1000,
           fcmSenderId: document.getElementById("cfgFcmSenderId").value.trim() || "1085136311581",
           notificationApiAppId: document.getElementById("cfgNotifApiAppId").value.trim(),
           plans: state.billingConfig.plans.map((p) => ({
@@ -1866,7 +2065,7 @@
           updatedAt: serverTimestamp(),
         };
         await setDoc(doc(db, "app_config", "billing"), payload, { merge: true });
-        showToast("Live billing, plans & Razorpay config synced to app.");
+        showToast("Live ads, referral rules, billing & plans synced to Fasynq app.");
       } catch (err) {
         showToast("Config save failed: " + err.message);
       }
@@ -1880,8 +2079,9 @@
         return;
       }
       state.subscriptions.forEach((s) => {
-        const badgeClass = s.status === "ACTIVE" || s.status === "GRANTED" ? "badge-pro"
-          : s.status === "PENDING" ? "badge-warn" : "badge-free";
+        const badgeClass = s.status === "ACTIVE" || s.status === "GRANTED" || s.status === "QUEUED" ? "badge-pro"
+          : (s.status === "PENDING" || s.status === "CANCELLED") ? "badge-warn"
+          : s.status === "FAILED" ? "badge-danger" : "badge-free";
         tbody.appendChild(
           el("tr", {}, [
             el("td", { style: "font-weight:600;", text: s.subscriptionId || s.id }),
@@ -1893,13 +2093,16 @@
               el("div", { text: `${s.planName} (${s.durationDays}d)` }),
               el("div", { class: "muted", text: `Base ${formatInr(s.baseAmountInr)} + GST ${formatInr(s.gstAmountInr)} = ${formatInr(s.totalPayableInr)}` }),
             ]),
-            el("td", { class: "muted", text: s.razorpayPaymentId || s.paymentMode }),
+            el("td", {}, [
+              el("div", { class: "muted", text: s.razorpayPaymentId || s.paymentMode }),
+              s.failureReason ? el("div", { class: "muted", style: "font-size:11px; color:#fca5a5;", text: s.failureReason }) : null,
+            ]),
             el("td", {}, [el("span", { class: `badge ${badgeClass}`, text: s.status })]),
             el("td", {}, [
               s.status === "PENDING"
                 ? el("div", { class: "actions-row" }, [
                     el("button", { class: "btn btn-sm btn-primary", text: "Verify & Activate", onClick: () => activatePendingSubscription(s) }),
-                    el("button", { class: "btn btn-sm btn-danger", text: "Mark Failed", onClick: () => updateDoc(doc(db, "subscriptions", s.id), { status: "FAILED", updatedAt: serverTimestamp() }) }),
+                    el("button", { class: "btn btn-sm btn-danger", text: "Mark Failed", onClick: () => updateDoc(doc(db, "subscriptions", s.id), { status: "FAILED", failureReason: "Rejected by admin", updatedAt: serverTimestamp() }) }),
                   ])
                 : el("span", { class: "muted", text: "Processed" }),
             ]),
@@ -1960,23 +2163,70 @@
     function renderReferralsTable() {
       const tbody = document.getElementById("referralsTableBody");
       clearNode(tbody);
+
+      const now = Date.now();
+      const totalRefs = state.referrals.length;
+      const activeRefs = state.referrals.filter((r) => r.streakStatus === "IN_PROGRESS").length;
+      const completedRefs = state.referrals.filter((r) => r.streakStatus === "COMPLETED" || r.signupBonusStatus === "CREDITED").length;
+      const expiredRefs = state.referrals.filter((r) => r.streakStatus === "EXPIRED" || r.signupBonusStatus === "EXPIRED").length;
+      const setStat = (id, val) => { const n = document.getElementById(id); if (n) n.textContent = String(val); };
+      setStat("refStatTotal", totalRefs);
+      setStat("refStatActive", activeRefs);
+      setStat("refStatCompleted", completedRefs);
+      setStat("refStatExpired", expiredRefs);
+
       if (!state.referrals.length) {
         tbody.appendChild(el("tr", {}, [el("td", { colspan: "6", class: "muted", text: "No referral records yet." })]));
         return;
       }
       state.referrals.forEach((r) => {
+        const bonusAmt = Number(r.signupBonusInr || 10);
+        const startMs = Number(r.eligibilityStartsAtMs || 0);
+        const expiresMs = startMs > 0 ? startMs + 15 * 86400000 : 0;
+        const daysLeft = expiresMs > 0 ? Math.max(0, Math.ceil((expiresMs - now) / 86400000)) : 15;
+        const windowPassed = expiresMs > 0 && now > expiresMs;
+        const isExpired = r.streakStatus === "EXPIRED" || r.signupBonusStatus === "EXPIRED";
+        const streakDetail = r.streakStatus === "COMPLETED"
+          ? "7/7 · Completed"
+          : isExpired
+            ? `${r.streakDays || 0}/7 · Expired (₹0)`
+            : `${r.streakDays || 0}/7 · ${windowPassed ? "15d window ended" : `${daysLeft}d left in 15d window`}`;
+        const bonusLabel = isExpired
+          ? "₹0 (EXPIRED)"
+          : `${formatInr(bonusAmt)} each (${r.signupBonusStatus})`;
+
+        const actionNodes = [];
+        if (r.signupBonusStatus === "IN_PROCESS" && r.streakStatus === "COMPLETED") {
+          actionNodes.push(
+            el("button", {
+              class: "btn btn-sm btn-primary",
+              text: `Credit ₹${bonusAmt} Both`,
+              onClick: () => settleStreakBonus(r),
+            })
+          );
+        } else if (r.signupBonusStatus === "IN_PROCESS" && !isExpired) {
+          actionNodes.push(
+            el("button", {
+              class: "btn btn-sm btn-danger",
+              text: "Mark Expired (₹0)",
+              onClick: () => markReferralExpired(r),
+            })
+          );
+        } else {
+          actionNodes.push(el("span", { class: "muted", text: isExpired ? "EXPIRED (₹0)" : r.signupBonusStatus }));
+        }
+
         tbody.appendChild(
           el("tr", {}, [
             el("td", { text: `${r.referrerFsqId || r.referrerUid}` }),
             el("td", { text: `${r.referredFsqId || r.referredUid}` }),
-            el("td", { text: `${r.streakDays || 0}/5 · ${r.streakStatus}` }),
-            el("td", { text: `${formatInr(r.signupBonusInr)} (${r.signupBonusStatus})` }),
-            el("td", { text: formatInr(r.subscriptionCommissionInr) }),
             el("td", {}, [
-              r.signupBonusStatus === "IN_PROCESS" && r.streakStatus === "COMPLETED"
-                ? el("button", { class: "btn btn-sm btn-primary", text: "Credit ₹5 Both", onClick: () => settleStreakBonus(r) })
-                : el("span", { class: "muted", text: r.signupBonusStatus }),
+              el("div", { text: streakDetail }),
+              el("div", { class: "muted", style: "font-size:11px;", text: `Code: ${r.referralCode || "-"}` }),
             ]),
+            el("td", { text: bonusLabel }),
+            el("td", { text: formatInr(r.subscriptionCommissionInr) }),
+            el("td", {}, [el("div", { class: "actions-row" }, actionNodes)]),
           ])
         );
       });
@@ -1984,7 +2234,7 @@
 
     async function settleStreakBonus(refRec) {
       try {
-        const bonus = Number(refRec.signupBonusInr || 5);
+        const bonus = Number(refRec.signupBonusInr || 10);
         await updateDoc(doc(db, "users", refRec.referrerUid), {
           walletAvailableInr: increment(bonus),
           totalReferrals: increment(1),
@@ -1998,9 +2248,28 @@
           signupBonusStatus: "CREDITED",
           updatedAt: serverTimestamp(),
         });
-        showToast(`Credited ₹${bonus} streak bonus to both accounts.`);
+        showToast(`Credited ₹${bonus} 7-day streak reward to both accounts.`);
       } catch (err) {
         showToast("Settlement failed: " + err.message);
+      }
+    }
+
+    async function markReferralExpired(refRec) {
+      try {
+        await updateDoc(doc(db, "referrals", refRec.id), {
+          streakStatus: "EXPIRED",
+          signupBonusStatus: "EXPIRED",
+          updatedAt: serverTimestamp(),
+        });
+        if (refRec.referredUid) {
+          await updateDoc(doc(db, "users", refRec.referredUid), {
+            streakStatus: "EXPIRED",
+            updatedAt: serverTimestamp(),
+          }).catch(() => {});
+        }
+        showToast("Referral marked Expired (₹0 awarded to either user).");
+      } catch (err) {
+        showToast("Expire update failed: " + err.message);
       }
     }
 
@@ -2363,6 +2632,7 @@
     });
 
     document.getElementById("saveBillingConfigBtn").addEventListener("click", saveBillingConfig);
+    document.getElementById("toggleSubscriptionModelBtn").addEventListener("click", toggleSubscriptionModel);
 
     document.getElementById("notifAudience").addEventListener("change", (e) => {
       document.getElementById("notifTargetWrap").classList.toggle("hidden", e.target.value !== "SPECIFIC");

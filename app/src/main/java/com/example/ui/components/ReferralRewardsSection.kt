@@ -85,6 +85,9 @@ fun ReferralRewardsSection(
     val fsqCode = userAccount?.fsqId?.takeIf { it.isNotBlank() } ?: "Sign in to generate"
     val streakCount = userAccount?.streakCount ?: 0
     val streakStatus = userAccount?.streakStatus ?: "NONE"
+    val streakWindowDaysLeft = ReferralStreakEngine.daysRemainingInStreakWindow(
+        streakStartAtMs = userAccount?.streakStartAtMs ?: 0L,
+    )
     val joinedMs = userAccount?.referralJoinedAtMs?.takeIf { it > 0L }
         ?: (userAccount?.createdAt?.toDate()?.time ?: 0L)
     val daysRemaining = ReferralStreakEngine.daysRemainingForWithdrawalEligibility(
@@ -123,7 +126,7 @@ fun ReferralRewardsSection(
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
-                        text = "₹${billingConfig.signupBonusInr.toInt()} streak bonus + up to ₹${billingConfig.commission1yInr.toInt()} per plan",
+                        text = "Both you & friend get ₹${billingConfig.signupBonusInr.toInt()} (7-day streak) + up to ₹${billingConfig.commission1yInr.toInt()} per plan",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
@@ -229,7 +232,7 @@ fun ReferralRewardsSection(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
 
-            // 5-Day Consecutive Streak Tracker
+            // 7-Day Consecutive Streak Tracker with 15-Day Expiry Countdown
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Column(verticalArrangement = Arrangement.spacedBy(StudioGrid.Space8)) {
                 Row(
@@ -238,19 +241,23 @@ fun ReferralRewardsSection(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(
-                        text = "5-Day Consecutive Streak",
+                        text = "7-Day Consecutive Streak",
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                     )
                     Text(
                         text = when (streakStatus) {
-                            "COMPLETED" -> "Completed (5/5)"
-                            "EXPIRED" -> "Expired (>15 days)"
-                            "IN_PROGRESS" -> "Day $streakCount of 5"
+                            "COMPLETED" -> "Completed (7/7) · ₹${billingConfig.signupBonusInr.toInt()} unlocked"
+                            "EXPIRED" -> "Expired (>15d) · ₹0"
+                            "IN_PROGRESS" -> "Day $streakCount/7 · ${streakWindowDaysLeft}d left"
                             else -> "Apply a code to start"
                         },
                         style = MaterialTheme.typography.labelSmall,
-                        color = if (streakStatus == "COMPLETED") MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        color = when (streakStatus) {
+                            "COMPLETED" -> MaterialTheme.colorScheme.primary
+                            "EXPIRED" -> MaterialTheme.colorScheme.error
+                            else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        },
                     )
                 }
 
@@ -258,8 +265,8 @@ fun ReferralRewardsSection(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    for (day in 1..5) {
-                        val completed = streakCount >= day
+                    for (day in 1..ReferralStreakEngine.STREAK_TARGET_DAYS) {
+                        val completed = streakCount >= day && streakStatus != "EXPIRED"
                         Surface(
                             shape = CircleShape,
                             color = if (completed) {
@@ -268,7 +275,7 @@ fun ReferralRewardsSection(
                                 StudioGlass.glassContainerColor()
                             },
                             border = StudioGlass.cardBorder(highlighted = completed),
-                            modifier = Modifier.size(48.dp),
+                            modifier = Modifier.size(38.dp),
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 if (completed) {
@@ -276,12 +283,12 @@ fun ReferralRewardsSection(
                                         imageVector = Icons.Rounded.Check,
                                         contentDescription = "Day $day complete",
                                         tint = MaterialTheme.colorScheme.primary,
-                                        modifier = Modifier.size(20.dp),
+                                        modifier = Modifier.size(16.dp),
                                     )
                                 } else {
                                     Text(
                                         text = "D$day",
-                                        style = MaterialTheme.typography.labelMedium,
+                                        style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )
                                 }
@@ -290,9 +297,13 @@ fun ReferralRewardsSection(
                     }
                 }
                 Text(
-                    text = "Open Fasynq 5 consecutive days within 15 days to unlock your ₹${billingConfig.signupBonusInr.toInt()} bonus. Missing 1 day resets to Day 1.",
+                    text = if (streakStatus == "EXPIRED") {
+                        "15-day streak window expired without 7 consecutive days — ₹0 awarded for this referral."
+                    } else {
+                        "Both users get ₹${billingConfig.signupBonusInr.toInt()} In Process. Open Fasynq 7 consecutive days within 15 days to unlock — missing 1 day resets to Day 1; failing within 15 days expires with ₹0."
+                    },
                     style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    color = if (streakStatus == "EXPIRED") MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
 
@@ -335,11 +346,74 @@ fun ReferralRewardsSection(
                 )
             }
 
-            // Withdraw Button + 15-Day Eligibility Note
+            // Referral List & Per-Referral Streak/Reward Details
+            if (referrals.isNotEmpty()) {
+                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
+                Text(
+                    text = "Your Referrals (${referrals.size})",
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                )
+                referrals.take(10).forEach { ref ->
+                    val refDaysLeft = ReferralStreakEngine.daysRemainingInStreakWindow(ref.eligibilityStartsAtMs)
+                    val isExpired = ref.streakStatus == "EXPIRED" || ref.signupBonusStatus == "EXPIRED"
+                    val isCredited = ref.signupBonusStatus == "CREDITED"
+                    val statusLabel = when {
+                        isExpired -> "Expired · ₹0"
+                        isCredited -> "₹${ref.signupBonusInr.toInt()} Credited"
+                        ref.streakStatus == "COMPLETED" -> "7/7 Done · Pending Credit"
+                        else -> "In Process · ${refDaysLeft}d left"
+                    }
+                    Surface(
+                        shape = StudioGrid.ShapeSm,
+                        color = StudioGlass.glassContainerColor(),
+                        border = StudioGlass.cardBorder(highlighted = isCredited),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(StudioGrid.Space12),
+                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = ref.referredFsqId.ifBlank { ref.referredUid.take(10) },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
+                                Text(
+                                    text = statusLabel,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = when {
+                                        isExpired -> MaterialTheme.colorScheme.error
+                                        isCredited -> MaterialTheme.colorScheme.primary
+                                        else -> MaterialTheme.colorScheme.onSurfaceVariant
+                                    },
+                                )
+                            }
+                            Text(
+                                text = "Streak: ${ref.streakDays}/7 days" +
+                                    if (ref.subscriptionCommissionInr > 0.0) {
+                                        " · Plan Commission: ${SubscriptionBillingEngine.formatInr(ref.subscriptionCommissionInr)}"
+                                    } else {
+                                        " · Reward: ${if (isExpired) "₹0" else "₹${ref.signupBonusInr.toInt()} each"}"
+                                    },
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Withdraw Button + Eligibility & Updated Limits Note
             HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
             Text(
                 text = if (daysRemaining > 0) {
-                    "Withdrawal eligibility: $daysRemaining day(s) remaining in ${billingConfig.minUsageDaysForWithdrawal}-day minimum usage period."
+                    "Withdrawal eligibility: $daysRemaining day(s) remaining in ${billingConfig.minUsageDaysForWithdrawal}-day minimum usage period. Limits: Gift Voucher ≥ ₹${billingConfig.minVoucherInr.toInt()} · Bank/UPI ≥ ₹${billingConfig.minBankUpiInr.toInt()}."
                 } else {
                     "Eligible for Gift Voucher (min ₹${billingConfig.minVoucherInr.toInt()}) & Bank/UPI (min ₹${billingConfig.minBankUpiInr.toInt()})."
                 },
@@ -357,7 +431,7 @@ fun ReferralRewardsSection(
             ) {
                 Icon(Icons.Rounded.CardGiftcard, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(StudioGrid.Space8))
-                Text("Withdraw Rewards (Voucher / UPI / Bank)")
+                Text("Withdraw Rewards (Voucher ₹${billingConfig.minVoucherInr.toInt()}+ / UPI & Bank ₹${billingConfig.minBankUpiInr.toInt()}+)")
             }
 
             // Withdrawal & Gift Voucher Status History

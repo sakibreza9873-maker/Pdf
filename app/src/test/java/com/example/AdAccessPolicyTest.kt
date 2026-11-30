@@ -119,4 +119,40 @@ class AdAccessPolicyTest {
             ),
         )
     }
+
+    @Test
+    fun interstitialPacingAndBannerNativeDensityRespectLiveConfigAndAdFree() {
+        val policy = AdAccessPolicy()
+        policy.setInterstitialPacing(frequencyClicks = 2, cooldownSec = 45)
+
+        // 1st click does not trigger; 2nd click triggers
+        assertFalse(policy.recordTransitionAndCanShowInterstitial(nowMs = 10_000L, isShowingFullscreenAd = false))
+        assertTrue(policy.recordTransitionAndCanShowInterstitial(nowMs = 15_000L, isShowingFullscreenAd = false))
+        policy.onInterstitialShown(15_000L)
+        policy.onFullscreenAdDismissed(20_000L)
+
+        // Within 45s cooldown -> blocked even after 2 clicks
+        assertFalse(policy.recordTransitionAndCanShowInterstitial(nowMs = 30_000L, isShowingFullscreenAd = false))
+        assertFalse(policy.recordTransitionAndCanShowInterstitial(nowMs = 45_000L, isShowingFullscreenAd = false))
+
+        // After 45s cooldown -> eligible again
+        assertTrue(policy.recordTransitionAndCanShowInterstitial(nowMs = 70_000L, isShowingFullscreenAd = false))
+
+        // Banner & Native display logic respects unit IDs, density mode, and isAdFree
+        val emptyUnits = AdAccessSnapshot(isAdFree = false, bannerAdUnitId = "", nativeAdUnitId = "")
+        assertFalse(emptyUnits.canDisplayBanner())
+        assertFalse(emptyUnits.canDisplayInlineNative())
+
+        val highDensity = AdAccessSnapshot(
+            isAdFree = false,
+            bannerAdUnitId = "ca-app-pub-6456074893794695/1111111111",
+            adDensityMode = "HIGH",
+        )
+        assertTrue(highDensity.canDisplayBanner())
+        assertTrue(highDensity.canDisplayInlineNative(highDensityOnly = true))
+
+        val adFreeSnap = highDensity.copy(isAdFree = true)
+        assertFalse(adFreeSnap.canDisplayBanner())
+        assertFalse(adFreeSnap.canDisplayInlineNative())
+    }
 }

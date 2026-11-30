@@ -73,6 +73,7 @@ import com.example.data.billing.SubscriptionPlan
 import com.example.data.billing.SubscriptionRecord
 import com.example.data.billing.WithdrawalRequest
 import com.razorpay.Checkout
+import com.razorpay.ExternalWalletListener
 import com.razorpay.PaymentData
 import com.razorpay.PaymentResultWithDataListener
 import com.example.data.local.LocalPreferencesRepository
@@ -121,6 +122,7 @@ import com.example.ui.theme.StudioGrid
 import com.example.viewmodel.AccountUiState
 import com.example.viewmodel.AccountViewModel
 import com.example.viewmodel.AppViewModel
+import com.example.viewmodel.PaymentAttemptFeedback
 import com.google.firebase.Firebase
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.auth
@@ -134,21 +136,21 @@ private data class PendingDeepLink(
     val destination: DeepLinkDestination,
 )
 
-class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
+class MainActivity : ComponentActivity(), PaymentResultWithDataListener, ExternalWalletListener {
 
     private val _pendingDeepLink = MutableStateFlow<PendingDeepLink?>(null)
     private var deepLinkSequence: Long = 0L
 
     private var pendingRazorpaySubscriptionId: String? = null
     private var onRazorpayPaymentSuccessCallback: ((subscriptionId: String, paymentId: String) -> Unit)? = null
-    private var onRazorpayPaymentErrorCallback: ((reason: String) -> Unit)? = null
-    private var onRazorpayPaymentDismissCallback: (() -> Unit)? = null
+    private var onRazorpayPaymentErrorCallback: ((subscriptionId: String, reason: String) -> Unit)? = null
+    private var onRazorpayPaymentDismissCallback: ((subscriptionId: String) -> Unit)? = null
 
     fun registerRazorpayCallbacks(
         subscriptionId: String,
         onSuccess: (subscriptionId: String, paymentId: String) -> Unit,
-        onError: (reason: String) -> Unit,
-        onDismiss: () -> Unit,
+        onError: (subscriptionId: String, reason: String) -> Unit,
+        onDismiss: (subscriptionId: String) -> Unit,
     ) {
         pendingRazorpaySubscriptionId = subscriptionId
         onRazorpayPaymentSuccessCallback = onSuccess
@@ -177,15 +179,26 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener {
     }
 
     override fun onPaymentError(code: Int, response: String?, paymentData: PaymentData?) {
+        val subId = pendingRazorpaySubscriptionId.orEmpty()
         val errorCallback = onRazorpayPaymentErrorCallback
         val dismissCallback = onRazorpayPaymentDismissCallback
         clearRazorpayCallbacks()
         runOnUiThread {
             if (code == Checkout.PAYMENT_CANCELED) {
-                dismissCallback?.invoke()
+                dismissCallback?.invoke(subId)
             } else {
-                errorCallback?.invoke(RazorpayCheckoutHelper.extractReadableError(code, response))
+                errorCallback?.invoke(subId, RazorpayCheckoutHelper.extractReadableError(code, response))
             }
+        }
+    }
+
+    override fun onExternalWalletSelected(walletName: String?, paymentData: PaymentData?) {
+        val subId = pendingRazorpaySubscriptionId.orEmpty()
+        val errorCallback = onRazorpayPaymentErrorCallback
+        clearRazorpayCallbacks()
+        val label = walletName?.trim()?.takeIf { it.isNotEmpty() } ?: "External wallet"
+        runOnUiThread {
+            errorCallback?.invoke(subId, "$label selected, but payment confirmation was not completed. Please retry.")
         }
     }
 
@@ -359,7 +372,7 @@ private fun EveryToolRoot(
                                 accountActionMessage = null,
                                 onClearAccountMessage = {},
                                 appViewModel = appViewModel,
-                                onSignedIn = {},
+                                onSignedIn = { offlineGuestMode = false },
                                 onSignedOut = { offlineGuestMode = false },
                                 onUpdateDisplayName = {},
                                 onSyncPrefsToCloud = {},
@@ -414,6 +427,7 @@ private fun AuthenticatedEveryToolShell(
     val withdrawals by accountViewModel.withdrawals.collectAsStateWithLifecycle()
     val notifications by accountViewModel.notifications.collectAsStateWithLifecycle()
     val activeCheckoutOrder by accountViewModel.activeCheckoutOrder.collectAsStateWithLifecycle()
+    val lastPaymentAttempt by accountViewModel.lastPaymentAttempt.collectAsStateWithLifecycle()
     val actionMessage by accountViewModel.actionMessage.collectAsStateWithLifecycle()
 
     LaunchedEffect(firebaseUser.uid) {
@@ -438,40 +452,57 @@ private fun AuthenticatedEveryToolShell(
 
     val hostActivity = LocalActivity.current as? MainActivity
     val checkoutOrder = activeCheckoutOrder
-    DisposableEffect(hostActivity, checkoutOrder?.subscriptionId) {
-        val subId = checkoutOrder?.subscriptionId
+    DisposableEffect(hostActivity) {
         onDispose {
-            if (subId != null) {
-                hostActivity?.clearRazorpayCallbacks(subId)
-            }
+            hostActivity?.clearRazorpayCallbacks()
         }
     }
     LaunchedEffect(checkoutOrder?.subscriptionId) {
         val order = checkoutOrder ?: return@LaunchedEffect
-        if (billingConfig.razorpayKeyId.isBlank()) {
-            accountViewModel.onRazorpayPaymentError("Razorpay Key ID is not configured yet in the Admin Panel.")
-            return@LaunchedEffect
-        }
         val activity = hostActivity
         if (activity == null) {
-            accountViewModel.onRazorpayPaymentError("Unable to open Razorpay Checkout right now. Please try again.")
+            accountViewModel.onRazorpayPaymentError(
+                subscriptionId = order.subscriptionId,
+                reason = "Unable to open Razorpay Checkout right now. Please try again.",
+            )
             return@LaunchedEffect
         }
-        val amountPaise = (order.totalPayableInr * 100.0).toLong().coerceAtLeast(100L)
+        val amountPaise = kotlin.math.round(order.totalPayableInr * 100.0).toLong()
+        val readyCheck = RazorpayCheckoutHelper.validateCheckoutReady(
+            razorpayKeyId = billingConfig.razorpayKeyId,
+            paymentMode = billingConfig.razorpayMode,
+            amountPaise = amountPaise,
+            subscriptionEnabled = billingConfig.subscriptionEnabled,
+        )
+        if (readyCheck.isFailure) {
+            accountViewModel.onRazorpayPaymentError(
+                subscriptionId = order.subscriptionId,
+                reason = readyCheck.exceptionOrNull()?.localizedMessage
+                    ?: "Razorpay checkout is not configured yet.",
+            )
+            return@LaunchedEffect
+        }
         activity.registerRazorpayCallbacks(
             subscriptionId = order.subscriptionId,
             onSuccess = { subId, paymentId ->
                 accountViewModel.onRazorpayPaymentCaptured(subId, paymentId)
             },
-            onError = accountViewModel::onRazorpayPaymentError,
-            onDismiss = accountViewModel::dismissCheckoutOrder,
+            onError = { subId, reason ->
+                accountViewModel.onRazorpayPaymentError(subId, reason)
+            },
+            onDismiss = { subId ->
+                accountViewModel.onRazorpayPaymentCancelled(subId)
+            },
         )
+        // Suppress App Open ad while Razorpay's internal CheckoutActivity / UPI intent is foregrounded
+        FasynqAdManager.markExternalPickerLaunched()
         val launchRes = RazorpayCheckoutHelper.openNativeCheckout(
             activity = activity,
             razorpayKeyId = billingConfig.razorpayKeyId,
             paymentMode = billingConfig.razorpayMode,
             amountPaise = amountPaise,
             subscriptionId = order.subscriptionId,
+            planId = order.planId,
             planName = order.planName,
             userName = syncedAccount?.displayName ?: firebaseUser.displayName.orEmpty(),
             userEmail = syncedAccount?.email ?: firebaseUser.email.orEmpty(),
@@ -480,7 +511,8 @@ private fun AuthenticatedEveryToolShell(
         launchRes.onFailure { err ->
             activity.clearRazorpayCallbacks(order.subscriptionId)
             accountViewModel.onRazorpayPaymentError(
-                err.localizedMessage ?: "Failed to launch Razorpay Checkout.",
+                subscriptionId = order.subscriptionId,
+                reason = err.localizedMessage ?: "Failed to launch Razorpay Checkout.",
             )
         }
     }
@@ -504,7 +536,10 @@ private fun AuthenticatedEveryToolShell(
         withdrawals = withdrawals,
         notifications = notifications,
         appPages = appPages,
+        lastPaymentAttempt = lastPaymentAttempt,
         onPurchasePlan = accountViewModel::startSubscriptionPurchase,
+        onRetryPayment = accountViewModel::retryLastSubscriptionPurchase,
+        onDismissPaymentFeedback = accountViewModel::dismissPaymentAttemptFeedback,
         onApplyReferralCode = accountViewModel::applyReferralCode,
         onSubmitWithdrawal = accountViewModel::submitWithdrawal,
     )
@@ -530,7 +565,10 @@ private fun EveryToolMainShell(
     withdrawals: List<WithdrawalRequest> = emptyList(),
     notifications: List<AppNotification> = emptyList(),
     appPages: Map<String, AppLegalPage> = FasynqCommerceRepository.DEFAULT_LEGAL_PAGES,
+    lastPaymentAttempt: PaymentAttemptFeedback? = null,
     onPurchasePlan: (SubscriptionPlan) -> Unit = {},
+    onRetryPayment: () -> Unit = {},
+    onDismissPaymentFeedback: () -> Unit = {},
     onApplyReferralCode: (String) -> Unit = {},
     onSubmitWithdrawal: (String, Double, String, String, String, String, String, () -> Unit) -> Unit = { _, _, _, _, _, _, _, _ -> },
 ) {
@@ -544,6 +582,24 @@ private fun EveryToolMainShell(
     val isHomeRefreshing by appViewModel.isHomeRefreshing.collectAsStateWithLifecycle()
     val dashboardRefreshTick by appViewModel.dashboardRefreshTick.collectAsStateWithLifecycle()
 
+    val hostActivity = LocalActivity.current
+
+    val openToolWithAdPacing: (com.example.data.model.ToolDefinition) -> Unit = remember(hostActivity, appViewModel) {
+        { tool ->
+            FasynqAdManager.maybeShowInterstitialOnTransition(hostActivity) {
+                appViewModel.openTool(tool)
+            }
+        }
+    }
+
+    val openToolIdWithAdPacing: (String) -> Unit = remember(hostActivity, appViewModel) {
+        { toolId ->
+            FasynqAdManager.maybeShowInterstitialOnTransition(hostActivity) {
+                appViewModel.openToolById(toolId)
+            }
+        }
+    }
+
     val toggleFavoriteWithSound: (String) -> Unit = remember(soundManager, appViewModel) {
         { toolId ->
             soundManager.playSavedTick()
@@ -551,10 +607,10 @@ private fun EveryToolMainShell(
         }
     }
 
-    val chainToTool: (String) -> Unit = remember(soundManager, appViewModel) {
+    val chainToTool: (String) -> Unit = remember(soundManager, openToolIdWithAdPacing) {
         { toolId ->
             soundManager.playClick()
-            appViewModel.openToolById(toolId)
+            openToolIdWithAdPacing(toolId)
         }
     }
 
@@ -883,14 +939,14 @@ private fun EveryToolMainShell(
                             },
                             onOpenTool = {
                                 soundManager.playClick()
-                                appViewModel.openTool(it)
+                                openToolWithAdPacing(it)
                             },
                             onQuickAction = { action ->
                                 soundManager.playClick()
                                 when (action) {
-                                    "OPEN_PDF" -> appViewModel.openToolById("pdf_viewer")
-                                    "SELECT_IMAGE" -> appViewModel.openToolById("pg_remover")
-                                    "SCAN_DOC" -> appViewModel.openToolById("scan_to_pdf")
+                                    "OPEN_PDF" -> openToolIdWithAdPacing("pdf_viewer")
+                                    "SELECT_IMAGE" -> openToolIdWithAdPacing("pg_remover")
+                                    "SCAN_DOC" -> openToolIdWithAdPacing("scan_to_pdf")
                                     "EASY_SHARE" -> showQuickEasyShare = true
                                 }
                             },
@@ -911,7 +967,7 @@ private fun EveryToolMainShell(
                             onSelectCategory = appViewModel::openPdfCategory,
                             onOpenTool = {
                                 soundManager.playClick()
-                                appViewModel.openTool(it)
+                                openToolWithAdPacing(it)
                             },
                             onToggleFavorite = toggleFavoriteWithSound,
                         )
@@ -920,11 +976,11 @@ private fun EveryToolMainShell(
                             prefs = localPrefs,
                             onLaunchPgRemover = {
                                 soundManager.playClick()
-                                appViewModel.openToolById("pg_remover")
+                                openToolIdWithAdPacing("pg_remover")
                             },
                             onOpenTool = {
                                 soundManager.playClick()
-                                appViewModel.openTool(it)
+                                openToolWithAdPacing(it)
                             },
                             onToggleFavorite = toggleFavoriteWithSound,
                         )
@@ -977,7 +1033,7 @@ private fun EveryToolMainShell(
                                 onSyncPrefsToCloud(localPrefs.copy(defaultImageFormat = fmt))
                             },
                             onOpenTool = { tool ->
-                                appViewModel.openTool(tool)
+                                openToolWithAdPacing(tool)
                             },
                             onRemoveSavedTool = toggleFavoriteWithSound,
                             onOpenSearchQuery = { query ->
@@ -995,7 +1051,10 @@ private fun EveryToolMainShell(
                             withdrawals = withdrawals,
                             notifications = notifications,
                             appPages = appPages,
+                            lastPaymentAttempt = lastPaymentAttempt,
                             onPurchasePlan = onPurchasePlan,
+                            onRetryPayment = onRetryPayment,
+                            onDismissPaymentFeedback = onDismissPaymentFeedback,
                             onApplyReferralCode = onApplyReferralCode,
                             onSubmitWithdrawal = onSubmitWithdrawal,
                         )

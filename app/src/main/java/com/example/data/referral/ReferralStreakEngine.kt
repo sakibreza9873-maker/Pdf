@@ -24,8 +24,8 @@ sealed interface WithdrawalValidationResult {
 object ReferralStreakEngine {
 
     private const val DAY_MS = 86_400_000L
-    private const val STREAK_TARGET_DAYS = 5
-    private const val STREAK_WINDOW_DAYS = 15L
+    const val STREAK_TARGET_DAYS = 7
+    const val STREAK_WINDOW_DAYS = 15L
     private val MONTH_CODES = arrayOf(
         "JAN", "FEB", "MAR", "APR", "MAY", "JUN",
         "JUL", "AUG", "SEP", "OCT", "NOV", "DEC",
@@ -129,6 +129,16 @@ object ReferralStreakEngine {
         }
     }
 
+    fun daysRemainingInStreakWindow(
+        streakStartAtMs: Long,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Int {
+        if (streakStartAtMs <= 0L) return STREAK_WINDOW_DAYS.toInt()
+        val remainingMs = (streakStartAtMs + STREAK_WINDOW_DAYS * DAY_MS) - nowMs
+        if (remainingMs <= 0L) return 0
+        return ceil(remainingMs.toDouble() / DAY_MS.toDouble()).toInt().coerceIn(0, STREAK_WINDOW_DAYS.toInt())
+    }
+
     fun daysRemainingForWithdrawalEligibility(
         accountCreatedAtMs: Long,
         nowMs: Long = System.currentTimeMillis(),
@@ -206,6 +216,6 @@ object ReferralStreakEngine {
             it.startsWith("https://") || it.startsWith("http://")
         } ?: "https://minesaf.in/fasynq"
         return "Try Fasynq by Minesaf.in for fast on-device PDF & Image tools. " +
-            "Use my referral code $referralCode to unlock your ₹5 welcome bonus after a 5-day streak: $safeUrl"
+            "Use my referral code $referralCode — both of us earn ₹10 after a 7-day consecutive streak (within 15 days): $safeUrl"
     }
 }

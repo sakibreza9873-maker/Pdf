@@ -16,6 +16,8 @@ import com.google.android.gms.ads.FullScreenContentCallback
 import com.google.android.gms.ads.LoadAdError
 import com.google.android.gms.ads.MobileAds
 import com.google.android.gms.ads.appopen.AppOpenAd
+import com.google.android.gms.ads.interstitial.InterstitialAd
+import com.google.android.gms.ads.interstitial.InterstitialAdLoadCallback
 import com.google.android.gms.ads.rewarded.RewardedAd
 import com.google.android.gms.ads.rewarded.RewardedAdLoadCallback
 import kotlinx.coroutines.CoroutineScope
@@ -35,7 +37,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * Outcome returned to [RewardedAccessGate] when a user taps a gated `Select Input` button.
  */
 sealed interface RewardedGateOutcome {
-    /** User unlocked access (via ad-free flag, active 2-minute pass, or completed Rewarded Ad). */
+    /** User unlocked access (via ad-free flag, active Rewarded Pass, or completed Rewarded Ad). */
     data object Unlocked : RewardedGateOutcome
 
     /** User dismissed the Rewarded Ad before earning the reward. */
@@ -46,15 +48,16 @@ sealed interface RewardedGateOutcome {
 }
 
 /**
- * Centralized Google AdMob manager for Fasynq (A Minesaf.in Product).
+ * Centralized Google AdMob manager for Fasynq (A Minesaf.in Product) — Update 1.0 Ads-Heavy Monetization.
  *
  * Manages:
  * - Asynchronous Mobile Ads SDK initialization (zero main-thread startup freeze)
  * - Subscription hook (`isAdFree`)
- * - 2-minute (120,000 ms) Rewarded Pass (`rewardedPassExpiresAt = now + 120_000`)
- * - Preloaded Rewarded Ads attached to `Select Input` selection buttons
+ * - Configurable Rewarded Pass (`rewardedPassExpiresAt`)
+ * - Preloaded Rewarded Ads attached to `Select Input` buttons
  * - Preloaded App Open Ads triggered cleanly after Splash and on genuine background resumes
- *   with cooldown and external-picker suppression guards.
+ * - Preloaded Interstitial Ads paced by live click-frequency & cooldown controls
+ * - Live Banner & Native/Inline Ad unit IDs and density controls synced from Admin Panel (`app_config/billing`).
  */
 object FasynqAdManager : Application.ActivityLifecycleCallbacks, DefaultLifecycleObserver {
 
@@ -80,13 +83,43 @@ object FasynqAdManager : Application.ActivityLifecycleCallbacks, DefaultLifecycl
     private var splashCompleted: Boolean = false
 
     @Volatile
+    private var remoteSubscriptionEnabled: Boolean = true
+
+    @Volatile
     private var remoteAdsEnabled: Boolean = true
+
+    @Volatile
+    private var appOpenAdsEnabled: Boolean = true
+
+    @Volatile
+    private var rewardedAdsEnabled: Boolean = true
+
+    @Volatile
+    private var bannerAdsEnabled: Boolean = true
+
+    @Volatile
+    private var interstitialAdsEnabled: Boolean = true
+
+    @Volatile
+    private var nativeAdsEnabled: Boolean = true
+
+    @Volatile
+    private var adDensityMode: String = AdMobConfig.DEFAULT_AD_DENSITY_MODE
 
     @Volatile
     private var activeAppOpenUnitId: String = AdMobConfig.APP_OPEN_AD_UNIT_ID
 
     @Volatile
     private var activeRewardedUnitId: String = AdMobConfig.REWARDED_AD_UNIT_ID
+
+    @Volatile
+    private var activeBannerUnitId: String = AdMobConfig.DEFAULT_BANNER_AD_UNIT_ID
+
+    @Volatile
+    private var activeInterstitialUnitId: String = AdMobConfig.DEFAULT_INTERSTITIAL_AD_UNIT_ID
+
+    @Volatile
+    private var activeNativeUnitId: String = AdMobConfig.DEFAULT_NATIVE_AD_UNIT_ID
 
     private var appOpenAd: AppOpenAd? = null
     private var appOpenLoadTimeMs: Long = 0L
@@ -96,6 +129,9 @@ object FasynqAdManager : Application.ActivityLifecycleCallbacks, DefaultLifecycl
     private var isLoadingRewarded: Boolean = false
     private var pendingRewardedRequest: PendingRewardedRequest? = null
     private var pendingRewardedTimeoutJob: Job? = null
+
+    private var interstitialAd: InterstitialAd? = null
+    private var isLoadingInterstitial: Boolean = false
 
     private data class PendingRewardedRequest(
         val activityRef: WeakReference<Activity>,
@@ -123,9 +159,10 @@ object FasynqAdManager : Application.ActivityLifecycleCallbacks, DefaultLifecycl
                 MobileAds.initialize(application.applicationContext) {
                     sdkReady.set(true)
                     mainHandler.post {
-                        if (!policy.isAdFree) {
-                            preloadAppOpenAd()
-                            preloadRewardedAd()
+                        if (!policy.isAdFree && remoteAdsEnabled) {
+                            if (appOpenAdsEnabled) preloadAppOpenAd()
+                            if (rewardedAdsEnabled) preloadRewardedAd()
+                            if (interstitialAdsEnabled) preloadInterstitialAd()
                         }
                     }
                 }
@@ -136,24 +173,26 @@ object FasynqAdManager : Application.ActivityLifecycleCallbacks, DefaultLifecycl
     }
 
     /**
-     * Subscription hook: when `adFree == true`, all App Open and Rewarded Ads are bypassed.
+     * Subscription hook: when `adFree == true`, all ads across the entire app are bypassed.
      */
     fun setAdFree(adFree: Boolean) {
         policy.setAdFree(adFree)
         if (adFree) {
             appOpenAd = null
             rewardedAd = null
+            interstitialAd = null
             cancelPendingRewardedWait()
         } else if (sdkReady.get() && remoteAdsEnabled) {
-            preloadAppOpenAd()
-            preloadRewardedAd()
+            if (appOpenAdsEnabled) preloadAppOpenAd()
+            if (rewardedAdsEnabled) preloadRewardedAd()
+            if (interstitialAdsEnabled) preloadInterstitialAd()
         }
         publishState()
     }
 
     /**
      * Applies live AdMob configuration synced from Firestore Admin Panel (`app_config/billing`).
-     * Always uses the live production AdMob unit IDs (test ad unit IDs removed).
+     * Supports live toggles, ad unit IDs, grace windows, interstitial pacing, and ad density mode.
      */
     fun applyRemoteAdConfig(
         adsEnabled: Boolean,
@@ -161,29 +200,71 @@ object FasynqAdManager : Application.ActivityLifecycleCallbacks, DefaultLifecycl
         liveAppOpenId: String,
         liveRewardedId: String,
         rewardedGraceWindowMs: Long = AdMobConfig.REWARDED_PASS_DURATION_MS,
+        appOpenEnabled: Boolean = true,
+        rewardedEnabled: Boolean = true,
+        bannerEnabled: Boolean = true,
+        interstitialEnabled: Boolean = true,
+        nativeEnabled: Boolean = true,
+        liveBannerId: String = AdMobConfig.DEFAULT_BANNER_AD_UNIT_ID,
+        liveInterstitialId: String = AdMobConfig.DEFAULT_INTERSTITIAL_AD_UNIT_ID,
+        liveNativeId: String = AdMobConfig.DEFAULT_NATIVE_AD_UNIT_ID,
+        interstitialFrequencyClicks: Int = AdMobConfig.DEFAULT_INTERSTITIAL_FREQUENCY_CLICKS,
+        interstitialCooldownSec: Int = AdMobConfig.DEFAULT_INTERSTITIAL_COOLDOWN_SEC,
+        densityMode: String = AdMobConfig.DEFAULT_AD_DENSITY_MODE,
+        subscriptionEnabled: Boolean = true,
     ) {
         policy.setRewardedPassDurationMs(rewardedGraceWindowMs)
+        policy.setInterstitialPacing(interstitialFrequencyClicks, interstitialCooldownSec)
+        remoteSubscriptionEnabled = subscriptionEnabled
+
         val nextAppOpen = liveAppOpenId.trim().ifBlank { AdMobConfig.APP_OPEN_AD_UNIT_ID }
         val nextRewarded = liveRewardedId.trim().ifBlank { AdMobConfig.REWARDED_AD_UNIT_ID }
-        val changed = remoteAdsEnabled != adsEnabled ||
-            activeAppOpenUnitId != nextAppOpen ||
-            activeRewardedUnitId != nextRewarded
+        val nextBanner = liveBannerId.trim()
+        val nextInterstitial = liveInterstitialId.trim()
+        val nextNative = liveNativeId.trim()
+        val nextDensity = densityMode.uppercase().takeIf { it in setOf("LOW", "BALANCED", "HIGH") }
+            ?: AdMobConfig.DEFAULT_AD_DENSITY_MODE
+
+        val appOpenChanged = activeAppOpenUnitId != nextAppOpen || appOpenAdsEnabled != appOpenEnabled
+        val rewardedChanged = activeRewardedUnitId != nextRewarded || rewardedAdsEnabled != rewardedEnabled
+        val interstitialChanged = activeInterstitialUnitId != nextInterstitial || interstitialAdsEnabled != interstitialEnabled
+        val masterChanged = remoteAdsEnabled != adsEnabled
+
         remoteAdsEnabled = adsEnabled
+        appOpenAdsEnabled = appOpenEnabled
+        rewardedAdsEnabled = rewardedEnabled
+        bannerAdsEnabled = bannerEnabled
+        interstitialAdsEnabled = interstitialEnabled
+        nativeAdsEnabled = nativeEnabled
+        adDensityMode = nextDensity
         activeAppOpenUnitId = nextAppOpen
         activeRewardedUnitId = nextRewarded
+        activeBannerUnitId = nextBanner
+        activeInterstitialUnitId = nextInterstitial
+        activeNativeUnitId = nextNative
 
         if (!adsEnabled) {
             appOpenAd = null
             rewardedAd = null
+            interstitialAd = null
             cancelPendingRewardedWait()
             publishState()
             return
         }
-        if (changed && !policy.isAdFree && sdkReady.get()) {
-            appOpenAd = null
-            rewardedAd = null
-            preloadAppOpenAd()
-            preloadRewardedAd()
+
+        if (!policy.isAdFree && sdkReady.get()) {
+            if (masterChanged || appOpenChanged) {
+                appOpenAd = null
+                if (appOpenAdsEnabled) preloadAppOpenAd()
+            }
+            if (masterChanged || rewardedChanged) {
+                rewardedAd = null
+                if (rewardedAdsEnabled) preloadRewardedAd()
+            }
+            if (masterChanged || interstitialChanged) {
+                interstitialAd = null
+                if (interstitialAdsEnabled && activeInterstitialUnitId.isNotBlank()) preloadInterstitialAd()
+            }
         }
         publishState()
     }
@@ -192,7 +273,7 @@ object FasynqAdManager : Application.ActivityLifecycleCallbacks, DefaultLifecycl
         get() = policy.isAdFree || !remoteAdsEnabled
 
     fun hasActiveRewardedPass(nowMs: Long = System.currentTimeMillis()): Boolean =
-        !remoteAdsEnabled || policy.hasActiveRewardedPass(nowMs)
+        !remoteAdsEnabled || !rewardedAdsEnabled || policy.hasActiveRewardedPass(nowMs)
 
     /**
      * Marks that the user is about to leave the app briefly for an Android system picker
@@ -219,12 +300,120 @@ object FasynqAdManager : Application.ActivityLifecycleCallbacks, DefaultLifecycl
     }
 
     // -------------------------------------------------------------------------
-    // Rewarded Ad & 2-Minute Pass Gate
+    // Interstitial Ad (Tool Transition / Export Monetization Slot)
+    // -------------------------------------------------------------------------
+
+    fun preloadInterstitialAd() {
+        val ctx = appContext ?: return
+        if (policy.isAdFree || !remoteAdsEnabled || !interstitialAdsEnabled || !sdkReady.get()) return
+        if (activeInterstitialUnitId.isBlank()) return
+        if (interstitialAd != null || isLoadingInterstitial) return
+
+        isLoadingInterstitial = true
+        runCatching {
+            val request = AdRequest.Builder().build()
+            InterstitialAd.load(
+                ctx,
+                activeInterstitialUnitId,
+                request,
+                object : InterstitialAdLoadCallback() {
+                    override fun onAdLoaded(ad: InterstitialAd) {
+                        isLoadingInterstitial = false
+                        interstitialAd = ad
+                        publishState()
+                    }
+
+                    override fun onAdFailedToLoad(loadAdError: LoadAdError) {
+                        isLoadingInterstitial = false
+                        interstitialAd = null
+                        publishState()
+                        Log.w(TAG, "Interstitial ad failed to load: ${loadAdError.message}")
+                    }
+                },
+            )
+        }.onFailure { err ->
+            isLoadingInterstitial = false
+            interstitialAd = null
+            publishState()
+            Log.w(TAG, "Interstitial ad load threw: ${err.message}")
+        }
+    }
+
+    /**
+     * Non-blocking transition hook invoked when navigating into or returning from tools.
+     * Shows a preloaded Interstitial Ad only when enabled, unit ID is configured, and Admin pacing allows.
+     * Always invokes [onContinue] so tool navigation is never blocked.
+     */
+    fun maybeShowInterstitialOnTransition(
+        activity: Activity?,
+        onContinue: () -> Unit,
+    ) {
+        if (policy.isAdFree || !remoteAdsEnabled || !interstitialAdsEnabled || activeInterstitialUnitId.isBlank()) {
+            onContinue()
+            return
+        }
+        val now = System.currentTimeMillis()
+        if (!policy.recordTransitionAndCanShowInterstitial(now, _state.value.isShowingFullscreenAd)) {
+            if (interstitialAd == null) preloadInterstitialAd()
+            onContinue()
+            return
+        }
+        val resolvedActivity = activity ?: currentActivityRef?.get()
+        val readyAd = interstitialAd
+        if (resolvedActivity == null || resolvedActivity.isFinishing || resolvedActivity.isDestroyed || readyAd == null) {
+            preloadInterstitialAd()
+            onContinue()
+            return
+        }
+
+        interstitialAd = null
+        policy.onInterstitialShown(now)
+        var delivered = false
+        fun continueOnce() {
+            if (delivered) return
+            delivered = true
+            mainHandler.post { onContinue() }
+        }
+
+        _state.update { it.copy(isShowingFullscreenAd = true, isInterstitialReady = false) }
+        readyAd.fullScreenContentCallback = object : FullScreenContentCallback() {
+            override fun onAdShowedFullScreenContent() {
+                _state.update { it.copy(isShowingFullscreenAd = true) }
+            }
+
+            override fun onAdDismissedFullScreenContent() {
+                policy.onFullscreenAdDismissed(System.currentTimeMillis())
+                _state.update { it.copy(isShowingFullscreenAd = false) }
+                preloadInterstitialAd()
+                continueOnce()
+            }
+
+            override fun onAdFailedToShowFullScreenContent(adError: AdError) {
+                Log.w(TAG, "Interstitial failed to show: ${adError.message}")
+                policy.onFullscreenAdDismissed(System.currentTimeMillis())
+                _state.update { it.copy(isShowingFullscreenAd = false) }
+                preloadInterstitialAd()
+                continueOnce()
+            }
+        }
+
+        runCatching {
+            readyAd.show(resolvedActivity)
+        }.onFailure { err ->
+            Log.w(TAG, "Interstitial show threw: ${err.message}")
+            _state.update { it.copy(isShowingFullscreenAd = false) }
+            preloadInterstitialAd()
+            continueOnce()
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Rewarded Ad & Configurable Grace Pass Gate
     // -------------------------------------------------------------------------
 
     fun preloadRewardedAd() {
         val ctx = appContext ?: return
-        if (policy.isAdFree || !remoteAdsEnabled || !sdkReady.get()) return
+        if (policy.isAdFree || !remoteAdsEnabled || !rewardedAdsEnabled || !sdkReady.get()) return
         if (rewardedAd != null || isLoadingRewarded) return
 
         isLoadingRewarded = true
@@ -281,7 +470,7 @@ object FasynqAdManager : Application.ActivityLifecycleCallbacks, DefaultLifecycl
 
     /**
      * Core gate invoked when tapping a `Select Input` button.
-     * - If `isAdFree == true` or the 2-minute Rewarded Pass is still active, unlocks immediately.
+     * - If `isAdFree == true`, rewarded ads disabled, or the Rewarded Pass is active, unlocks immediately.
      * - Otherwise shows a loaded Rewarded Ad, or briefly waits for one to finish loading.
      */
     fun requestRewardedInputAccess(
@@ -289,7 +478,7 @@ object FasynqAdManager : Application.ActivityLifecycleCallbacks, DefaultLifecycl
         onOutcome: (RewardedGateOutcome) -> Unit,
     ) {
         val now = System.currentTimeMillis()
-        if (!remoteAdsEnabled || policy.hasActiveRewardedPass(now)) {
+        if (!remoteAdsEnabled || !rewardedAdsEnabled || policy.hasActiveRewardedPass(now)) {
             policy.markExternalFlowLaunched()
             onOutcome(RewardedGateOutcome.Unlocked)
             return
@@ -312,7 +501,6 @@ object FasynqAdManager : Application.ActivityLifecycleCallbacks, DefaultLifecycl
             return
         }
 
-        // Wait briefly for a fresh Rewarded Ad to load (with bounded timeout so UI never stalls)
         cancelPendingRewardedWait()
         pendingRewardedRequest = PendingRewardedRequest(
             activityRef = WeakReference(resolvedActivity),
@@ -320,7 +508,6 @@ object FasynqAdManager : Application.ActivityLifecycleCallbacks, DefaultLifecycl
         )
 
         if (!sdkReady.get()) {
-            // Attempt lazy initialization if Application.onCreate hasn't completed SDK init yet
             appContext = resolvedActivity.applicationContext
             scope.launch(Dispatchers.IO) {
                 runCatching {
@@ -442,7 +629,7 @@ object FasynqAdManager : Application.ActivityLifecycleCallbacks, DefaultLifecycl
 
     fun preloadAppOpenAd() {
         val ctx = appContext ?: return
-        if (policy.isAdFree || !remoteAdsEnabled || !sdkReady.get()) return
+        if (policy.isAdFree || !remoteAdsEnabled || !appOpenAdsEnabled || !sdkReady.get()) return
         if (isAppOpenAdAvailable() || isLoadingAppOpen) return
 
         isLoadingAppOpen = true
@@ -487,7 +674,7 @@ object FasynqAdManager : Application.ActivityLifecycleCallbacks, DefaultLifecycl
     }
 
     private fun maybeShowStartupAppOpenAd() {
-        if (!remoteAdsEnabled) return
+        if (!remoteAdsEnabled || !appOpenAdsEnabled) return
         val now = System.currentTimeMillis()
         if (!policy.canShowStartupAppOpenAd(now, splashCompleted, _state.value.isShowingFullscreenAd)) {
             return
@@ -499,14 +686,13 @@ object FasynqAdManager : Application.ActivityLifecycleCallbacks, DefaultLifecycl
             policy.markStartupAppOpenHandled()
             showAppOpenAd(activity)
         } else {
-            // Don't block startup with a spinner; preload quietly for next resume
             preloadAppOpenAd()
         }
     }
 
     private fun showAppOpenAd(activity: Activity) {
         val ad = appOpenAd ?: return
-        if (_state.value.isShowingFullscreenAd || isAdFree) return
+        if (_state.value.isShowingFullscreenAd || isAdFree || !appOpenAdsEnabled) return
 
         appOpenAd = null
         _state.update { it.copy(isShowingFullscreenAd = true) }
@@ -548,7 +734,7 @@ object FasynqAdManager : Application.ActivityLifecycleCallbacks, DefaultLifecycl
     }
 
     override fun onStart(owner: LifecycleOwner) {
-        if (!remoteAdsEnabled) return
+        if (!remoteAdsEnabled || !appOpenAdsEnabled) return
         val now = System.currentTimeMillis()
         val shouldShow = policy.shouldShowAppOpenOnForeground(
             nowMs = now,
@@ -598,9 +784,20 @@ object FasynqAdManager : Application.ActivityLifecycleCallbacks, DefaultLifecycl
         _state.update { current ->
             current.copy(
                 isAdFree = policy.isAdFree,
+                subscriptionEnabled = remoteSubscriptionEnabled,
+                remoteAdsEnabled = remoteAdsEnabled,
+                appOpenAdsEnabled = appOpenAdsEnabled,
+                rewardedAdsEnabled = rewardedAdsEnabled,
+                bannerAdsEnabled = bannerAdsEnabled,
+                interstitialAdsEnabled = interstitialAdsEnabled,
+                nativeAdsEnabled = nativeAdsEnabled,
+                bannerAdUnitId = activeBannerUnitId,
+                nativeAdUnitId = activeNativeUnitId,
+                adDensityMode = adDensityMode,
                 rewardedPassExpiresAt = policy.rewardedPassExpiresAt,
                 isRewardedLoading = isLoadingRewarded || pendingRewardedRequest != null,
                 isRewardedReady = rewardedAd != null,
+                isInterstitialReady = interstitialAd != null,
             )
         }
     }

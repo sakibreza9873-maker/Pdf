@@ -1,6 +1,7 @@
 package com.example
 
 import com.example.data.billing.BillingConfig
+import com.example.data.billing.RazorpayCheckoutHelper
 import com.example.data.billing.SubscriptionBillingEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -63,5 +64,47 @@ class SubscriptionBillingEngineTest {
             nowMs = 1_000_000L,
         )
         assertEquals("1d 01h 01m 01s", countdown)
+    }
+
+    @Test
+    fun validatesPublicKeyIdModeMatchAndKillSwitch() {
+        assertTrue(RazorpayCheckoutHelper.isValidPublicKeyId("rzp_test_AbCdEf12345678"))
+        assertTrue(RazorpayCheckoutHelper.isValidPublicKeyId("rzp_live_ZyXwVu98765432"))
+        assertFalse(RazorpayCheckoutHelper.isValidPublicKeyId("rzp_test_xxxxxxxxxxxx"))
+        assertFalse(RazorpayCheckoutHelper.isValidPublicKeyId("rzp_test_short"))
+        assertFalse(RazorpayCheckoutHelper.isValidPublicKeyId(""))
+
+        assertTrue(
+            RazorpayCheckoutHelper.validateCheckoutReady(
+                razorpayKeyId = "rzp_test_AbCdEf12345678",
+                paymentMode = "TEST",
+                amountPaise = 2900L,
+                subscriptionEnabled = true,
+            ).isSuccess,
+        )
+        assertTrue(
+            RazorpayCheckoutHelper.validateCheckoutReady(
+                razorpayKeyId = "rzp_test_AbCdEf12345678",
+                paymentMode = "LIVE",
+                amountPaise = 2900L,
+                subscriptionEnabled = true,
+            ).isFailure,
+        )
+        assertTrue(
+            RazorpayCheckoutHelper.validateCheckoutReady(
+                razorpayKeyId = "rzp_live_ZyXwVu98765432",
+                paymentMode = "LIVE",
+                amountPaise = 2900L,
+                subscriptionEnabled = false,
+            ).isFailure,
+        )
+        assertTrue(
+            RazorpayCheckoutHelper.validateCheckoutReady(
+                razorpayKeyId = "rzp_test_AbCdEf12345678",
+                paymentMode = "TEST",
+                amountPaise = 50L,
+                subscriptionEnabled = true,
+            ).isFailure,
+        )
     }
 }
