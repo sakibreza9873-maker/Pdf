@@ -4,6 +4,7 @@ import com.example.data.billing.BillingConfig
 import com.example.data.referral.ReferralStreakEngine
 import com.example.data.referral.WithdrawalValidationResult
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import kotlin.random.Random
@@ -28,7 +29,6 @@ class ReferralStreakEngineTest {
         assertEquals("IN_PROGRESS", eval.streakStatus)
         assertEquals(15, ReferralStreakEngine.daysRemainingInStreakWindow(eval.streakStartAtMs, day1))
 
-        // Consecutive Days 2 -> 5 remain IN_PROGRESS (Update 1.0 requires 7 consecutive days)
         for (offset in 1..4) {
             eval = ReferralStreakEngine.evaluateDailyStreak(
                 eval.streakCount, eval.lastOpenDay, eval.streakStartAtMs, eval.streakStatus, day1 + offset * dayMs,
@@ -44,7 +44,6 @@ class ReferralStreakEngineTest {
         assertEquals(1, eval.streakCount)
         assertEquals("IN_PROGRESS", eval.streakStatus)
 
-        // Complete 7 consecutive days starting from day 6 (days 7..12 -> within 15-day window!)
         for (step in 1..6) {
             eval = ReferralStreakEngine.evaluateDailyStreak(
                 eval.streakCount, eval.lastOpenDay, eval.streakStartAtMs, eval.streakStatus, day1 + (6L + step) * dayMs,
@@ -53,7 +52,6 @@ class ReferralStreakEngineTest {
         assertEquals(7, eval.streakCount)
         assertEquals("COMPLETED", eval.streakStatus)
 
-        // Separate scenario: past 15 days without reaching 7 -> EXPIRED (₹0)
         val evalExpired = ReferralStreakEngine.evaluateDailyStreak(
             currentCount = 4,
             lastOpenDay = ReferralStreakEngine.utcDayKey(day1 + 10L * dayMs),
@@ -66,31 +64,32 @@ class ReferralStreakEngineTest {
     }
 
     @Test
-    fun validatesUpdate10BonusAndWithdrawalMinimums51VoucherAnd301BankUpi() {
+    fun validatesPercentageCommissionAndMonthlyDateWindowAndMinimums51VoucherAnd100BankUpi() {
         val cfg = BillingConfig()
-        assertEquals(10.0, cfg.signupBonusInr, 0.001)
+        assertEquals(10.0, cfg.referralCommissionPercent, 0.001)
         assertEquals(51.0, cfg.minVoucherInr, 0.001)
-        assertEquals(301.0, cfg.minBankUpiInr, 0.001)
+        assertEquals(100.0, cfg.minBankUpiInr, 0.001)
+        assertEquals(25, cfg.withdrawalStartDay)
+        assertEquals(29, cfg.withdrawalEndDay)
 
-        assertEquals(0.0, ReferralStreakEngine.commissionForDurationDays(7, cfg), 0.001)
-        assertEquals(39.0, ReferralStreakEngine.commissionForDurationDays(30, cfg), 0.001)
-        assertEquals(99.0, ReferralStreakEngine.commissionForDurationDays(90, cfg), 0.001)
-        assertEquals(159.0, ReferralStreakEngine.commissionForDurationDays(365, cfg), 0.001)
+        // Percentage commission calculation (default 10% and admin-edited 25%)
+        assertEquals(23.48, ReferralStreakEngine.calculatePercentageCommission(234.82, 10.0), 0.001)
+        assertEquals(58.71, ReferralStreakEngine.calculatePercentageCommission(234.82, 25.0), 0.001)
 
-        // Blocked before 15-day eligibility
-        val ineligible = ReferralStreakEngine.validateWithdrawal(
-            method = "GIFT_VOUCHER",
-            amountInr = 60.0,
-            availableBalanceInr = 500.0,
-            voucherBrand = "Amazon",
-            upiId = "",
-            bankAccountNumber = "",
-            bankIfsc = "",
-            accountHolderName = "",
-            daysRemainingEligibility = 4,
-            config = cfg,
-        )
-        assertTrue(ineligible is WithdrawalValidationResult.Invalid)
+        // Monthly withdrawal date window (blocked 1st..24th and 30th..31st; allowed 25th..29th)
+        for (day in 1..24) {
+            assertFalse(
+                "Day $day should be blocked",
+                ReferralStreakEngine.isWithdrawalWindowOpen(cfg, overrideDayOfMonth = day),
+            )
+        }
+        for (day in 25..29) {
+            assertTrue(
+                "Day $day should be open",
+                ReferralStreakEngine.isWithdrawalWindowOpen(cfg, overrideDayOfMonth = day),
+            )
+        }
+        assertFalse(ReferralStreakEngine.isWithdrawalWindowOpen(cfg, overrideDayOfMonth = 30))
 
         // Rejected ₹50 Gift Voucher (min ₹51)
         val lowVoucher = ReferralStreakEngine.validateWithdrawal(
@@ -104,6 +103,7 @@ class ReferralStreakEngineTest {
             accountHolderName = "",
             daysRemainingEligibility = 0,
             config = cfg,
+            enforceDateWindow = false,
         )
         assertTrue(lowVoucher is WithdrawalValidationResult.Invalid)
 
@@ -119,13 +119,14 @@ class ReferralStreakEngineTest {
             accountHolderName = "",
             daysRemainingEligibility = 0,
             config = cfg,
+            enforceDateWindow = false,
         )
         assertTrue(validVoucher is WithdrawalValidationResult.Valid)
 
-        // Rejected ₹300 UPI (min ₹301)
+        // Rejected ₹99 UPI (min ₹100)
         val lowUpi = ReferralStreakEngine.validateWithdrawal(
             method = "UPI",
-            amountInr = 300.0,
+            amountInr = 99.0,
             availableBalanceInr = 1500.0,
             voucherBrand = "",
             upiId = "user@okaxis",
@@ -134,13 +135,14 @@ class ReferralStreakEngineTest {
             accountHolderName = "",
             daysRemainingEligibility = 0,
             config = cfg,
+            enforceDateWindow = false,
         )
         assertTrue(lowUpi is WithdrawalValidationResult.Invalid)
 
-        // Valid ₹301 UPI
+        // Valid ₹100 UPI
         val validUpi = ReferralStreakEngine.validateWithdrawal(
             method = "UPI",
-            amountInr = 301.0,
+            amountInr = 100.0,
             availableBalanceInr = 1500.0,
             voucherBrand = "",
             upiId = "user@okaxis",
@@ -149,7 +151,47 @@ class ReferralStreakEngineTest {
             accountHolderName = "",
             daysRemainingEligibility = 0,
             config = cfg,
+            enforceDateWindow = false,
         )
         assertTrue(validUpi is WithdrawalValidationResult.Valid)
+    }
+
+    @Test
+    fun formatsBlockedDaysAndCustomAdminRulesDynamically() {
+        val defaultCfg = BillingConfig()
+        assertEquals("Blocked 1st–24th, 30th–31st", ReferralStreakEngine.blockedWithdrawalDaysDescription(defaultCfg))
+        assertEquals("10%", ReferralStreakEngine.formatPercentLabel(defaultCfg.referralCommissionPercent))
+        assertEquals("₹51", ReferralStreakEngine.formatThresholdInr(defaultCfg.minVoucherInr))
+
+        val customCfg = BillingConfig(
+            referralCommissionPercent = 12.5,
+            minVoucherInr = 200.0,
+            minBankUpiInr = 1000.0,
+            withdrawalStartDay = 10,
+            withdrawalEndDay = 15,
+            withdrawalAllowedDays = "10-15",
+        )
+        assertEquals("10th to 15th of each month", ReferralStreakEngine.withdrawalWindowDescription(customCfg))
+        assertEquals("Blocked 1st–9th, 16th–31st", ReferralStreakEngine.blockedWithdrawalDaysDescription(customCfg))
+        assertEquals("12.5%", ReferralStreakEngine.formatPercentLabel(customCfg.referralCommissionPercent))
+        assertEquals("₹200", ReferralStreakEngine.formatThresholdInr(customCfg.minVoucherInr))
+        assertEquals("₹1000", ReferralStreakEngine.formatThresholdInr(customCfg.minBankUpiInr))
+        assertTrue(ReferralStreakEngine.isWithdrawalWindowOpen(customCfg, overrideDayOfMonth = 12))
+        assertFalse(ReferralStreakEngine.isWithdrawalWindowOpen(customCfg, overrideDayOfMonth = 26))
+
+        val rejectedCustom = ReferralStreakEngine.validateWithdrawal(
+            method = "GIFT_VOUCHER",
+            amountInr = 150.0,
+            availableBalanceInr = 500.0,
+            voucherBrand = "Amazon",
+            upiId = "",
+            bankAccountNumber = "",
+            bankIfsc = "",
+            accountHolderName = "",
+            daysRemainingEligibility = 0,
+            config = customCfg,
+            enforceDateWindow = false,
+        )
+        assertTrue(rejectedCustom is WithdrawalValidationResult.Invalid)
     }
 }

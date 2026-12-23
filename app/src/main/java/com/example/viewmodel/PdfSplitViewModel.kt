@@ -73,6 +73,9 @@ data class PdfSplitUiState(
     val isSavingAll: Boolean = false,
     val savingPageNumber: Int? = null,
     val saveAllBanner: String? = null,
+    val combinedPdfFile: File? = null,
+    val combinedPdfSizeBytes: Long = 0L,
+    val combinedSavedBanner: String? = null,
     val errorMessage: String? = null,
 ) {
     val hasDocument: Boolean
@@ -483,6 +486,137 @@ class PdfSplitViewModel : ViewModel() {
                         isSplitting = false,
                         splitProgress = 0f,
                         errorMessage = e.localizedMessage ?: "Failed to split selected PDF pages.",
+                    )
+                }
+            }
+        }
+    }
+
+    fun extractCombinedSelectedPdf(
+        context: Context,
+        onCompleteHaptic: () -> Unit = {},
+        onErrorHaptic: () -> Unit = {},
+    ) {
+        val state = _uiState.value
+        val sourceFile = state.sourceFile
+        val pagesToExtract = state.sortedSelectedPages
+
+        if (sourceFile == null || !sourceFile.exists()) {
+            onErrorHaptic()
+            _uiState.update { it.copy(errorMessage = "Please select a PDF document first.") }
+            return
+        }
+        if (pagesToExtract.isEmpty()) {
+            onErrorHaptic()
+            _uiState.update { it.copy(errorMessage = "Select at least one page to combine.") }
+            return
+        }
+
+        val appContext = context.applicationContext
+        val prefix = state.filePrefix
+            .trim()
+            .removeSuffix(".pdf")
+            .removeSuffix(".PDF")
+            .ifBlank { "Fasynq_Split" }
+
+        activeJob?.cancel()
+        _uiState.update {
+            it.copy(
+                isSplitting = true,
+                splitProgress = 0.08f,
+                statusMessage = "Combining ${pagesToExtract.size} selected page(s) into 1 PDF…",
+                combinedPdfFile = null,
+                combinedSavedBanner = null,
+                errorMessage = null,
+            )
+        }
+
+        activeJob = viewModelScope.launch {
+            try {
+                val outFile = withContext(Dispatchers.IO) {
+                    val splitDir = File(appContext.cacheDir, "everytool_tmp/split_combined_${System.currentTimeMillis()}").apply {
+                        mkdirs()
+                    }
+                    val file = File(splitDir, "${prefix}_pages_${pagesToExtract.first()}-${pagesToExtract.last()}.pdf")
+                    val doc = PdfDocument()
+                    try {
+                        ParcelFileDescriptor.open(sourceFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                            PdfRenderer(pfd).use { renderer ->
+                                pagesToExtract.forEachIndexed { idx, pageNumber ->
+                                    ensureActive()
+                                    val pageIndex = pageNumber - 1
+                                    if (pageIndex !in 0 until renderer.pageCount) return@forEachIndexed
+
+                                    val p = ((idx + 0.4f) / pagesToExtract.size.toFloat()).coerceIn(0.1f, 0.94f)
+                                    _uiState.update { curr ->
+                                        curr.copy(
+                                            splitProgress = p,
+                                            statusMessage = "Adding page $pageNumber (${idx + 1}/${pagesToExtract.size})…",
+                                        )
+                                    }
+
+                                    renderer.openPage(pageIndex).use { srcPage ->
+                                        val pageWidthPt = max(100, srcPage.width)
+                                        val pageHeightPt = max(100, srcPage.height)
+                                        val renderScale = min(2.0f, 1600f / max(pageWidthPt, pageHeightPt).toFloat())
+                                            .coerceAtLeast(1.0f)
+                                        val bmpW = (pageWidthPt * renderScale).roundToInt().coerceAtLeast(100)
+                                        val bmpH = (pageHeightPt * renderScale).roundToInt().coerceAtLeast(100)
+                                        val renderedBitmap = Bitmap.createBitmap(bmpW, bmpH, Bitmap.Config.ARGB_8888)
+                                        try {
+                                            Canvas(renderedBitmap).drawColor(Color.WHITE)
+                                            srcPage.render(renderedBitmap, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                                            val pageInfo = PdfDocument.PageInfo.Builder(pageWidthPt, pageHeightPt, idx + 1).create()
+                                            val outPage = doc.startPage(pageInfo)
+                                            val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.FILTER_BITMAP_FLAG)
+                                            outPage.canvas.drawColor(Color.WHITE)
+                                            outPage.canvas.drawBitmap(renderedBitmap, null, Rect(0, 0, pageWidthPt, pageHeightPt), paint)
+                                            doc.finishPage(outPage)
+                                        } finally {
+                                            renderedBitmap.recycle()
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                        FileOutputStream(file).use { doc.writeTo(it) }
+                    } finally {
+                        doc.close()
+                    }
+                    file
+                }
+
+                val savedMsg = withContext(Dispatchers.IO) {
+                    FileExportHelper.saveFileToDevice(
+                        context = appContext,
+                        sourceFile = outFile,
+                        mimeType = "application/pdf",
+                        displayName = outFile.name,
+                    )
+                }.getOrElse { "Combined PDF ready (${FileExportHelper.formatFileSize(outFile.length())})" }
+
+                _uiState.update {
+                    it.copy(
+                        isSplitting = false,
+                        splitProgress = 1f,
+                        statusMessage = "Combined ${pagesToExtract.size} page(s) into ${outFile.name}",
+                        combinedPdfFile = outFile,
+                        combinedPdfSizeBytes = outFile.length(),
+                        combinedSavedBanner = savedMsg,
+                        errorMessage = null,
+                    )
+                }
+                onCompleteHaptic()
+            } catch (e: CancellationException) {
+                _uiState.update { it.copy(isSplitting = false, splitProgress = 0f, statusMessage = "") }
+                throw e
+            } catch (e: Exception) {
+                onErrorHaptic()
+                _uiState.update {
+                    it.copy(
+                        isSplitting = false,
+                        splitProgress = 0f,
+                        errorMessage = e.localizedMessage ?: "Failed to combine selected pages.",
                     )
                 }
             }

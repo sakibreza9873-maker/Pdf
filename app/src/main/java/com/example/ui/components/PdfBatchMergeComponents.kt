@@ -6,6 +6,7 @@ import androidx.compose.animation.core.spring
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.gestures.detectDragGestures
 import androidx.compose.foundation.gestures.detectDragGesturesAfterLongPress
 import androidx.compose.foundation.layout.Arrangement
@@ -74,6 +75,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.zIndex
 import com.example.R
 import com.example.engine.FileExportHelper
+import com.example.ui.components.FullPreviewActionPill
+import com.example.ui.components.FullScreenImagePreviewModal
 import com.example.ui.theme.StudioGlass
 import com.example.ui.theme.StudioGrid
 import com.example.viewmodel.PdfMergeUiState
@@ -568,7 +571,7 @@ private fun PdfMergeQueueRow(
                     onClick = onMoveUp,
                     enabled = index > 0,
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(StudioGrid.TouchTarget)
                         .testTag("pdf_merge_up_$index"),
                 ) {
                     Icon(
@@ -581,7 +584,7 @@ private fun PdfMergeQueueRow(
                     onClick = onMoveDown,
                     enabled = index < totalCount - 1,
                     modifier = Modifier
-                        .size(32.dp)
+                        .size(StudioGrid.TouchTarget)
                         .testTag("pdf_merge_down_$index"),
                 ) {
                     Icon(
@@ -658,12 +661,41 @@ fun PdfMergeResultCard(
             }
 
             if (uiState.mergedPreviews.isNotEmpty()) {
+                var fullPreviewPageIndex by remember { mutableStateOf<Int?>(null) }
+                val activePreviewIdx = fullPreviewPageIndex
+                if (activePreviewIdx != null && activePreviewIdx in uiState.mergedPreviews.indices) {
+                    val bmp = uiState.mergedPreviews[activePreviewIdx]
+                    FullScreenImagePreviewModal(
+                        title = "Merged PDF · Page ${activePreviewIdx + 1}",
+                        primaryBitmap = bmp,
+                        subtitleMeta = "${uiState.mergedPageCount} pages total · ${bmp.width} × ${bmp.height} px",
+                        onDismiss = { fullPreviewPageIndex = null },
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Page Previews (${uiState.mergedPreviews.size})",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FullPreviewActionPill(
+                        onClick = { fullPreviewPageIndex = 0 },
+                        testTag = "pdf_merge_full_preview_btn",
+                    )
+                }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space12)) {
                     itemsIndexed(uiState.mergedPreviews) { idx, bmp ->
                         Surface(
                             shape = StudioGrid.ShapeSm,
                             border = BorderStroke(StudioGrid.HairlineBorder, MaterialTheme.colorScheme.outlineVariant),
-                            modifier = Modifier.height(148.dp),
+                            modifier = Modifier
+                                .height(148.dp)
+                                .clickable { fullPreviewPageIndex = idx }
+                                .testTag("pdf_merge_page_preview_$idx"),
                         ) {
                             Image(
                                 bitmap = bmp.asImageBitmap(),

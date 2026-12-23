@@ -61,7 +61,7 @@ fun PrivacyCenterDialog(
             ) {
                 PrivacyClauseCard(
                     title = "100% Local-First Processing",
-                    body = "All PDF conversions, editing, compression, page management, AES encryption, and PG Remover cutouts execute directly on your Android device — never uploaded to Minesaf.in servers.",
+                    body = "All PDF conversions, editing, compression, page management, AES encryption, and BG Remover cutouts execute directly on your Android device — never uploaded to Minesaf.in servers.",
                 )
                 PrivacyClauseCard(
                     title = "What Stays Off Our Server",
@@ -159,19 +159,19 @@ fun WhatsNewDialog(onDismiss: () -> Unit) {
                 useSecondaryAccent = true,
             )
         },
-        title = { Text("What's New in Fasynq v1.0", style = MaterialTheme.typography.headlineSmall) },
+        title = { Text("What's New in Fasynq v${com.example.BuildConfig.VERSION_NAME}", style = MaterialTheme.typography.headlineSmall) },
         text = {
             Column(
                 modifier = Modifier.verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(StudioGrid.Space12),
             ) {
-                WhatsNewRow("PG Remover Studio", "Full 5-screen precision cutout engine with Erase/Restore brush, finger offset, studio templates, and HD Transparent PNG export.")
-                WhatsNewRow("Complete 10-Category PDF Suite", "Every PDF converter, editor, page manager, compressor, security tool, scanner, form builder, reader, and validator in one workspace.")
-                WhatsNewRow("AI PDF Tools (Gemini)", "Chat with PDF, Summarize, Translate, Flashcards, Quiz Generator, and Multi-PDF Analysis with explicit privacy consent.")
-                WhatsNewRow("Universal Instant Search", "Find any PDF or Image tool instantly by name, format, or keyword with live yellow match highlights.")
+                WhatsNewRow("Flagship Studio Capabilities & Smart Workflows", "Benchmarked across modern PDF, Scanner, BG Cutout & Exam Form suites — featuring 1-tap UPSC/SSC 20–50 KB Photo & 10–20 KB Signature presets, Name & DOP Slate Stamper, ID Front+Back A4 Combiner, and E-Com Product Cutout Studio.")
+                WhatsNewRow("Update 5.0 Bento Glass & List Switcher", "Custom Adobe/iLovePDF-inspired vector Before → After blueprints across All Tools plus a 1-tap Bento Grid vs Compact Pro List switcher in the Tools Hub.")
+                WhatsNewRow("Plans Checkout, Slots & Recurring Referral Hub", "Ad-Free Subscription Plans with 7d/30d/3m/1y elastic duration selector, instant receipt verification, and a strict 2-Plan Security Slot Tracker (Active + Backup).")
+                WhatsNewRow("${com.example.data.model.AppColorTheme.entries.size} Studio Color Themes & Full Preview", "Switch seamlessly between Light, Dark, AMOLED, and System modes and inspect any image or PDF output in full-screen pinch-to-zoom preview.")
                 Spacer(Modifier.height(StudioGrid.Space4))
                 Text(
-                    "Built by Minesaf.in · Privacy-First Architecture",
+                    "Built by Minesaf.in · Update 5.0 · v${com.example.BuildConfig.VERSION_NAME} (Build ${com.example.BuildConfig.VERSION_CODE})",
                     style = MaterialTheme.typography.labelSmall,
                     color = MaterialTheme.colorScheme.primary,
                 )

@@ -27,6 +27,18 @@ val JetBrainsMonoFamily = FontFamily(
     Font(R.font.jetbrains_mono, FontWeight.Medium),
 )
 
+val BitterFamily = FontFamily(
+    Font(R.font.bitter, FontWeight.SemiBold),
+    Font(R.font.bitter, FontWeight.Bold),
+)
+
+val AfacadFluxFamily = FontFamily(
+    Font(R.font.afacad_flux, FontWeight.Normal),
+    Font(R.font.afacad_flux, FontWeight.Medium),
+    Font(R.font.afacad_flux, FontWeight.SemiBold),
+    Font(R.font.afacad_flux, FontWeight.Bold),
+)
+
 val Typography = Typography(
     displayLarge = TextStyle(
         fontFamily = SpaceGroteskFamily,

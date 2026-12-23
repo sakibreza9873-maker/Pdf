@@ -17,19 +17,19 @@ class DeepLinkRouterTest {
             DeepLinkRouter.parse("fasynq://home"),
         )
         assertEquals(
-            DeepLinkDestination.WorkspaceTab(MainTab.PDF),
+            DeepLinkDestination.WorkspaceTab(MainTab.SUBSCRIPTION),
             DeepLinkRouter.parse("fasynq://pdf"),
         )
         assertEquals(
-            DeepLinkDestination.Tool(toolId = "compress_pdf", parentTab = MainTab.PDF),
+            DeepLinkDestination.Tool(toolId = "compress_pdf", parentTab = MainTab.HOME),
             DeepLinkRouter.parse("fasynq://pdf/compress"),
         )
         assertEquals(
-            DeepLinkDestination.WorkspaceTab(MainTab.IMAGE),
+            DeepLinkDestination.WorkspaceTab(MainTab.SUBSCRIPTION),
             DeepLinkRouter.parse("fasynq://image"),
         )
         assertEquals(
-            DeepLinkDestination.Tool(toolId = "pg_remover", parentTab = MainTab.IMAGE),
+            DeepLinkDestination.Tool(toolId = "pg_remover", parentTab = MainTab.HOME),
             DeepLinkRouter.parse("fasynq://image/bg-remover"),
         )
         assertEquals(
@@ -41,11 +41,11 @@ class DeepLinkRouterTest {
     @Test
     fun handlesCaseInsensitivityTrailingSlashesAndSafeQueryStrings() {
         assertEquals(
-            DeepLinkDestination.Tool(toolId = "compress_pdf", parentTab = MainTab.PDF),
+            DeepLinkDestination.Tool(toolId = "compress_pdf", parentTab = MainTab.HOME),
             DeepLinkRouter.parse("FASYNQ://PDF/COMPRESS/?source=notification#top"),
         )
         assertEquals(
-            DeepLinkDestination.Tool(toolId = "pg_remover", parentTab = MainTab.IMAGE),
+            DeepLinkDestination.Tool(toolId = "pg_remover", parentTab = MainTab.HOME),
             DeepLinkRouter.parse("  Fasynq://Image/BG-Remover/  "),
         )
         assertEquals(

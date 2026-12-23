@@ -32,9 +32,12 @@ import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.FolderOpen
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.ZoomIn
 import androidx.compose.material3.Button
@@ -199,6 +202,7 @@ internal suspend fun readPdfPageCount(context: Context, uri: Uri): Int = withCon
 fun rememberPdfDocumentPicker(
     onPdfSelected: (Uri) -> Unit,
 ): () -> Unit {
+    val context = LocalContext.current
     val launcher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent(),
     ) { uri: Uri? ->
@@ -206,8 +210,23 @@ fun rememberPdfDocumentPicker(
             onPdfSelected(uri)
         }
     }
-    return remember(launcher) {
-        { launcher.launch("application/pdf") }
+    val openDocFallback = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri: Uri? ->
+        if (uri != null) {
+            onPdfSelected(uri)
+        }
+    }
+    return remember(launcher, openDocFallback, context) {
+        {
+            com.example.core.SafePickerLaunchers.launch(
+                launcher = launcher,
+                input = "application/pdf",
+                context = context,
+                fallbackErrorMessage = "No document picker available to open PDF files.",
+                onFallback = { openDocFallback.launch(arrayOf("application/pdf", "*/*")) },
+            )
+        }
     }
 }
 
@@ -267,6 +286,8 @@ fun DocumentThumbnailPreview(
 fun UploadedDocumentsPreviewStrip(
     uris: List<Uri>,
     onRemoveUri: ((Uri) -> Unit)? = null,
+    onMoveLeft: ((Int) -> Unit)? = null,
+    onMoveRight: ((Int) -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     if (uris.isEmpty()) return
@@ -281,7 +302,7 @@ fun UploadedDocumentsPreviewStrip(
         verticalArrangement = Arrangement.spacedBy(10.dp),
     ) {
         Text(
-            text = if (uris.size == 1) "Document Preview" else "Document Previews (${uris.size})",
+            text = if (uris.size == 1) "Document Preview" else "Document Previews (${uris.size}) · In Order",
             style = MaterialTheme.typography.labelMedium,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
         )
@@ -301,7 +322,7 @@ fun UploadedDocumentsPreviewStrip(
                     color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
                     modifier = Modifier
-                        .width(if (uris.size == 1) 216.dp else 156.dp)
+                        .width(if (uris.size == 1) 224.dp else 172.dp)
                         .testTag("uploaded_doc_card_$index"),
                 ) {
                     Column(
@@ -317,6 +338,26 @@ fun UploadedDocumentsPreviewStrip(
                                     .fillMaxWidth()
                                     .aspectRatio(0.78f),
                             )
+                            if (uris.size > 1) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                                    modifier = Modifier
+                                        .align(Alignment.TopStart)
+                                        .padding(6.dp),
+                                ) {
+                                    Text(
+                                        text = "#${index + 1}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = MaterialTheme.colorScheme.primary,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
                             if (onRemoveUri != null) {
                                 IconButton(
                                     onClick = { onRemoveUri(uri) },
@@ -343,6 +384,38 @@ fun UploadedDocumentsPreviewStrip(
                                 }
                             }
                         }
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.92f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .minimumInteractiveComponentSize()
+                                .clip(RoundedCornerShape(10.dp))
+                                .clickable { inspectingUri = uri }
+                                .testTag("full_preview_uploaded_doc_$index"),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp, Alignment.CenterHorizontally),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Fullscreen,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                                Text(
+                                    text = "Full Preview",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                )
+                            }
+                        }
                         Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                             Text(
                                 text = name,
@@ -355,7 +428,48 @@ fun UploadedDocumentsPreviewStrip(
                                 text = sizeLabel,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
+                                maxLines = 1,
+                                softWrap = false,
                             )
+                        }
+                        if (uris.size > 1 && (onMoveLeft != null || onMoveRight != null)) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                IconButton(
+                                    onClick = { onMoveLeft?.invoke(index) },
+                                    enabled = index > 0 && onMoveLeft != null,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("move_uploaded_doc_left_$index"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.ArrowBack,
+                                        contentDescription = "Move $name earlier",
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                                Text(
+                                    text = "Page ${index + 1}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                IconButton(
+                                    onClick = { onMoveRight?.invoke(index) },
+                                    enabled = index < uris.lastIndex && onMoveRight != null,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("move_uploaded_doc_right_$index"),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
+                                        contentDescription = "Move $name later",
+                                        modifier = Modifier.size(16.dp),
+                                    )
+                                }
+                            }
                         }
                     }
                 }
@@ -393,7 +507,7 @@ fun UploadedDocumentsPreviewStrip(
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Text(
-                                text = "$previewSize · Pre-processing preview",
+                                text = "$previewSize · Full Document Preview",
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -411,7 +525,7 @@ fun UploadedDocumentsPreviewStrip(
                         showTypeBadge = true,
                         modifier = Modifier
                             .fillMaxWidth()
-                            .heightIn(min = 260.dp, max = 420.dp),
+                            .heightIn(min = 320.dp, max = 520.dp),
                     )
                 }
             }

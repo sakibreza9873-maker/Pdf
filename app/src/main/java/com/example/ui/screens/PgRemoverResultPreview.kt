@@ -84,9 +84,22 @@ fun PgRemoverResultPreviewScreen(
     modifier: Modifier = Modifier,
 ) {
     var showOriginal by remember { mutableStateOf(false) }
+    var showFullPreview by remember { mutableStateOf(false) }
     val primaryColor = MaterialTheme.colorScheme.primary
     val surfaceColor = MaterialTheme.colorScheme.surface
     val surfaceVariantColor = MaterialTheme.colorScheme.surfaceVariant
+
+    if (showFullPreview) {
+        com.example.ui.components.FullScreenImagePreviewModal(
+            title = stringResource(R.string.pg_result_preview_title),
+            primaryBitmap = cutoutBitmap,
+            originalBitmap = originalBitmap,
+            primaryLabel = "Transparent Cutout",
+            originalLabel = "Original Photo",
+            subtitleMeta = "${widthPx} × ${heightPx} px · ${String.format("%.1fs", processingTimeMs / 1000f)}",
+            onDismiss = { showFullPreview = false },
+        )
+    }
 
     Box(
         modifier = modifier
@@ -106,9 +119,10 @@ fun PgRemoverResultPreviewScreen(
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(
+                    modifier = Modifier.weight(1f),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
@@ -121,19 +135,25 @@ fun PgRemoverResultPreviewScreen(
                             contentDescription = "Back",
                         )
                     }
-                    Column {
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = stringResource(R.string.pg_result_preview_title),
                             style = MaterialTheme.typography.headlineSmall,
                             color = MaterialTheme.colorScheme.onBackground,
+                            maxLines = 1,
                         )
                         Text(
                             text = stringResource(R.string.pg_result_preview_subtitle),
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
                         )
                     }
                 }
+                com.example.ui.components.FullPreviewActionPill(
+                    onClick = { showFullPreview = true },
+                    testTag = "pg_result_full_preview_btn",
+                )
             }
 
             // Status / Privacy badges row
@@ -177,7 +197,7 @@ fun PgRemoverResultPreviewScreen(
                     .fillMaxWidth()
                     .height(320.dp)
                     .clip(MaterialTheme.shapes.extraLarge)
-                    .border(1.5.dp, primaryColor.copy(alpha = 0.5f), MaterialTheme.shapes.extraLarge)
+                    .border(1.dp, primaryColor.copy(alpha = 0.45f), MaterialTheme.shapes.extraLarge)
                     .testTag("pg_result_preview_stage"),
                 contentAlignment = Alignment.Center,
             ) {
@@ -215,8 +235,8 @@ fun PgRemoverResultPreviewScreen(
                 // Floating Cutout / Original indicator pill
                 Surface(
                     shape = CircleShape,
-                    color = Color(0xCC0B0F17),
-                    border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.5f)),
+                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                    border = BorderStroke(1.dp, primaryColor.copy(alpha = 0.45f)),
                     modifier = Modifier
                         .align(Alignment.TopStart)
                         .padding(14.dp),
@@ -235,10 +255,22 @@ fun PgRemoverResultPreviewScreen(
                         Text(
                             text = if (showOriginal) "Original" else "Transparent Cutout",
                             style = MaterialTheme.typography.labelSmall,
-                            color = Color(0xFFF8FAFC),
+                            color = MaterialTheme.colorScheme.onSurface,
+                            maxLines = 1,
+                            softWrap = false,
                         )
                     }
                 }
+
+                // Floating Full Preview trigger at bottom-end of canvas
+                com.example.ui.components.FullPreviewActionPill(
+                    onClick = { showFullPreview = true },
+                    label = "Full Preview · Zoom",
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(14.dp),
+                    testTag = "pg_result_stage_full_preview_btn",
+                )
             }
 
             // Cutout / Original Toggle + Telemetry

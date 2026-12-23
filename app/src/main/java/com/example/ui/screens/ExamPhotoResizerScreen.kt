@@ -157,7 +157,7 @@ fun ExamPhotoResizerScreen(
 
     DisposableEffect(Unit) {
         onDispose {
-            RuntimeSafetyGuard.sweepStaleTempFilesAsync(context, maxAgeMs = 0L)
+            RuntimeSafetyGuard.sweepStaleTempFilesAsync(context, maxAgeMs = 15L * 60_000L)
         }
     }
 
@@ -236,9 +236,7 @@ fun ExamPhotoResizerScreen(
         }
     }
 
-    val photoPicker = rememberLauncherForActivityResult(
-        contract = ActivityResultContracts.PickVisualMedia(),
-    ) { uri: Uri? ->
+    val handlePickedImage: (Uri?) -> Unit = { uri ->
         if (uri != null) {
             scope.launch {
                 isProcessing = true
@@ -249,15 +247,34 @@ fun ExamPhotoResizerScreen(
                     sourceBitmap = ImageProcessingEngine.decodeWorkingBitmap(context, uri, maxDim = safeDim)
                     outputBitmap = null
                     outputFile = null
+                    statusBanner = null
                     runExamResize()
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (t: Throwable) {
-                    errorMessage = t.localizedMessage ?: "Unable to read photo. Please choose another image."
                     isProcessing = false
+                    errorMessage = t.localizedMessage ?: "Failed to load selected image."
                 }
             }
         }
+    }
+    val fallbackDocPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+        onResult = handlePickedImage,
+    )
+    val photoPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.PickVisualMedia(),
+        onResult = handlePickedImage,
+    )
+    fun launchExamPhotoPicker() {
+        com.example.core.SafePickerLaunchers.launch(
+            launcher = photoPicker,
+            input = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+            context = context,
+            fallbackErrorMessage = "No image picker available on this device.",
+            onError = { errorMessage = it },
+            onFallback = { fallbackDocPicker.launch(arrayOf("image/*")) },
+        )
     }
 
     if (showEasyShare && outputFile != null) {
@@ -354,7 +371,7 @@ fun ExamPhotoResizerScreen(
                             .clip(StudioGrid.ShapeXl)
                             .clickable {
                                 rewardedGate.runGatedSelection {
-                                    photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                    launchExamPhotoPicker()
                                 }
                             }
                             .testTag("exam_resizer_upload_card"),
@@ -386,7 +403,7 @@ fun ExamPhotoResizerScreen(
                             Button(
                                 onClick = {
                                     rewardedGate.runGatedSelection {
-                                        photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                        launchExamPhotoPicker()
                                     }
                                 },
                                 shape = StudioGrid.ShapeSm,
@@ -446,7 +463,7 @@ fun ExamPhotoResizerScreen(
                                 TextButton(
                                     onClick = {
                                         rewardedGate.runGatedSelection {
-                                            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                            launchExamPhotoPicker()
                                         }
                                     },
                                 ) {
@@ -580,7 +597,7 @@ fun ExamPhotoResizerScreen(
                         NextActionChainSection(
                             actions = listOf(
                                 NextChainAction("jpg_to_pdf", "Image to PDF", "Submit as PDF", Icons.Rounded.PictureAsPdf),
-                                NextChainAction("pg_remover", "PG Remover", "White studio bg", Icons.Rounded.AutoFixHigh),
+                                NextChainAction("pg_remover", "BG Remover", "White studio bg", Icons.Rounded.AutoFixHigh),
                                 NextChainAction("image_compressor", "Image Compressor", "Fine tune size", Icons.Rounded.Compress),
                             ),
                             onSelectTool = onChainToTool,

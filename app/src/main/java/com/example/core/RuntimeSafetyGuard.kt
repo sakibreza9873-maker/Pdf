@@ -142,4 +142,41 @@ object RuntimeSafetyGuard {
             }
         }
     }
+
+    data class AppIntegrityReport(
+        val packageName: String,
+        val hasValidSignature: Boolean,
+        val signingSha256Prefix: String,
+    )
+
+    @Suppress("DEPRECATION")
+    fun inspectRuntimeIntegrity(context: Context): AppIntegrityReport {
+        val pkgName = context.packageName
+        val sha256Prefix = runCatching {
+            val pm = context.packageManager
+            val flags = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                android.content.pm.PackageManager.GET_SIGNING_CERTIFICATES
+            } else {
+                android.content.pm.PackageManager.GET_SIGNATURES
+            }
+            val pkgInfo = pm.getPackageInfo(pkgName, flags)
+            val sigBytes = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.P) {
+                pkgInfo.signingInfo?.apkContentsSigners?.firstOrNull()?.toByteArray()
+            } else {
+                pkgInfo.signatures?.firstOrNull()?.toByteArray()
+            }
+            if (sigBytes != null) {
+                val digest = java.security.MessageDigest.getInstance("SHA-256").digest(sigBytes)
+                digest.take(6).joinToString(":") { "%02X".format(it) }
+            } else {
+                ""
+            }
+        }.getOrDefault("")
+
+        return AppIntegrityReport(
+            packageName = pkgName,
+            hasValidSignature = sha256Prefix.isNotEmpty(),
+            signingSha256Prefix = sha256Prefix,
+        )
+    }
 }

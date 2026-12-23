@@ -531,17 +531,220 @@ object PdfToolRegistry {
                     id = id,
                     name = name,
                     category = PdfCategory.AI_PDF,
-                    subGroup = "On-Device AI Studio",
+                    subGroup = "Firebase AI Studio",
                     desc = desc,
                     formats = listOf("PDF"),
                     kind = ToolExecutionKind.AI_PDF_TOOL,
                     keywords = listOf("ai", "smart", "chat", "summary", "translate", "study"),
-                    privacy = ProcessingPrivacy.ON_DEVICE,
+                    privacy = ProcessingPrivacy.ONLINE_AI,
                     popular = id in setOf("ai_chat_pdf", "ai_pdf_summarizer", "ai_pdf_translator"),
                     isNew = id in setOf("ai_chat_pdf", "ai_flashcards", "ai_multi_pdf_analysis"),
                     multi = id in setOf("ai_doc_comparison", "ai_multi_pdf_analysis"),
                 ),
             )
         }
+
+        // ============================================================
+        // K. EXTENDED PDF STUDIO & PRINTABLE GENERATORS (15 New Tools)
+        // ============================================================
+        add(
+            pdfTool(
+                id = "pdf_blank_page_remover",
+                name = "Blank Page Remover",
+                category = PdfCategory.PAGE_MANAGEMENT,
+                subGroup = "Page Operations",
+                desc = "Automatically detect near-white empty pages and export a clean trimmed PDF.",
+                formats = listOf("PDF"),
+                kind = ToolExecutionKind.PDF_PAGE_OPS,
+                keywords = listOf("blank", "empty page", "clean", "trim", "remove blank"),
+                popular = true,
+                isNew = true,
+            ),
+        )
+        add(
+            pdfTool(
+                id = "pdf_split_even_odd",
+                name = "Split Odd / Even Pages",
+                category = PdfCategory.PAGE_MANAGEMENT,
+                subGroup = "Page Operations",
+                desc = "Extract only Odd (1,3,5…) or Even (2,4,6…) pages for duplex printing workflows.",
+                formats = listOf("PDF"),
+                kind = ToolExecutionKind.PDF_PAGE_OPS,
+                keywords = listOf("odd", "even", "duplex", "split pages"),
+                isNew = true,
+            ),
+        )
+        add(
+            pdfTool(
+                id = "pdf_n_up_2page",
+                name = "2-Up Pages per Sheet",
+                category = PdfCategory.PAGE_MANAGEMENT,
+                subGroup = "Page Operations",
+                desc = "Place 2 PDF pages side-by-side onto landscape A4 sheets to save paper when printing.",
+                formats = listOf("PDF", "A4"),
+                kind = ToolExecutionKind.PDF_PAGE_OPS,
+                keywords = listOf("2-up", "nup", "two pages", "sheet", "handout"),
+                isNew = true,
+            ),
+        )
+        add(
+            pdfTool(
+                id = "pdf_mirror_flip",
+                name = "Mirror / Flip PDF Pages",
+                category = PdfCategory.PAGE_MANAGEMENT,
+                subGroup = "Page Operations",
+                desc = "Flip PDF pages horizontally or vertically for iron-on transfers & reverse prints.",
+                formats = listOf("PDF"),
+                kind = ToolExecutionKind.PDF_PAGE_OPS,
+                keywords = listOf("mirror", "flip", "reverse", "reflect"),
+                isNew = true,
+            ),
+        )
+        add(
+            pdfTool(
+                id = "pdf_split_half_page",
+                name = "Split Half-Page / Booklet",
+                category = PdfCategory.PAGE_MANAGEMENT,
+                subGroup = "Page Operations",
+                desc = "Slice double-page book scans down the center fold into clean individual portrait pages.",
+                formats = listOf("PDF"),
+                kind = ToolExecutionKind.PDF_PAGE_OPS,
+                keywords = listOf("half page", "booklet", "double spread", "center split"),
+                isNew = true,
+            ),
+        )
+        add(
+            pdfTool(
+                id = "pdf_poster_tile_splitter",
+                name = "Poster 2×2 Tile Splitter",
+                category = PdfCategory.PAGE_MANAGEMENT,
+                subGroup = "Page Operations",
+                desc = "Tile any PDF page into 4 crisp A4 quadrant sheets for oversized wall poster printing.",
+                formats = listOf("PDF", "POSTER"),
+                kind = ToolExecutionKind.PDF_PAGE_OPS,
+                keywords = listOf("poster", "tile", "2x2", "wall print", "enlarge"),
+                isNew = true,
+            ),
+        )
+        add(
+            pdfTool(
+                id = "pdf_margins_adder",
+                name = "Add Page Margins",
+                category = PdfCategory.EDITORS,
+                subGroup = "Editing Workspace",
+                desc = "Add balanced whitespace borders around cramped PDF pages for binding & note-taking.",
+                formats = listOf("PDF"),
+                kind = ToolExecutionKind.PDF_EDIT_OVERLAY,
+                keywords = listOf("margin", "padding", "border", "whitespace", "binding"),
+                isNew = true,
+            ),
+        )
+        add(
+            pdfTool(
+                id = "pdf_bates_numbering",
+                name = "Bates Legal Numbering",
+                category = PdfCategory.EDITORS,
+                subGroup = "Editing Workspace",
+                desc = "Stamp sequential Bates IDs (e.g. EXH-0001) on every page for legal & audit filings.",
+                formats = listOf("PDF"),
+                kind = ToolExecutionKind.PDF_EDIT_OVERLAY,
+                keywords = listOf("bates", "legal", "stamp", "sequence", "exhibits"),
+                popular = true,
+                isNew = true,
+            ),
+        )
+        add(
+            pdfTool(
+                id = "pdf_sepia_reading_tint",
+                name = "Sepia Eye-Care PDF Tint",
+                category = PdfCategory.EDITORS,
+                subGroup = "Editing Workspace",
+                desc = "Re-tone harsh white PDFs into warm Kindle-style sepia paper to reduce eye strain.",
+                formats = listOf("PDF"),
+                kind = ToolExecutionKind.PDF_EDIT_OVERLAY,
+                keywords = listOf("sepia", "warm tint", "eye care", "ebook", "night read"),
+                isNew = true,
+            ),
+        )
+        add(
+            pdfTool(
+                id = "pdf_high_contrast_boost",
+                name = "High-Contrast Print Boost",
+                category = PdfCategory.EDITORS,
+                subGroup = "Editing Workspace",
+                desc = "Darken faded ink & faint pencil scans into sharp high-contrast pages before printing.",
+                formats = listOf("PDF"),
+                kind = ToolExecutionKind.PDF_EDIT_OVERLAY,
+                keywords = listOf("contrast", "darken", "faded scan", "sharp print", "boost"),
+                isNew = true,
+            ),
+        )
+        add(
+            pdfTool(
+                id = "pdf_word_stats",
+                name = "PDF Page & Word Inspector",
+                category = PdfCategory.SCANNER_OCR,
+                subGroup = "Scanner & Text",
+                desc = "Inspect page dimensions, total word & character counts, reading time & file density.",
+                formats = listOf("PDF", "TXT"),
+                kind = ToolExecutionKind.PDF_SCANNER_OCR,
+                keywords = listOf("word count", "stats", "reading time", "inspect", "page size"),
+                isNew = true,
+            ),
+        )
+        add(
+            pdfTool(
+                id = "pdf_grid_lined_paper_gen",
+                name = "Printable Grid / Ruled Paper",
+                category = PdfCategory.CONVERTERS,
+                subGroup = "Print Templates",
+                desc = "Generate crisp multi-page A4 Ruled, Graph Grid, or Dot-Grid notebook PDFs instantly.",
+                formats = listOf("PDF", "A4"),
+                kind = ToolExecutionKind.DOC_TEXT_TO_PDF,
+                keywords = listOf("grid paper", "ruled paper", "dot grid", "notebook", "printable", "a4"),
+                popular = true,
+                isNew = true,
+            ),
+        )
+        add(
+            pdfTool(
+                id = "pdf_invoice_receipt_maker",
+                name = "GST Invoice / Receipt PDF",
+                category = PdfCategory.CONVERTERS,
+                subGroup = "Print Templates",
+                desc = "Create clean tax invoices and customer payment receipts as print-ready A4 PDFs offline.",
+                formats = listOf("PDF", "GST", "INVOICE"),
+                kind = ToolExecutionKind.DOC_TEXT_TO_PDF,
+                keywords = listOf("invoice", "receipt", "gst", "bill", "maker", "payment"),
+                popular = true,
+                isNew = true,
+            ),
+        )
+        add(
+            pdfTool(
+                id = "pdf_certificate_maker",
+                name = "Certificate PDF Generator",
+                category = PdfCategory.CONVERTERS,
+                subGroup = "Print Templates",
+                desc = "Design framed landscape completion & achievement certificates as instant vector PDFs.",
+                formats = listOf("PDF", "A4"),
+                kind = ToolExecutionKind.DOC_TEXT_TO_PDF,
+                keywords = listOf("certificate", "award", "diploma", "achievement", "maker"),
+                isNew = true,
+            ),
+        )
+        add(
+            pdfTool(
+                id = "pdf_resume_layout_builder",
+                name = "Clean Resume PDF Builder",
+                category = PdfCategory.CONVERTERS,
+                subGroup = "Print Templates",
+                desc = "Generate an ATS-friendly single-page A4 resume PDF from your name, role & skills.",
+                formats = listOf("PDF", "CV"),
+                kind = ToolExecutionKind.DOC_TEXT_TO_PDF,
+                keywords = listOf("resume", "cv", "biodata", "ats", "job"),
+                isNew = true,
+            ),
+        )
     } }
 }

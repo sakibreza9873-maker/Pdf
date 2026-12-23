@@ -101,6 +101,8 @@ import com.example.engine.TextEditFontFamily
 import com.example.ui.components.EasyShareActionButton
 import com.example.ui.components.EasyShareModalSheet
 import com.example.ui.components.EasySharePayload
+import com.example.ui.components.FullPreviewActionPill
+import com.example.ui.components.FullScreenImagePreviewModal
 import com.example.ui.components.GlassmorphicTopBar
 import com.example.ui.components.NextActionChainSection
 import com.example.ui.components.NextChainAction
@@ -160,7 +162,7 @@ fun InImageTextEditorScreen(
 
     DisposableEffect(Unit) {
         onDispose {
-            RuntimeSafetyGuard.sweepStaleTempFilesAsync(context, maxAgeMs = 0L)
+            RuntimeSafetyGuard.sweepStaleTempFilesAsync(context, maxAgeMs = 15L * 60_000L)
         }
     }
 
@@ -331,7 +333,14 @@ fun InImageTextEditorScreen(
                         title = "Text Editor Notice",
                         message = errorMessage!!,
                         onRetry = {
-                            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                            com.example.core.SafePickerLaunchers.launch(
+                                launcher = photoPicker,
+                                input = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                context = context,
+                                fallbackErrorMessage = "No image picker available on this device.",
+                                onError = { errorMessage = it },
+                                onFallback = { filePicker.launch(arrayOf("image/*")) },
+                            )
                         },
                         onBack = null,
                         onReportIssue = onReportIssue,
@@ -349,7 +358,14 @@ fun InImageTextEditorScreen(
                             .clip(StudioGrid.ShapeXl)
                             .clickable {
                                 rewardedGate.runGatedSelection {
-                                    photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                    com.example.core.SafePickerLaunchers.launch(
+                                        launcher = photoPicker,
+                                        input = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                        context = context,
+                                        fallbackErrorMessage = "No image picker available on this device.",
+                                        onError = { errorMessage = it },
+                                        onFallback = { filePicker.launch(arrayOf("image/*")) },
+                                    )
                                 }
                             }
                             .testTag("in_image_text_pick_card"),
@@ -394,7 +410,14 @@ fun InImageTextEditorScreen(
                                 Button(
                                     onClick = {
                                         rewardedGate.runGatedSelection {
-                                            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                            com.example.core.SafePickerLaunchers.launch(
+                                                launcher = photoPicker,
+                                                input = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                                context = context,
+                                                fallbackErrorMessage = "No image picker available on this device.",
+                                                onError = { errorMessage = it },
+                                                onFallback = { filePicker.launch(arrayOf("image/*")) },
+                                            )
                                         }
                                     },
                                     shape = StudioGrid.ShapeSm,
@@ -418,7 +441,13 @@ fun InImageTextEditorScreen(
                                 OutlinedButton(
                                     onClick = {
                                         rewardedGate.runGatedSelection {
-                                            filePicker.launch(arrayOf("image/*"))
+                                            com.example.core.SafePickerLaunchers.launch(
+                                                launcher = filePicker,
+                                                input = arrayOf("image/*"),
+                                                context = context,
+                                                fallbackErrorMessage = "No file picker available on this device.",
+                                                onError = { errorMessage = it },
+                                            )
                                         }
                                     },
                                     shape = StudioGrid.ShapeSm,
@@ -437,8 +466,21 @@ fun InImageTextEditorScreen(
                 } else {
                     val bmp = sourceBitmap!!
                     val displayBmp = if (showOriginal) bmp else (editedBitmap ?: bmp)
+                    var showTextEditorFullPreview by remember { mutableStateOf(false) }
 
-                    // Granularity + Before/After + Change Image Controls
+                    if (showTextEditorFullPreview) {
+                        FullScreenImagePreviewModal(
+                            title = "In-Image Text Edit Preview",
+                            primaryBitmap = editedBitmap ?: bmp,
+                            originalBitmap = bmp,
+                            primaryLabel = "Edited ($modifiedCount edits)",
+                            originalLabel = "Original Photo",
+                            subtitleMeta = "${bmp.width} × ${bmp.height} px",
+                            onDismiss = { showTextEditorFullPreview = false },
+                        )
+                    }
+
+                    // Granularity + Before/After + Full Preview Controls
                     Row(
                         modifier = Modifier.fillMaxWidth(),
                         horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space8),
@@ -468,6 +510,22 @@ fun InImageTextEditorScreen(
                             onClick = { showOriginal = !showOriginal },
                             label = { Text(if (showOriginal) "Original" else "After", maxLines = 1) },
                             modifier = Modifier.testTag("in_image_text_compare_toggle"),
+                        )
+                    }
+
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = "Tap any highlighted text box to edit",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                        FullPreviewActionPill(
+                            onClick = { showTextEditorFullPreview = true },
+                            testTag = "in_image_text_full_preview_btn",
                         )
                     }
 
@@ -577,7 +635,14 @@ fun InImageTextEditorScreen(
                                 )
                                 TextButton(
                                     onClick = {
-                                        photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                        com.example.core.SafePickerLaunchers.launch(
+                                            launcher = photoPicker,
+                                            input = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                            context = context,
+                                            fallbackErrorMessage = "No image picker available on this device.",
+                                            onError = { errorMessage = it },
+                                            onFallback = { filePicker.launch(arrayOf("image/*")) },
+                                        )
                                     },
                                 ) {
                                     Text("Change Photo")
@@ -667,6 +732,17 @@ fun InImageTextEditorScreen(
                                         }
                                     },
                                     label = { Text("Replacement Text (leave empty to erase cleanly)") },
+                                    trailingIcon = {
+                                        com.example.ui.components.VoiceToTextMicButton(
+                                            onResult = { spoken ->
+                                                updateSelectedRegion {
+                                                    it.copy(replacementText = spoken, isModified = true)
+                                                }
+                                            },
+                                            testTag = "in_image_text_replacement_mic_btn",
+                                            prompt = "Speak replacement text…",
+                                        )
+                                    },
                                     singleLine = true,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -975,7 +1051,7 @@ fun InImageTextEditorScreen(
                             NextChainAction("image_compressor", "Compress Image", "Reduce KB size", Icons.Rounded.Compress),
                             NextChainAction("exam_photo_resizer", "Exam Resizer", "Exact KB & px", Icons.Rounded.PhotoSizeSelectLarge),
                             NextChainAction("jpg_to_pdf", "Image to PDF", "Convert to A4", Icons.Rounded.PictureAsPdf),
-                            NextChainAction("pg_remover", "PG Remover", "Cutout background", Icons.Rounded.AutoFixHigh),
+                            NextChainAction("pg_remover", "BG Remover", "Cutout background", Icons.Rounded.AutoFixHigh),
                         ),
                         onSelectTool = onChainToTool,
                     )

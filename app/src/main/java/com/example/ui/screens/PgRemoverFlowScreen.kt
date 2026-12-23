@@ -9,6 +9,7 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import com.example.core.SafePickerLaunchers
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.LinearEasing
 import androidx.compose.animation.core.RepeatMode
@@ -96,12 +97,14 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.input.pointer.pointerInput
@@ -144,6 +147,8 @@ import com.example.ui.navigation.navigateToPgExport
 import com.example.ui.navigation.navigateToPgProcessing
 import com.example.ui.components.EasyShareModalSheet
 import com.example.ui.components.EasySharePayload
+import com.example.ui.components.FullPreviewActionPill
+import com.example.ui.components.FullScreenImagePreviewModal
 import com.example.ui.components.LuminousGlassIconBadge
 import com.example.ui.components.LuminousVectorIcon
 import com.example.ui.components.RewardedWatchAdPill
@@ -252,6 +257,14 @@ fun PgRemoverFlowScreen(
         }
     }
 
+    val customBgFallbackLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri ->
+        if (uri != null) {
+            pgViewModel.loadCustomBackground(context, uri)
+        }
+    }
+
     val takePictureLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.TakePicture(),
     ) { success ->
@@ -265,10 +278,21 @@ fun PgRemoverFlowScreen(
         contract = ActivityResultContracts.RequestPermission(),
     ) { granted ->
         if (granted) {
-            val file = FileExportHelper.createTempFile(context, "pg_cam", "jpg")
-            pendingCameraFile = file
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-            takePictureLauncher.launch(uri)
+            runCatching {
+                val file = FileExportHelper.createTempFile(context, "pg_cam", "jpg")
+                pendingCameraFile = file
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                SafePickerLaunchers.launch(
+                    launcher = takePictureLauncher,
+                    input = uri,
+                    context = context,
+                    onError = { msg -> pgViewModel.reportSelectionError(msg) },
+                )
+            }.onFailure { err ->
+                pgViewModel.reportSelectionError(
+                    err.localizedMessage ?: "Camera capture is unavailable on this device.",
+                )
+            }
         } else {
             pgViewModel.reportSelectionError(
                 "Camera permission denied. You can still choose any image from your Gallery.",
@@ -331,8 +355,12 @@ fun PgRemoverFlowScreen(
                         haptics.performButtonPress()
                         pgViewModel.clearSelectionError()
                         rewardedGate.runGatedSelection {
-                            photoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                            SafePickerLaunchers.launch(
+                                launcher = photoPickerLauncher,
+                                input = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                context = context,
+                                onError = { msg -> pgViewModel.reportSelectionError(msg) },
+                                onFallback = { fileUploadLauncher.launch(arrayOf("image/*")) },
                             )
                         }
                     },
@@ -340,7 +368,12 @@ fun PgRemoverFlowScreen(
                         haptics.performButtonPress()
                         pgViewModel.clearSelectionError()
                         rewardedGate.runGatedSelection {
-                            fileUploadLauncher.launch(arrayOf("image/*"))
+                            SafePickerLaunchers.launch(
+                                launcher = fileUploadLauncher,
+                                input = arrayOf("image/*"),
+                                context = context,
+                                onError = { msg -> pgViewModel.reportSelectionError(msg) },
+                            )
                         }
                     },
                     onOpenCamera = {
@@ -352,12 +385,28 @@ fun PgRemoverFlowScreen(
                                 Manifest.permission.CAMERA,
                             ) == PackageManager.PERMISSION_GRANTED
                             if (hasCam) {
-                                val file = FileExportHelper.createTempFile(context, "pg_cam", "jpg")
-                                pendingCameraFile = file
-                                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
-                                takePictureLauncher.launch(uri)
+                                runCatching {
+                                    val file = FileExportHelper.createTempFile(context, "pg_cam", "jpg")
+                                    pendingCameraFile = file
+                                    val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", file)
+                                    SafePickerLaunchers.launch(
+                                        launcher = takePictureLauncher,
+                                        input = uri,
+                                        context = context,
+                                        onError = { msg -> pgViewModel.reportSelectionError(msg) },
+                                    )
+                                }.onFailure { err ->
+                                    pgViewModel.reportSelectionError(
+                                        err.localizedMessage ?: "Camera capture is unavailable on this device.",
+                                    )
+                                }
                             } else {
-                                cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                SafePickerLaunchers.launch(
+                                    launcher = cameraPermissionLauncher,
+                                    input = Manifest.permission.CAMERA,
+                                    context = context,
+                                    onError = { msg -> pgViewModel.reportSelectionError(msg) },
+                                )
                             }
                         }
                     },
@@ -487,11 +536,21 @@ fun PgRemoverFlowScreen(
                         haptics.performLightTick()
                         pgViewModel.selectSolidColor(context, it.toArgb())
                     },
+                    bgBlurRadius = editorState.bgBlurRadius,
+                    onBgBlurRadiusChange = { pgViewModel.updateBgBlurRadius(context, it) },
+                    subjectShadowEnabled = editorState.subjectShadowEnabled,
+                    onToggleSubjectShadow = {
+                        haptics.performLightTick()
+                        pgViewModel.toggleSubjectShadow(context, it)
+                    },
                     hasCustomBg = editorState.customBgBitmap != null,
                     onPickCustomBg = {
                         haptics.performButtonPress()
-                        customBgPickerLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                        SafePickerLaunchers.launch(
+                            launcher = customBgPickerLauncher,
+                            input = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                            context = context,
+                            onFallback = { customBgFallbackLauncher.launch(arrayOf("image/*")) },
                         )
                     },
                     aspectRatio = editorState.aspectRatio,
@@ -543,8 +602,11 @@ fun PgRemoverFlowScreen(
                     },
                     onUploadNewPhoto = {
                         haptics.performButtonPress()
-                        photoPickerLauncher.launch(
-                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                        SafePickerLaunchers.launch(
+                            launcher = photoPickerLauncher,
+                            input = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                            context = context,
+                            onFallback = { fileUploadLauncher.launch(arrayOf("image/*")) },
                         )
                     },
                     onProceedExport = pgViewModel::prepareExport,
@@ -564,7 +626,7 @@ fun PgRemoverFlowScreen(
                             file = easyShareFile!!,
                             mimeType = "image/png",
                             displayName = easyShareFile!!.name,
-                            summary = "PG Cutout PNG · ${com.example.engine.FileExportHelper.formatFileSize(easyShareFile!!.length())}",
+                            summary = "BG Cutout PNG · ${com.example.engine.FileExportHelper.formatFileSize(easyShareFile!!.length())}",
                         ),
                         onDismiss = { easyShareFile = null },
                     )
@@ -572,6 +634,7 @@ fun PgRemoverFlowScreen(
                 val (targetW, targetH) = editorState.computeTargetOutputSize(exportState.hdExportEnabled)
                 PgExportScreen(
                     renderedBitmap = editorState.renderedBitmap,
+                    originalBitmap = editorState.session?.originalBitmap,
                     hdExportEnabled = exportState.hdExportEnabled,
                     onToggleHdExport = {
                         haptics.performLightTick()
@@ -674,7 +737,7 @@ private fun PgImageSelectionScreen(
                 )
             }
             Column {
-                Text("PG Remover", style = MaterialTheme.typography.headlineSmall)
+                Text("BG Remover", style = MaterialTheme.typography.headlineSmall)
                 Text(
                     "Instant automatic background removal on-device",
                     style = MaterialTheme.typography.bodySmall,
@@ -1236,6 +1299,10 @@ private fun PgEditorStudioScreen(
     onBgModeChange: (PgBackgroundMode) -> Unit,
     solidColor: Color,
     onSolidColorChange: (Color) -> Unit,
+    bgBlurRadius: Float,
+    onBgBlurRadiusChange: (Float) -> Unit,
+    subjectShadowEnabled: Boolean,
+    onToggleSubjectShadow: (Boolean) -> Unit,
     hasCustomBg: Boolean,
     onPickCustomBg: () -> Unit,
     aspectRatio: String,
@@ -1280,8 +1347,23 @@ private fun PgEditorStudioScreen(
     var activeCursor by remember { mutableStateOf<Offset?>(null) }
     var activeTouchPoint by remember { mutableStateOf<Offset?>(null) }
     var isDistractionFree by remember { mutableStateOf(false) }
+    var isSplitCompareMode by remember { mutableStateOf(false) }
+    var splitRatio by remember { mutableFloatStateOf(0.5f) }
+    var showFullScreenPreviewModal by remember { mutableStateOf(false) }
     val teal = MaterialTheme.colorScheme.primary
     val displayedBitmap = if (isComparingOriginal) session?.originalBitmap ?: renderedBitmap else renderedBitmap
+
+    if (showFullScreenPreviewModal && renderedBitmap != null) {
+        FullScreenImagePreviewModal(
+            primaryBitmap = renderedBitmap,
+            originalBitmap = session?.originalBitmap,
+            title = "BG Remover Before / After Preview",
+            subtitleMeta = if (session != null) "${session.width}×${session.height}px · Transparent PNG Cutout" else "On-device subject cutout",
+            primaryLabel = "Cutout (After)",
+            originalLabel = "Original (Before)",
+            onDismiss = { showFullScreenPreviewModal = false },
+        )
+    }
 
     BackHandler(enabled = isDistractionFree) {
         isDistractionFree = false
@@ -1346,14 +1428,14 @@ private fun PgEditorStudioScreen(
                         LuminousVectorIcon(Icons.Rounded.ZoomIn, contentDescription = "Reset zoom", size = 20.dp, active = zoomScale > 1.03f)
                     }
                     IconButton(
-                        onClick = { isDistractionFree = !isDistractionFree },
-                        modifier = Modifier.testTag("pg_focus_canvas_btn"),
+                        onClick = { showFullScreenPreviewModal = true },
+                        modifier = Modifier.testTag("pg_fullscreen_preview_btn"),
                     ) {
                         LuminousVectorIcon(
-                            imageVector = if (isDistractionFree) Icons.Rounded.FullscreenExit else Icons.Rounded.Fullscreen,
-                            contentDescription = if (isDistractionFree) "Exit distraction-free canvas" else "Distraction-free canvas",
+                            imageVector = Icons.Rounded.Fullscreen,
+                            contentDescription = "Full-screen before/after preview",
                             size = 20.dp,
-                            active = isDistractionFree,
+                            active = showFullScreenPreviewModal,
                         )
                     }
                     IconButton(
@@ -1512,13 +1594,14 @@ private fun PgEditorStudioScreen(
                 },
             contentAlignment = Alignment.Center,
         ) {
-            // Transparency checkerboard backdrop
+            // Transparency checkerboard backdrop (theme-adaptive)
+            val isDarkChecker = StudioGlass.isDarkThemeSurface()
             Canvas(modifier = Modifier.fillMaxSize()) {
                 val cell = 24f
                 val cols = (size.width / cell).toInt() + 1
                 val rows = (size.height / cell).toInt() + 1
-                val c1 = Color(0xFF1A202C)
-                val c2 = Color(0xFF252E3E)
+                val c1 = if (isDarkChecker) Color(0xFF1A202C) else Color(0xFFEEF5F2)
+                val c2 = if (isDarkChecker) Color(0xFF252E3E) else Color(0xFFDCEBE5)
                 for (r in 0 until rows) {
                     for (c in 0 until cols) {
                         drawRect(
@@ -1531,19 +1614,139 @@ private fun PgEditorStudioScreen(
             }
 
             if (displayedBitmap != null) {
-                Image(
-                    bitmap = displayedBitmap.asImageBitmap(),
-                    contentDescription = if (isComparingOriginal) "Original uploaded photo" else "PG Remover live cutout preview",
-                    contentScale = ContentScale.Fit,
+                val origBmp = session?.originalBitmap
+                if (isSplitCompareMode && !isComparingOriginal && origBmp != null) {
+                    // Before (Original) clipped to left of splitRatio
+                    Image(
+                        bitmap = origBmp.asImageBitmap(),
+                        contentDescription = "Original before background removal",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .drawWithContent {
+                                clipRect(right = size.width * splitRatio) {
+                                    this@drawWithContent.drawContent()
+                                }
+                            }
+                            .graphicsLayer(
+                                scaleX = zoomScale,
+                                scaleY = zoomScale,
+                                translationX = panOffset.x,
+                                translationY = panOffset.y,
+                            ),
+                    )
+                    // After (Cutout) clipped to right of splitRatio
+                    Image(
+                        bitmap = displayedBitmap.asImageBitmap(),
+                        contentDescription = "BG Remover cutout after background removal",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .drawWithContent {
+                                clipRect(left = size.width * splitRatio) {
+                                    this@drawWithContent.drawContent()
+                                }
+                            }
+                            .graphicsLayer(
+                                scaleX = zoomScale,
+                                scaleY = zoomScale,
+                                translationX = panOffset.x,
+                                translationY = panOffset.y,
+                            ),
+                    )
+                    // Vertical split line
+                    Canvas(modifier = Modifier.fillMaxSize()) {
+                        val splitX = size.width * splitRatio
+                        drawLine(
+                            color = Color.White,
+                            start = Offset(splitX, 0f),
+                            end = Offset(splitX, size.height),
+                            strokeWidth = 3.5f,
+                        )
+                        drawCircle(
+                            color = teal,
+                            radius = 16f,
+                            center = Offset(splitX, size.height * 0.5f),
+                        )
+                        drawCircle(
+                            color = Color.White,
+                            radius = 16f,
+                            center = Offset(splitX, size.height * 0.5f),
+                            style = Stroke(width = 3f),
+                        )
+                    }
+                } else {
+                    Image(
+                        bitmap = displayedBitmap.asImageBitmap(),
+                        contentDescription = if (isComparingOriginal) "Original uploaded photo" else "BG Remover live cutout preview",
+                        contentScale = ContentScale.Fit,
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .graphicsLayer(
+                                scaleX = zoomScale,
+                                scaleY = zoomScale,
+                                translationX = panOffset.x,
+                                translationY = panOffset.y,
+                            ),
+                    )
+                }
+            }
+
+            // Bottom-Start Before/After Split Slider & Full-Screen Preview Strip
+            Row(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .padding(StudioGrid.Space12),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Surface(
+                    shape = CircleShape,
+                    color = if (isSplitCompareMode) teal else Color(0xD90B0F17),
+                    border = BorderStroke(StudioGrid.HairlineBorder, teal.copy(alpha = 0.7f)),
                     modifier = Modifier
-                        .fillMaxSize()
-                        .graphicsLayer(
-                            scaleX = zoomScale,
-                            scaleY = zoomScale,
-                            translationX = panOffset.x,
-                            translationY = panOffset.y,
-                        ),
-                )
+                        .clip(CircleShape)
+                        .clickable { isSplitCompareMode = !isSplitCompareMode }
+                        .testTag("pg_split_slider_toggle_btn"),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Compare,
+                            contentDescription = null,
+                            tint = Color.White,
+                            modifier = Modifier.size(14.dp),
+                        )
+                        Text(
+                            text = if (isSplitCompareMode) "Split Slider ON" else "Before/After Split",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                            color = Color.White,
+                            maxLines = 1,
+                        )
+                    }
+                }
+                if (isSplitCompareMode) {
+                    listOf(0.25f to "25%", 0.5f to "50%", 0.75f to "75%").forEach { (ratio, label) ->
+                        Surface(
+                            shape = CircleShape,
+                            color = if (kotlin.math.abs(splitRatio - ratio) < 0.05f) teal else Color(0xD90B0F17),
+                            border = BorderStroke(StudioGrid.HairlineBorder, Color.White.copy(alpha = 0.35f)),
+                            modifier = Modifier
+                                .clip(CircleShape)
+                                .clickable { splitRatio = ratio },
+                        ) {
+                            Text(
+                                text = label,
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = Color.White,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 5.dp),
+                            )
+                        }
+                    }
+                }
             }
 
             // Subtle Rule-of-Thirds framing guide when adjusting crop/aspect ratio
@@ -1559,7 +1762,7 @@ private fun PgEditorStudioScreen(
                 }
             }
 
-            // Live Zoom Reset Pill when zoomed in
+            // Live Zoom Reset Pill when zoomed in, or visible Full Preview pill at rest
             if (zoomScale > 1.03f) {
                 Surface(
                     shape = CircleShape,
@@ -1581,6 +1784,15 @@ private fun PgEditorStudioScreen(
                         modifier = Modifier.padding(horizontal = StudioGrid.Space12, vertical = 6.dp),
                     )
                 }
+            } else if (!isDistractionFree && renderedBitmap != null) {
+                FullPreviewActionPill(
+                    onClick = { showFullScreenPreviewModal = true },
+                    label = "Full Preview",
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .padding(StudioGrid.Space12),
+                    testTag = "pg_editor_full_preview_pill",
+                )
             }
 
             // Top canvas status pills (Auto cutout ready / Comparing original / Re-cutting)
@@ -1833,6 +2045,10 @@ private fun PgEditorStudioScreen(
                             onBgModeChange = onBgModeChange,
                             solidColor = solidColor,
                             onSolidColorChange = onSolidColorChange,
+                            bgBlurRadius = bgBlurRadius,
+                            onBgBlurRadiusChange = onBgBlurRadiusChange,
+                            subjectShadowEnabled = subjectShadowEnabled,
+                            onToggleSubjectShadow = onToggleSubjectShadow,
                             hasCustomBg = hasCustomBg,
                             onPickCustomBg = onPickCustomBg,
                         )
@@ -1869,6 +2085,7 @@ private fun PgEditorStudioScreen(
 @Composable
 private fun PgExportScreen(
     renderedBitmap: Bitmap?,
+    originalBitmap: Bitmap? = null,
     hdExportEnabled: Boolean,
     onToggleHdExport: (Boolean) -> Unit,
     jpgQuality: Int,
@@ -1887,6 +2104,19 @@ private fun PgExportScreen(
     onBack: () -> Unit,
     onReportIssue: () -> Unit,
 ) {
+    var showExportFullPreview by remember { mutableStateOf(false) }
+
+    if (showExportFullPreview && renderedBitmap != null) {
+        FullScreenImagePreviewModal(
+            title = "Export Cutout Full Preview",
+            primaryBitmap = renderedBitmap,
+            originalBitmap = originalBitmap,
+            primaryLabel = "Edited Cutout",
+            originalLabel = "Original",
+            onDismiss = { showExportFullPreview = false },
+        )
+    }
+
     Column(
         modifier = Modifier
             .fillMaxSize()
@@ -1919,13 +2149,14 @@ private fun PgExportScreen(
                     .aspectRatio(1.25f),
             ) {
                 Box(modifier = Modifier.fillMaxSize()) {
-                    // Checkerboard behind final preview so transparent cutouts remain crisp
+                    // Theme-adaptive checkerboard behind final preview so transparent cutouts remain crisp
+                    val isDarkExportChecker = StudioGlass.isDarkThemeSurface()
                     Canvas(modifier = Modifier.fillMaxSize()) {
                         val cell = 20f
                         val cols = (size.width / cell).toInt() + 1
                         val rows = (size.height / cell).toInt() + 1
-                        val c1 = Color(0xFF1A202C)
-                        val c2 = Color(0xFF252E3E)
+                        val c1 = if (isDarkExportChecker) Color(0xFF1A202C) else Color(0xFFEEF5F2)
+                        val c2 = if (isDarkExportChecker) Color(0xFF252E3E) else Color(0xFFDCEBE5)
                         for (r in 0 until rows) {
                             for (c in 0 until cols) {
                                 drawRect(
@@ -1941,6 +2172,14 @@ private fun PgExportScreen(
                         contentDescription = "Final export preview",
                         contentScale = ContentScale.Fit,
                         modifier = Modifier.fillMaxSize(),
+                    )
+                    FullPreviewActionPill(
+                        onClick = { showExportFullPreview = true },
+                        label = "Full Preview",
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(StudioGrid.Space12),
+                        testTag = "pg_export_full_preview_btn",
                     )
                 }
             }

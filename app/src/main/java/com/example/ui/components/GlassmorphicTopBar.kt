@@ -1,5 +1,6 @@
 package com.example.ui.components
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -8,11 +9,14 @@ import androidx.compose.foundation.layout.ColumnScope
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.RowScope
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.Bookmark
@@ -36,15 +40,19 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.BuildConfig
+import com.example.ui.screens.AccountType
+import com.example.ui.screens.SplashAuthColors
+import com.example.ui.theme.BitterFamily
 import com.example.ui.theme.FasynqTheme
 import com.example.ui.theme.LuminousCyan
 import com.example.ui.theme.StudioGlass
 import com.example.ui.theme.StudioGrid
 
 /**
- * Unified GlassmorphicTopBar component adhering to Fasynq's deep dark-teal glassmorphic theme
- * (#0B0F17, #131A26, #14B8A6, #3B82F6), custom glossy vector icons, and strict 4/8/12/16dp
- * StudioGrid padding and alignment standards across all top-level and tool screens.
+ * Classic iLovePDF-inspired clean top header bar.
+ * Features a crisp white (#FFFFFF) surface in Light Mode and dark slate (#1E222D) in Dark Mode,
+ * an iLovePDF-style solid red/primary rounded-square brand badge, bold title, and clean action buttons.
  */
 @Composable
 fun GlassmorphicTopBar(
@@ -54,7 +62,7 @@ fun GlassmorphicTopBar(
     highlighted: Boolean = false,
     useSecondaryAccent: Boolean = false,
     applyStatusBarsPadding: Boolean = false,
-    shape: Shape = StudioGrid.ShapeLg,
+    shape: Shape = StudioGrid.ShapeBentoHero,
     onBack: (() -> Unit)? = null,
     backContentDescription: String = "Back",
     backButtonTestTag: String? = null,
@@ -69,27 +77,18 @@ fun GlassmorphicTopBar(
     actions: @Composable RowScope.() -> Unit = {},
     bottomContent: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
-    val glass = FasynqTheme.glass
-    val barBrush = GlassCardDefaults.backgroundBrush(
-        highlighted = highlighted,
-        useSecondaryAccent = useSecondaryAccent,
+    val palette = SplashAuthColors.current
+    val primaryAccent = if (useSecondaryAccent) palette.tertiary else palette.primary
+    val surfaceColor = palette.cardSurface
+    val barBorder = BorderStroke(
+        width = 1.dp,
+        color = if (highlighted) primaryAccent.copy(alpha = 0.34f) else palette.outlineVariant,
     )
-    val barBorder = GlassCardDefaults.borderGlow(
-        highlighted = highlighted,
-        useSecondaryAccent = useSecondaryAccent,
-    )
-    val bloomColor = if (useSecondaryAccent) glass.accentSecondary else glass.accentPrimary
-    val bloomAlpha = if (glass.isDark) (if (highlighted) 0.22f else 0.14f) else 0.06f
-    val topSheenColor = if (glass.isDark) {
-        glass.frostedIconTop.copy(alpha = if (highlighted) 0.36f else 0.22f)
-    } else {
-        Color.White.copy(alpha = 0.88f)
-    }
 
     val resolvedSubtitleColor = when {
-        subtitleAccentColor && useSecondaryAccent -> MaterialTheme.colorScheme.secondary
-        subtitleAccentColor -> MaterialTheme.colorScheme.primary
-        else -> MaterialTheme.colorScheme.onSurfaceVariant
+        subtitleAccentColor && useSecondaryAccent -> palette.tertiary
+        subtitleAccentColor -> primaryAccent
+        else -> palette.onSurfaceVariant
     }
 
     Surface(
@@ -99,48 +98,36 @@ fun GlassmorphicTopBar(
             .testTag("glassmorphic_top_bar")
             .then(modifier),
         shape = shape,
-        color = Color.Transparent,
-        contentColor = MaterialTheme.colorScheme.onSurface,
+        color = surfaceColor,
+        contentColor = palette.onSurface,
         border = barBorder,
+        shadowElevation = if (highlighted) 2.dp else 1.dp,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .background(barBrush)
                 .drawWithCache {
-                    val radius = (size.maxDimension * 0.62f).coerceAtLeast(1f)
-                    val center = Offset(size.width * 0.10f, 0f)
-                    val bloomBrush = Brush.radialGradient(
-                        colors = listOf(bloomColor.copy(alpha = bloomAlpha), Color.Transparent),
-                        center = center,
-                        radius = radius,
-                    )
-                    val sheenHeight = 1.dp.toPx()
-                    val sheenBrush = Brush.horizontalGradient(
-                        colors = listOf(Color.Transparent, topSheenColor, Color.Transparent),
-                    )
-                    onDrawBehind {
-                        drawCircle(
-                            brush = bloomBrush,
-                            radius = radius,
-                            center = center,
-                        )
-                        drawRect(
-                            brush = sheenBrush,
-                            topLeft = Offset.Zero,
-                            size = Size(size.width, sheenHeight),
-                        )
+                    val accentRuleColor = primaryAccent
+                    onDrawWithContent {
+                        drawContent()
+                        if (highlighted) {
+                            drawRect(
+                                color = accentRuleColor,
+                                topLeft = Offset.Zero,
+                                size = Size(size.width, 2.5.dp.toPx()),
+                            )
+                        }
                     }
                 }
-                .padding(horizontal = StudioGrid.Space12, vertical = StudioGrid.Space12),
-            verticalArrangement = Arrangement.spacedBy(StudioGrid.Space8),
+                .padding(horizontal = 14.dp, vertical = 11.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = StudioGrid.TouchTarget),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space12),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
             ) {
                 when {
                     onBack != null -> {
@@ -157,34 +144,39 @@ fun GlassmorphicTopBar(
                         leadingContent()
                     }
                     leadingIcon != null -> {
-                        LuminousGlassIconBadge(
-                            imageVector = leadingIcon,
-                            contentDescription = leadingIconContentDescription,
-                            boxSize = StudioGrid.IconBoxMd,
-                            iconSize = 22.dp,
-                            shape = StudioGrid.ShapeSm,
-                            active = true,
-                            useSecondaryAccent = useSecondaryAccent,
-                        )
+                        // iLovePDF-style solid red/primary brand icon square
+                        Surface(
+                            shape = RoundedCornerShape(10.dp),
+                            color = primaryAccent,
+                            modifier = Modifier.size(40.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                androidx.compose.material3.Icon(
+                                    imageVector = leadingIcon,
+                                    contentDescription = leadingIconContentDescription,
+                                    tint = Color.White,
+                                    modifier = Modifier.size(22.dp),
+                                )
+                            }
+                        }
                     }
                 }
 
                 Column(
                     modifier = Modifier.weight(1f),
-                    verticalArrangement = Arrangement.spacedBy(StudioGrid.Space4),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
                 ) {
                     Text(
                         text = title,
-                        style = MaterialTheme.typography.titleLarge,
-                        fontWeight = FontWeight.Bold,
-                        color = MaterialTheme.colorScheme.onSurface,
+                        style = AccountType.HeadlineMd,
+                        color = palette.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
                     if (!subtitle.isNullOrBlank()) {
                         Text(
                             text = subtitle,
-                            style = MaterialTheme.typography.labelMedium,
+                            style = AccountType.BodySm,
                             color = resolvedSubtitleColor,
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
@@ -194,7 +186,7 @@ fun GlassmorphicTopBar(
 
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space4),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     actions()
                     if (onToggleFavorite != null) {
@@ -219,7 +211,7 @@ fun GlassmorphicTopBar(
 }
 
 /**
- * Standard 48dp touch-target glossy circular vector icon button for [GlassmorphicTopBar] slots.
+ * Tactile 48dp touch-target squircle command key for [GlassmorphicTopBar] slots.
  */
 @Composable
 fun GlassTopBarActionIconButton(
@@ -246,7 +238,7 @@ fun GlassTopBarActionIconButton(
                 contentDescription = contentDescription,
                 boxSize = StudioGrid.IconBoxMd,
                 iconSize = 20.dp,
-                shape = CircleShape,
+                shape = RoundedCornerShape(12.dp),
                 active = active,
                 useSecondaryAccent = useSecondaryAccent,
             )
@@ -256,7 +248,7 @@ fun GlassTopBarActionIconButton(
                         .size(StudioGrid.Space8)
                         .clip(CircleShape)
                         .background(
-                            if (StudioGlass.isDarkThemeSurface()) LuminousCyan else MaterialTheme.colorScheme.primary,
+                            if (StudioGlass.isDarkThemeSurface()) LuminousCyan else MaterialTheme.colorScheme.secondary,
                         )
                         .align(Alignment.TopEnd),
                 )

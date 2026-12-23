@@ -210,15 +210,31 @@ fun PgOnboardingScreen(
                     )
                 }
 
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Text(
-                        text = stringResource(R.string.pg_onboarding_brand),
-                        style = MaterialTheme.typography.labelMedium.copy(
-                            letterSpacing = 1.4.sp,
-                            fontWeight = FontWeight.Bold,
-                        ),
-                        color = MaterialTheme.colorScheme.primary,
-                    )
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = MaterialTheme.colorScheme.primaryContainer,
+                        ) {
+                            Text(
+                                text = "UPDATE 5.0",
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                            )
+                        }
+                        Text(
+                            text = stringResource(R.string.pg_onboarding_brand),
+                            style = MaterialTheme.typography.labelMedium.copy(
+                                letterSpacing = 1.2.sp,
+                                fontWeight = FontWeight.Bold,
+                            ),
+                            color = MaterialTheme.colorScheme.primary,
+                        )
+                    }
                     Text(
                         text = slides[pagerState.currentPage].stepLabel,
                         style = MaterialTheme.typography.labelSmall,
@@ -489,10 +505,10 @@ private fun PgSlideVisualStage(
 
     Surface(
         modifier = modifier,
-        shape = MaterialTheme.shapes.extraLarge,
+        shape = RoundedCornerShape(20.dp),
         color = surfaceColor,
-        border = BorderStroke(1.dp, teal.copy(alpha = 0.35f)),
-        tonalElevation = 2.dp,
+        border = BorderStroke(1.dp, outlineColor),
+        tonalElevation = 1.dp,
     ) {
         when (slide.visual) {
             PgSlideVisual.CUTOUT_HERO -> {

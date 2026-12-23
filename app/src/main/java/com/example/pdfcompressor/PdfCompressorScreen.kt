@@ -178,7 +178,12 @@ fun PdfCompressorScreen(
                             onClick = {
                                 haptics.performButtonPress()
                                 rewardedGate.runGatedSelection {
-                                    pdfPicker.launch(arrayOf("application/pdf"))
+                                    com.example.core.SafePickerLaunchers.launch(
+                                        launcher = pdfPicker,
+                                        input = arrayOf("application/pdf"),
+                                        context = context,
+                                        fallbackErrorMessage = "No PDF picker available on this device.",
+                                    )
                                 }
                             },
                             shape = StudioGrid.ShapeSm,
@@ -200,7 +205,12 @@ fun PdfCompressorScreen(
                         onSelectPdf = {
                             haptics.performButtonPress()
                             rewardedGate.runGatedSelection {
-                                pdfPicker.launch(arrayOf("application/pdf"))
+                                com.example.core.SafePickerLaunchers.launch(
+                                    launcher = pdfPicker,
+                                    input = arrayOf("application/pdf"),
+                                    context = context,
+                                    fallbackErrorMessage = "No PDF picker available on this device.",
+                                )
                             }
                         },
                         onLoadSample = {
@@ -218,7 +228,12 @@ fun PdfCompressorScreen(
                         onChangePdf = {
                             haptics.performButtonPress()
                             rewardedGate.runGatedSelection {
-                                pdfPicker.launch(arrayOf("application/pdf"))
+                                com.example.core.SafePickerLaunchers.launch(
+                                    launcher = pdfPicker,
+                                    input = arrayOf("application/pdf"),
+                                    context = context,
+                                    fallbackErrorMessage = "No PDF picker available on this device.",
+                                )
                             }
                         },
                         onClear = {

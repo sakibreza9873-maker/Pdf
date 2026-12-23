@@ -9,7 +9,7 @@ enum class DiagnosticStatus {
 enum class DiagnosticCategory(val title: String) {
     APP_IDENTITY("App Identity & Packaging"),
     PDF_ENGINE("PDF Processing Modules"),
-    MEDIA_OCR("Image, PG Remover & Offline OCR"),
+    MEDIA_OCR("Image, BG Remover & Offline OCR"),
     AUTH_DATA("Auth, Firebase & Local Storage"),
 }
 

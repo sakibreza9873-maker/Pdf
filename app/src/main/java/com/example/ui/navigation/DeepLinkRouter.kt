@@ -55,6 +55,9 @@ object DeepLinkRouter {
         "viewer" to "pdf_viewer",
         "reader" to "pdf_viewer",
         "notes" to "quick_notes_pdf",
+        "scanner-pro" to "doc_scanner_pro",
+        "ai-assistant" to "ai_doc_assistant",
+        "workflow" to "workflow_studio",
     )
 
     /**
@@ -74,7 +77,13 @@ object DeepLinkRouter {
         "qr-barcode" to "qr_barcode_studio",
         "ocr" to "instant_copy_ocr",
         "copy-text" to "instant_copy_ocr",
+        "word-counter" to "text_case_word_counter",
+        "case-converter" to "text_case_word_counter",
+        "text-counter" to "text_case_word_counter",
         "calculator" to "quick_calculator",
+        "passport-sheet" to "passport_sheet_maker",
+        "batch" to "batch_file_processor",
+        "workflow" to "workflow_studio",
     )
 
     /**
@@ -187,7 +196,7 @@ object DeepLinkRouter {
 
             "pdf" -> {
                 if (pathSegments.isEmpty()) {
-                    DeepLinkDestination.WorkspaceTab(MainTab.PDF)
+                    DeepLinkDestination.WorkspaceTab(MainTab.SUBSCRIPTION)
                 } else if (pathSegments.size == 1) {
                     resolvePdfSubRoute(pathSegments[0])
                 } else {
@@ -197,7 +206,7 @@ object DeepLinkRouter {
 
             "image", "images" -> {
                 if (pathSegments.isEmpty()) {
-                    DeepLinkDestination.WorkspaceTab(MainTab.IMAGE)
+                    DeepLinkDestination.WorkspaceTab(MainTab.SUBSCRIPTION)
                 } else if (pathSegments.size == 1) {
                     resolveImageSubRoute(pathSegments[0])
                 } else {
@@ -220,13 +229,13 @@ object DeepLinkRouter {
     private fun resolvePdfSubRoute(slug: String): DeepLinkDestination {
         val mappedToolId = pdfToolSlugMap[slug]
         if (mappedToolId != null && ToolCatalog.getById(mappedToolId) != null) {
-            return DeepLinkDestination.Tool(toolId = mappedToolId, parentTab = MainTab.PDF)
+            return DeepLinkDestination.Tool(toolId = mappedToolId, parentTab = MainTab.HOME)
         }
         // Extensible direct catalog lookup by normalized tool ID (e.g., `merge_pdf` or `merge-pdf`)
         val normalizedId = slug.replace('-', '_')
         val catalogTool = ToolCatalog.getById(normalizedId)
         if (catalogTool != null && catalogTool.workspace == ToolWorkspace.PDF) {
-            return DeepLinkDestination.Tool(toolId = catalogTool.id, parentTab = MainTab.PDF)
+            return DeepLinkDestination.Tool(toolId = catalogTool.id, parentTab = MainTab.HOME)
         }
         return DeepLinkDestination.Home
     }
@@ -234,13 +243,13 @@ object DeepLinkRouter {
     private fun resolveImageSubRoute(slug: String): DeepLinkDestination {
         val mappedToolId = imageToolSlugMap[slug]
         if (mappedToolId != null && ToolCatalog.getById(mappedToolId) != null) {
-            return DeepLinkDestination.Tool(toolId = mappedToolId, parentTab = MainTab.IMAGE)
+            return DeepLinkDestination.Tool(toolId = mappedToolId, parentTab = MainTab.HOME)
         }
         // Extensible direct catalog lookup by normalized tool ID (e.g., `image_cropper` or `image-cropper`)
         val normalizedId = slug.replace('-', '_')
         val catalogTool = ToolCatalog.getById(normalizedId)
         if (catalogTool != null && catalogTool.workspace == ToolWorkspace.IMAGE) {
-            return DeepLinkDestination.Tool(toolId = catalogTool.id, parentTab = MainTab.IMAGE)
+            return DeepLinkDestination.Tool(toolId = catalogTool.id, parentTab = MainTab.HOME)
         }
         return DeepLinkDestination.Home
     }

@@ -153,7 +153,7 @@ fun BuildDiagnosticsScreen(
                         ) {
                             CircularProgressIndicator(color = MaterialTheme.colorScheme.primary)
                             Text(
-                                text = "Verifying bundled APK/AAB modules…",
+                                text = "Verifying PDF, OCR, AI & Firebase modules…",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -193,13 +193,8 @@ fun BuildDiagnosticsScreen(
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.primary,
                                     )
-                                    val sizeLabel = if (activeSummary.installedApkSizeBytes > 0L) {
-                                        "Installed APK: ${FileExportHelper.formatFileSize(activeSummary.installedApkSizeBytes)} · "
-                                    } else {
-                                        ""
-                                    }
                                     Text(
-                                        text = "${sizeLabel}${activeSummary.totalPdfToolsCount} PDF · ${activeSummary.totalImageToolsCount} Image tools",
+                                        text = "${activeSummary.totalPdfToolsCount} PDF · ${activeSummary.totalImageToolsCount} Image tools ready",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     )

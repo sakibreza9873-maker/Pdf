@@ -11,6 +11,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -25,6 +26,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -34,9 +36,11 @@ import androidx.compose.material.icons.rounded.BookmarkBorder
 import androidx.compose.material.icons.rounded.CloudQueue
 import androidx.compose.material.icons.rounded.ErrorOutline
 import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.Shield
 import androidx.compose.material.icons.rounded.Tune
+import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
@@ -49,6 +53,7 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -59,6 +64,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.testTag
@@ -74,8 +80,11 @@ import com.example.data.model.ProcessingPrivacy
 import com.example.data.model.ToolDefinition
 import com.example.data.model.ToolWorkspace
 import com.example.data.registry.ToolCatalog
+import com.example.ui.screens.SplashAuthColors
+import com.example.ui.theme.LuminousCyan
 import com.example.ui.theme.StudioGlass
 import com.example.ui.theme.StudioGrid
+import com.example.ui.theme.fasynqBouncyLaunch
 
 /**
  * Crisp, mathematically scaled brand mark for Fasynq (A Minesaf.in Product).
@@ -220,6 +229,7 @@ fun ToolPrivacyChip(
                 fontWeight = FontWeight.SemiBold,
                 color = contentColor,
                 maxLines = 1,
+                softWrap = false,
                 overflow = TextOverflow.Ellipsis,
             )
         }
@@ -236,42 +246,81 @@ fun SectionHeaderRow(
     onAction: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
+    val primary = MaterialTheme.colorScheme.primary
+    val secondary = MaterialTheme.colorScheme.secondary
     Row(
         modifier = modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Column(
+        Row(
             modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(StudioGrid.Space4),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
-            Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onBackground,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
-            if (!subtitle.isNullOrBlank()) {
+            Surface(
+                shape = RoundedCornerShape(8.dp),
+                color = primary.copy(alpha = 0.16f),
+                border = BorderStroke(1.dp, primary.copy(alpha = 0.45f)),
+            ) {
+                Box(
+                    modifier = Modifier
+                        .size(width = 10.dp, height = if (!subtitle.isNullOrBlank()) 36.dp else 24.dp)
+                        .background(
+                            Brush.verticalGradient(
+                                colors = listOf(primary, secondary),
+                            ),
+                        ),
+                )
+            }
+            Column(
+                verticalArrangement = Arrangement.spacedBy(2.dp),
+            ) {
                 Text(
-                    text = subtitle,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    text = title,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold,
+                    color = MaterialTheme.colorScheme.onBackground,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
+                if (!subtitle.isNullOrBlank()) {
+                    Text(
+                        text = subtitle,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
         }
         if (actionLabel != null && onAction != null) {
-            TextButton(
+            Surface(
                 onClick = onAction,
-                modifier = Modifier.heightIn(min = StudioGrid.TouchTarget),
+                shape = RoundedCornerShape(10.dp),
+                color = Color.Transparent,
+                border = BorderStroke(1.dp, primary.copy(alpha = 0.65f)),
             ) {
-                Text(
-                    text = actionLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.primary,
-                )
+                Box(
+                    modifier = Modifier
+                        .background(
+                            Brush.horizontalGradient(
+                                colors = listOf(
+                                    primary,
+                                    secondary,
+                                ),
+                            ),
+                        )
+                        .padding(horizontal = 12.dp, vertical = 6.dp),
+                ) {
+                    Text(
+                        text = "$actionLabel →",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = Color.White,
+                    )
+                }
             }
         }
     }
@@ -281,70 +330,121 @@ fun SectionHeaderRow(
 fun ToolCompactTile(
     tool: ToolDefinition,
     isFavorite: Boolean,
+    isHindi: Boolean = false,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
     val isImageTool = tool.workspace == ToolWorkspace.IMAGE
-    val isFeatured = tool.isNew || tool.isPopular || isFavorite
+    val isDark = StudioGlass.isDarkThemeSurface()
+    val visualSpec = remember(tool.id) { ToolVisualCatalog.specForTool(tool) }
+    val stagePalette = remember(visualSpec.overlayStyle, visualSpec.useSecondaryAccent, isDark) {
+        resolveEditorialStagePalette(
+            style = visualSpec.overlayStyle,
+            useSecondaryAccent = visualSpec.useSecondaryAccent,
+            isDark = isDark,
+        )
+    }
+    val palette = SplashAuthColors.current
+    val accent = if (isImageTool) palette.tertiary else palette.primary
 
-    GlassCard(
+    Surface(
         modifier = modifier
-            .width(184.dp)
-            .height(148.dp)
+            .width(196.dp)
+            .fasynqBouncyLaunch(targetScale = 0.95f)
+            .clip(StudioGrid.ShapeBentoTile)
+            .clickable(onClick = onClick)
             .testTag("tool_tile_${tool.id}"),
-        shape = StudioGrid.ShapeMd,
-        highlighted = tool.isNew || isFavorite,
-        useSecondaryAccent = isImageTool,
-        contentPadding = PaddingValues(StudioGrid.CardPadding),
-        verticalArrangement = Arrangement.SpaceBetween,
-        onClick = onClick,
+        shape = StudioGrid.ShapeBentoTile,
+        color = palette.cardSurface,
+        border = BorderStroke(
+            width = StudioGrid.HairlineBorder,
+            color = if (isFavorite) accent.copy(alpha = 0.65f) else palette.outlineVariant,
+        ),
+        shadowElevation = if (isDark) 0.dp else 1.dp,
     ) {
-        Row(
+        Column(
             modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
         ) {
-            LuminousGlassIconBadge(
-                imageVector = ToolIcons.forTool(tool),
-                contentDescription = tool.name,
-                boxSize = StudioGrid.IconBoxMd,
-                iconSize = 20.dp,
-                active = isFeatured,
-                useSecondaryAccent = isImageTool,
-            )
-            ToolPrivacyChip(privacy = tool.privacy)
-        }
-        Column(verticalArrangement = Arrangement.spacedBy(StudioGrid.Space4)) {
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space4),
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(88.dp),
+            ) {
+                ToolVisualPreviewStage(
+                    spec = visualSpec,
+                    icon = ToolIcons.forTool(tool),
+                    contentDescription = tool.name,
+                    isHindi = isHindi,
+                    showTransformPill = true,
+                    showCornerIcon = true,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                if (isFavorite) {
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = stagePalette.chromeSurface,
+                        border = BorderStroke(1.dp, stagePalette.accent),
+                        shadowElevation = if (isDark) 0.dp else 1.dp,
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(StudioGrid.Space8)
+                            .size(26.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = Icons.Rounded.Bookmark,
+                                contentDescription = "Favorited",
+                                tint = stagePalette.accent,
+                                modifier = Modifier.size(15.dp),
+                            )
+                        }
+                    }
+                }
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = StudioGrid.Space12, vertical = 10.dp),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
                     text = tool.shortName,
                     style = MaterialTheme.typography.titleSmall,
-                    fontWeight = FontWeight.SemiBold,
+                    fontWeight = FontWeight.ExtraBold,
                     color = MaterialTheme.colorScheme.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f),
                 )
-                if (isFavorite) {
-                    LuminousVectorIcon(
-                        imageVector = Icons.Rounded.Bookmark,
-                        contentDescription = "Favorited",
-                        size = 16.dp,
-                        active = true,
-                        useSecondaryAccent = isImageTool,
-                    )
+                Text(
+                    text = if (isHindi) visualSpec.quickHintHi else visualSpec.quickHintEn,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ToolPrivacyChip(privacy = tool.privacy, isHindi = isHindi)
+                    Surface(
+                        shape = RoundedCornerShape(8.dp),
+                        color = accent,
+                    ) {
+                        Box(
+                            modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                        ) {
+                            Text(
+                                text = if (isHindi) "खोलें →" else "OPEN →",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = palette.onPrimary,
+                            )
+                        }
+                    }
                 }
             }
-            Text(
-                text = tool.description,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-            )
         }
     }
 }
@@ -355,45 +455,51 @@ fun ToolListRowCard(
     isFavorite: Boolean,
     isHindi: Boolean = false,
     searchQuery: String = "",
+    usageCount: Int = 0,
     onToggleFavorite: () -> Unit,
+    onFullPreview: (() -> Unit)? = null,
+    onQuickPreview: (() -> Unit)? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
+    val neoPalette = SplashAuthColors.current
     val isImageTool = tool.workspace == ToolWorkspace.IMAGE
+    val visualSpec = remember(tool.id) { ToolVisualCatalog.specForTool(tool) }
     val isSearchActive = searchQuery.isNotBlank()
     val highlightedName = rememberHighlightedSearchText(text = tool.name, query = searchQuery)
     val highlightedDesc = rememberHighlightedSearchText(text = tool.description, query = searchQuery)
     val matchLabel = remember(tool.id, searchQuery) {
         if (isSearchActive) ToolCatalog.matchedAliasLabel(tool, searchQuery) else ""
     }
+    val accent = if (isImageTool) neoPalette.tertiary else neoPalette.primary
 
-    GlassCard(
+    Surface(
         modifier = modifier
             .fillMaxWidth()
+            .fasynqBouncyLaunch(targetScale = 0.96f)
+            .clip(StudioGrid.ShapeBentoTile)
+            .clickable(onClick = onClick)
             .testTag("tool_row_${tool.id}"),
-        shape = StudioGrid.ShapeMd,
-        highlighted = isFavorite || tool.isNew,
-        useSecondaryAccent = isImageTool,
+        shape = StudioGrid.ShapeBentoTile,
+        color = neoPalette.cardSurface,
         border = if (isSearchActive) {
-            BorderStroke(StudioGrid.HairlineBorder, SearchHighlightTokens.MatchYellow.copy(alpha = 0.65f))
+            BorderStroke(StudioGrid.HairlineBorder, neoPalette.primary)
         } else {
-            null
+            BorderStroke(StudioGrid.HairlineBorder, neoPalette.outlineVariant)
         },
-        contentPadding = PaddingValues(horizontal = StudioGrid.Space16, vertical = StudioGrid.Space12),
-        onClick = onClick,
+        shadowElevation = 0.dp,
     ) {
+        Box(modifier = Modifier.padding(horizontal = StudioGrid.Space12, vertical = StudioGrid.Space12)) {
         Row(
             modifier = Modifier.fillMaxWidth(),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space12),
         ) {
-            LuminousGlassIconBadge(
-                imageVector = ToolIcons.forTool(tool),
+            ToolVisualThumbnail(
+                spec = visualSpec,
+                icon = ToolIcons.forTool(tool),
                 contentDescription = tool.name,
-                boxSize = StudioGrid.IconBoxLg,
-                iconSize = 24.dp,
-                active = isFavorite || tool.isNew || tool.isPopular,
-                useSecondaryAccent = isImageTool,
+                size = 60.dp,
             )
             Column(
                 modifier = Modifier.weight(1f),
@@ -407,7 +513,7 @@ fun ToolListRowCard(
                     Text(
                         text = highlightedName,
                         style = MaterialTheme.typography.titleMedium,
-                        fontWeight = FontWeight.SemiBold,
+                        fontWeight = FontWeight.ExtraBold,
                         color = MaterialTheme.colorScheme.onSurface,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -428,40 +534,159 @@ fun ToolListRowCard(
                     overflow = TextOverflow.Ellipsis,
                 )
                 Row(
-                    horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space8),
+                    modifier = Modifier.horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
+                    ToolBeforeAfterPill(
+                        text = visualSpec.transformBadge(isHindi),
+                        useSecondaryAccent = isImageTool,
+                    )
                     ToolPrivacyChip(privacy = tool.privacy, isHindi = isHindi)
-                    tool.supportedFormats.take(2).forEach { fmt ->
+                    if (usageCount > 0) {
+                        Surface(
+                            shape = RoundedCornerShape(6.dp),
+                            color = neoPalette.secondaryContainer,
+                        ) {
+                            Text(
+                                text = "${usageCount}x",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.SemiBold,
+                                color = neoPalette.onSecondaryContainer,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
+                            )
+                        }
+                    }
+                    tool.supportedFormats.firstOrNull()?.let { fmt ->
                         Surface(
                             shape = StudioGrid.ShapeXs,
-                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
-                            border = StudioGlass.cardBorder(),
+                            color = accent.copy(alpha = 0.14f),
+                            border = BorderStroke(1.dp, accent.copy(alpha = 0.35f)),
                         ) {
                             Text(
                                 text = fmt,
                                 style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.padding(horizontal = StudioGrid.Space8, vertical = StudioGrid.Space4),
+                                fontWeight = FontWeight.Bold,
+                                color = accent,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 3.dp),
                             )
                         }
                     }
                 }
+                if (onQuickPreview != null || onFullPreview != null) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(top = 4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        if (onQuickPreview != null) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = neoPalette.surfaceContainerLow,
+                                border = BorderStroke(1.dp, neoPalette.outlineVariant),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable(onClick = onQuickPreview)
+                                    .testTag("tool_hub_quick_preview_${tool.id}"),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Visibility,
+                                        contentDescription = "Preview",
+                                        tint = neoPalette.primary,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Text(
+                                        text = if (isHindi) "त्वरित" else "Preview",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = neoPalette.onSurface,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+                        }
+                        if (onFullPreview != null) {
+                            Surface(
+                                shape = RoundedCornerShape(10.dp),
+                                color = neoPalette.secondaryContainer.copy(alpha = 0.72f),
+                                border = BorderStroke(1.dp, neoPalette.primary.copy(alpha = 0.35f)),
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .clip(RoundedCornerShape(10.dp))
+                                    .clickable(onClick = onFullPreview)
+                                    .testTag("tool_hub_preview_${tool.id}"),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 10.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.Fullscreen,
+                                        contentDescription = "Full Preview",
+                                        tint = neoPalette.primary,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Text(
+                                        text = if (isHindi) "फुल प्रीव्यू" else "Full Preview",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        fontWeight = FontWeight.Bold,
+                                        color = neoPalette.onSecondaryContainer,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
             }
-            IconButton(
-                onClick = onToggleFavorite,
-                modifier = Modifier
-                    .size(StudioGrid.TouchTarget)
-                    .testTag("fav_btn_${tool.id}"),
+            Column(
+                horizontalAlignment = Alignment.End,
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
-                LuminousVectorIcon(
-                    imageVector = if (isFavorite) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                    contentDescription = if (isFavorite) "Remove from favorites" else "Add to favorites",
-                    size = 22.dp,
-                    active = isFavorite,
-                    useSecondaryAccent = isImageTool,
-                )
+                IconButton(
+                    onClick = onToggleFavorite,
+                    modifier = Modifier.testTag("fav_btn_${tool.id}"),
+                ) {
+                    LuminousVectorIcon(
+                        imageVector = if (isFavorite) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                        contentDescription = if (isFavorite) "Remove from favorites" else "Add to favorites",
+                        size = 20.dp,
+                        active = isFavorite,
+                        useSecondaryAccent = isImageTool,
+                    )
+                }
+                Surface(
+                    shape = RoundedCornerShape(8.dp),
+                    color = accent,
+                ) {
+                    Text(
+                        text = if (isHindi) "खोलें →" else "OPEN →",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (isImageTool) Color.White else neoPalette.onPrimary,
+                        maxLines = 1,
+                        softWrap = false,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp),
+                    )
+                }
             }
+        }
         }
     }
 }
@@ -577,15 +802,12 @@ fun StudioEmptyState(
             .fillMaxWidth()
             .padding(vertical = StudioGrid.Space24, horizontal = StudioGrid.Space24),
         horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(StudioGrid.Space8),
+        verticalArrangement = Arrangement.spacedBy(StudioGrid.Space12),
     ) {
-        LuminousGlassIconBadge(
-            imageVector = icon,
-            contentDescription = null,
-            boxSize = 56.dp,
-            iconSize = 28.dp,
-            shape = CircleShape,
-            active = false,
+        FasynqEmptyStateVectorIllustration(
+            modifier = Modifier
+                .width(148.dp)
+                .height(92.dp),
         )
         Text(
             text = title,

@@ -40,6 +40,7 @@ import androidx.compose.material.icons.automirrored.rounded.ArrowBack
 import androidx.compose.material.icons.rounded.AutoFixHigh
 import androidx.compose.material.icons.rounded.Bookmark
 import androidx.compose.material.icons.rounded.BookmarkBorder
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Compress
 import androidx.compose.material.icons.rounded.Download
@@ -49,6 +50,7 @@ import androidx.compose.material.icons.rounded.PhotoSizeSelectLarge
 import androidx.compose.material.icons.rounded.PictureAsPdf
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.TextFields
+import androidx.compose.material.icons.rounded.WbSunny
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -73,6 +75,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix as ComposeColorMatrix
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
@@ -87,8 +91,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
 import com.example.data.model.ProcessingPrivacy
+import com.example.engine.CropAspectPreset
 import com.example.engine.FileExportHelper
-import com.example.ui.components.AdvancedOptionsPanel
+import com.example.engine.ImageTransformEngine
+import com.example.engine.PhotoFilterEngine
+import com.example.engine.PhotoFilterPreset
+import com.example.ui.components.CompressorCropOverlay
+import com.example.ui.components.CompressorTransformCard
 import com.example.ui.components.DiscardDraftDialog
 import com.example.ui.components.EasyShareActionButton
 import com.example.ui.components.EasyShareModalSheet
@@ -156,6 +165,7 @@ fun ImageCompressorScreen(
     val requestBack = {
         when {
             uiState.isCompressing -> compressorViewModel.cancelCompression()
+            uiState.isCropModeActive -> compressorViewModel.setCropModeActive(false)
             hasUnsavedOutput -> showDiscardDialog = true
             else -> onBack()
         }
@@ -215,8 +225,11 @@ fun ImageCompressorScreen(
                             TextButton(
                                 onClick = {
                                     rewardedGate.runGatedSelection {
-                                        photoPickerLauncher.launch(
-                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                        com.example.core.SafePickerLaunchers.launch(
+                                            launcher = photoPickerLauncher,
+                                            input = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                            context = context,
+                                            fallbackErrorMessage = "No image picker available on this device.",
                                         )
                                     }
                                 },
@@ -238,8 +251,11 @@ fun ImageCompressorScreen(
                             if (uiState.sourceBitmap != null) {
                                 compressorViewModel.compressImage(context, onCompleteHaptic = ::triggerHaptic)
                             } else {
-                                photoPickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                com.example.core.SafePickerLaunchers.launch(
+                                    launcher = photoPickerLauncher,
+                                    input = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                    context = context,
+                                    fallbackErrorMessage = "No image picker available on this device.",
                                 )
                             }
                         },
@@ -279,8 +295,11 @@ fun ImageCompressorScreen(
                             .clip(MaterialTheme.shapes.extraLarge)
                             .clickable {
                                 rewardedGate.runGatedSelection {
-                                    photoPickerLauncher.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                    com.example.core.SafePickerLaunchers.launch(
+                                        launcher = photoPickerLauncher,
+                                        input = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                        context = context,
+                                        fallbackErrorMessage = "No image picker available on this device.",
                                     )
                                 }
                             }
@@ -322,8 +341,11 @@ fun ImageCompressorScreen(
                             Button(
                                 onClick = {
                                     rewardedGate.runGatedSelection {
-                                        photoPickerLauncher.launch(
-                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                        com.example.core.SafePickerLaunchers.launch(
+                                            launcher = photoPickerLauncher,
+                                            input = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                            context = context,
+                                            fallbackErrorMessage = "No image picker available on this device.",
                                         )
                                     }
                                 },
@@ -364,59 +386,282 @@ fun ImageCompressorScreen(
                 } else {
                     val srcBmp = uiState.sourceBitmap!!
                     val compressedBmp = uiState.compressedBitmap
+                    var showFullPreview by remember { mutableStateOf(false) }
 
-                    // Image Preview Stage with Original / Compressed Comparison
+                    val swatchBaseBmp = uiState.croppedPreviewBitmap ?: uiState.orientedPreviewBitmap ?: srcBmp
+                    val srcImageBitmap = remember(swatchBaseBmp) { swatchBaseBmp.asImageBitmap() }
+
+                    val liveColorFilter = remember(uiState.filterPreset, uiState.brightness) {
+                        if (uiState.hasVisualAdjustments) {
+                            val matrix = PhotoFilterEngine.buildColorMatrixValues(
+                                preset = uiState.filterPreset,
+                                brightness = uiState.brightness,
+                            )
+                            ColorFilter.colorMatrix(ComposeColorMatrix(matrix))
+                        } else {
+                            null
+                        }
+                    }
+
+                    val activeEffectBadgeText = remember(
+                        uiState.rotationDegrees,
+                        uiState.flipHorizontal,
+                        uiState.cropAspectPreset,
+                        uiState.cropRect,
+                        uiState.filterPreset,
+                        uiState.brightness,
+                    ) {
+                        val parts = mutableListOf<String>()
+                        if (uiState.rotationDegrees != 0) parts.add("${uiState.rotationDegrees}°")
+                        if (uiState.flipHorizontal) parts.add("Flip")
+                        if (!uiState.cropRect.isFullFrame) {
+                            parts.add(
+                                if (uiState.cropAspectPreset != CropAspectPreset.ORIGINAL) uiState.cropAspectPreset.label
+                                else "Cropped",
+                            )
+                        }
+                        if (uiState.filterPreset != PhotoFilterPreset.ORIGINAL) {
+                            parts.add(uiState.filterPreset.label)
+                        }
+                        val bPct = (uiState.brightness * 100f).roundToInt()
+                        if (bPct != 0) {
+                            parts.add("${if (bPct > 0) "+$bPct%" else "$bPct%"} Light")
+                        }
+                        parts.joinToString(" · ")
+                    }
+
+                    if (showFullPreview) {
+                        val generatedEditedBmp = remember(
+                            srcBmp,
+                            uiState.rotationDegrees,
+                            uiState.flipHorizontal,
+                            uiState.cropRect,
+                            uiState.filterPreset,
+                            uiState.brightness,
+                            compressedBmp == null,
+                        ) {
+                            if (compressedBmp == null && uiState.hasAnyEdits) {
+                                val transformed = if (uiState.hasTransformAdjustments) {
+                                    ImageTransformEngine.applyTransform(
+                                        source = srcBmp,
+                                        rotationDegrees = uiState.rotationDegrees,
+                                        flipHorizontal = uiState.flipHorizontal,
+                                        cropRect = uiState.cropRect,
+                                    )
+                                } else {
+                                    srcBmp
+                                }
+                                if (uiState.hasVisualAdjustments) {
+                                    try {
+                                        PhotoFilterEngine.applyToBitmap(
+                                            source = transformed,
+                                            preset = uiState.filterPreset,
+                                            brightness = uiState.brightness,
+                                        )
+                                    } finally {
+                                        if (transformed !== srcBmp) transformed.recycle()
+                                    }
+                                } else {
+                                    if (transformed !== srcBmp) transformed else null
+                                }
+                            } else {
+                                null
+                            }
+                        }
+                        DisposableEffect(generatedEditedBmp) {
+                            onDispose {
+                                generatedEditedBmp?.recycle()
+                            }
+                        }
+                        val primaryBmp = compressedBmp ?: generatedEditedBmp ?: srcBmp
+                        val hasComparison = compressedBmp != null || generatedEditedBmp != null
+                        com.example.ui.components.FullScreenImagePreviewModal(
+                            title = "Image Compressor · Full Preview",
+                            primaryBitmap = primaryBmp,
+                            originalBitmap = if (hasComparison) srcBmp else null,
+                            primaryLabel = when {
+                                compressedBmp != null -> "Compressed Result"
+                                generatedEditedBmp != null -> "Edited Preview"
+                                else -> "Original Photo"
+                            },
+                            originalLabel = "Original Photo",
+                            subtitleMeta = buildString {
+                                append("${primaryBmp.width} × ${primaryBmp.height} px")
+                                if (activeEffectBadgeText.isNotEmpty()) append(" · $activeEffectBadgeText")
+                            },
+                            onDismiss = { showFullPreview = false },
+                        )
+                    }
+
+                    // Image Preview Stage with Interactive Crop Frame + Original/Edited/Compressed Comparison
+                    val isInteractiveCropVisible = uiState.isCropModeActive && !showOriginalPreview && compressedBmp == null
                     Surface(
                         shape = MaterialTheme.shapes.extraLarge,
                         color = MaterialTheme.colorScheme.surface,
-                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        border = BorderStroke(
+                            width = if (isInteractiveCropVisible) 1.5.dp else 1.dp,
+                            color = if (isInteractiveCropVisible) {
+                                MaterialTheme.colorScheme.primary
+                            } else {
+                                MaterialTheme.colorScheme.outlineVariant
+                            },
+                        ),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(256.dp),
+                            .height(if (isInteractiveCropVisible) 310.dp else 264.dp),
                     ) {
                         Box(modifier = Modifier.fillMaxSize()) {
-                            val activePreview = if (showOriginalPreview || compressedBmp == null) srcBmp else compressedBmp
+                            val activePreview = when {
+                                showOriginalPreview -> srcBmp
+                                compressedBmp != null -> compressedBmp
+                                uiState.isCropModeActive -> uiState.orientedPreviewBitmap ?: srcBmp
+                                else -> uiState.croppedPreviewBitmap ?: uiState.orientedPreviewBitmap ?: srcBmp
+                            }
+                            val previewColorFilter = if (!showOriginalPreview && compressedBmp == null) {
+                                liveColorFilter
+                            } else {
+                                null
+                            }
                             AnimatedContent(
                                 targetState = activePreview,
-                                transitionSpec = { fadeIn(tween(180)) togetherWith fadeOut(tween(150)) },
+                                transitionSpec = { fadeIn(tween(150)) togetherWith fadeOut(tween(120)) },
                                 label = "compressor_preview_transition",
                             ) { bmp ->
                                 Image(
                                     bitmap = bmp.asImageBitmap(),
-                                    contentDescription = if (showOriginalPreview) "Original image" else "Compressed preview",
+                                    contentDescription = if (showOriginalPreview) "Original image" else "Edited and compressed preview",
                                     contentScale = ContentScale.Fit,
+                                    colorFilter = previewColorFilter,
                                     modifier = Modifier
                                         .fillMaxSize()
+                                        .then(
+                                            if (!isInteractiveCropVisible) {
+                                                Modifier.clickable { showFullPreview = true }
+                                            } else {
+                                                Modifier
+                                            },
+                                        )
                                         .padding(10.dp),
                                 )
                             }
 
-                            if (compressedBmp != null) {
-                                Row(
+                            if (isInteractiveCropVisible) {
+                                CompressorCropOverlay(
+                                    imageWidth = activePreview.width,
+                                    imageHeight = activePreview.height,
+                                    cropRect = uiState.cropRect,
+                                    lockedRatio = uiState.cropAspectPreset.ratio,
+                                    stagePadding = 10.dp,
+                                    onCropRectChange = compressorViewModel::updateCropRect,
+                                )
+
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.4f)),
                                     modifier = Modifier
-                                        .align(Alignment.TopEnd)
-                                        .padding(10.dp),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                        .align(Alignment.BottomStart)
+                                        .padding(10.dp)
+                                        .testTag("compressor_crop_dims_badge"),
                                 ) {
-                                    FilterChip(
-                                        selected = !showOriginalPreview,
-                                        onClick = { showOriginalPreview = false },
-                                        label = { Text("Compressed") },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                            selectedLabelColor = MaterialTheme.colorScheme.primary,
-                                        ),
-                                    )
-                                    FilterChip(
-                                        selected = showOriginalPreview,
-                                        onClick = { showOriginalPreview = true },
-                                        label = { Text("Original") },
-                                        colors = FilterChipDefaults.filterChipColors(
-                                            selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                            selectedLabelColor = MaterialTheme.colorScheme.primary,
-                                        ),
+                                    Text(
+                                        text = "${uiState.previewOutputWidth} × ${uiState.previewOutputHeight} px",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                     )
                                 }
+
+                                Surface(
+                                    shape = CircleShape,
+                                    color = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(10.dp)
+                                        .clip(CircleShape)
+                                        .clickable {
+                                            compressorViewModel.setCropModeActive(false)
+                                            triggerHaptic()
+                                        }
+                                        .testTag("compressor_crop_done_btn"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Check,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onPrimary,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.compressor_crop_done),
+                                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
+                                            color = MaterialTheme.colorScheme.onPrimary,
+                                        )
+                                    }
+                                }
+                            } else {
+                                if (!showOriginalPreview && activeEffectBadgeText.isNotEmpty()) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.90f),
+                                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.35f)),
+                                        modifier = Modifier
+                                            .align(Alignment.BottomStart)
+                                            .padding(10.dp)
+                                            .widthIn(max = 172.dp)
+                                            .testTag("compressor_active_effect_badge"),
+                                    ) {
+                                        Text(
+                                            text = activeEffectBadgeText,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
+                                            color = MaterialTheme.colorScheme.primary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                        )
+                                    }
+                                }
+
+                                if (compressedBmp != null || uiState.hasAnyEdits) {
+                                    Row(
+                                        modifier = Modifier
+                                            .align(Alignment.TopEnd)
+                                            .padding(10.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        FilterChip(
+                                            selected = !showOriginalPreview,
+                                            onClick = { showOriginalPreview = false },
+                                            label = { Text(if (compressedBmp != null) "Compressed" else "Edited") },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                selectedLabelColor = MaterialTheme.colorScheme.primary,
+                                            ),
+                                        )
+                                        FilterChip(
+                                            selected = showOriginalPreview,
+                                            onClick = { showOriginalPreview = true },
+                                            label = { Text("Original") },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                selectedLabelColor = MaterialTheme.colorScheme.primary,
+                                            ),
+                                        )
+                                    }
+                                }
+
+                                com.example.ui.components.FullPreviewActionPill(
+                                    onClick = { showFullPreview = true },
+                                    label = "Full Preview · Zoom",
+                                    modifier = Modifier
+                                        .align(Alignment.BottomEnd)
+                                        .padding(10.dp),
+                                    testTag = "compressor_full_preview_btn",
+                                )
                             }
                         }
                     }
@@ -455,15 +700,24 @@ fun ImageCompressorScreen(
                                 )
                             }
 
-                            val savings = uiState.savingsPercent
-                            if (savings != null) {
+                            val displayAfterBytes = uiState.compressedBytes ?: uiState.estimatedBytes
+                            val isEstimateOnly = uiState.compressedBytes == null && uiState.estimatedBytes != null
+                            val displaySavings = uiState.savingsPercent ?: displayAfterBytes?.let { est ->
+                                if (uiState.originalBytes > 0L) {
+                                    (((uiState.originalBytes - est).toDouble() / uiState.originalBytes.toDouble()) * 100.0).roundToInt()
+                                } else null
+                            }
+                            if (displaySavings != null) {
                                 Surface(
                                     shape = CircleShape,
                                     color = MaterialTheme.colorScheme.primaryContainer,
                                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
                                 ) {
                                     Text(
-                                        text = if (savings >= 0) "-$savings% saved" else "+${-savings}%",
+                                        text = buildString {
+                                            if (isEstimateOnly) append("~")
+                                            if (displaySavings >= 0) append("-$displaySavings% saved") else append("+${-displaySavings}%")
+                                        },
                                         style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
                                         color = MaterialTheme.colorScheme.primary,
                                         modifier = Modifier.padding(horizontal = 12.dp, vertical = 5.dp),
@@ -473,24 +727,33 @@ fun ImageCompressorScreen(
 
                             Column(horizontalAlignment = Alignment.End) {
                                 Text(
-                                    text = "COMPRESSED",
+                                    text = if (isEstimateOnly) "EST. AFTER" else "COMPRESSED",
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
                                 Text(
-                                    text = uiState.compressedBytes?.let { FileExportHelper.formatFileSize(it) } ?: "—",
+                                    text = displayAfterBytes?.let {
+                                        val formatted = FileExportHelper.formatFileSize(it)
+                                        if (isEstimateOnly) "~$formatted" else formatted
+                                    } ?: "—",
                                     style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = if (uiState.compressedBytes != null) {
+                                    color = if (displayAfterBytes != null) {
                                         MaterialTheme.colorScheme.primary
                                     } else {
                                         MaterialTheme.colorScheme.onSurfaceVariant
                                     },
                                 )
                                 Text(
-                                    text = if (uiState.outputWidth > 0) {
-                                        "${uiState.outputWidth}×${uiState.outputHeight} · Q${uiState.achievedQuality ?: uiState.qualityPercent}%"
-                                    } else {
-                                        uiState.outputFormat.label
+                                    text = when {
+                                        uiState.outputWidth > 0 ->
+                                            "${uiState.outputWidth}×${uiState.outputHeight} · Q${uiState.achievedQuality ?: uiState.qualityPercent}%"
+                                        uiState.hasTransformAdjustments ->
+                                            "${uiState.previewOutputWidth}×${uiState.previewOutputHeight} · ${uiState.outputFormat.label}"
+                                        else ->
+                                            "${uiState.outputFormat.label} · ${
+                                                if (uiState.mode == CompressionMode.QUALITY_PERCENT) "Q${uiState.qualityPercent}%"
+                                                else "${uiState.targetSizeKb} KB"
+                                            }"
                                     },
                                     style = MaterialTheme.typography.labelSmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
@@ -499,7 +762,224 @@ fun ImageCompressorScreen(
                         }
                     }
 
-                    // Compression Mode + Controls Card
+                    // Crop & Rotate Controls Card
+                    CompressorTransformCard(
+                        rotationDegrees = uiState.rotationDegrees,
+                        flipHorizontal = uiState.flipHorizontal,
+                        cropAspectPreset = uiState.cropAspectPreset,
+                        isCropModeActive = uiState.isCropModeActive,
+                        hasTransformAdjustments = uiState.hasTransformAdjustments,
+                        enabled = !uiState.isCompressing,
+                        onRotateLeft = {
+                            showOriginalPreview = false
+                            compressorViewModel.rotateLeft()
+                            triggerHaptic()
+                        },
+                        onRotateRight = {
+                            showOriginalPreview = false
+                            compressorViewModel.rotateRight()
+                            triggerHaptic()
+                        },
+                        onToggleFlipHorizontal = {
+                            showOriginalPreview = false
+                            compressorViewModel.toggleFlipHorizontal()
+                            triggerHaptic()
+                        },
+                        onToggleCropMode = {
+                            showOriginalPreview = false
+                            compressorViewModel.setCropModeActive(!uiState.isCropModeActive)
+                            triggerHaptic()
+                        },
+                        onSelectCropPreset = { preset ->
+                            showOriginalPreview = false
+                            compressorViewModel.selectCropPreset(preset)
+                            triggerHaptic()
+                        },
+                        onResetTransform = {
+                            showOriginalPreview = false
+                            compressorViewModel.resetTransform()
+                            triggerHaptic()
+                        },
+                    )
+
+                    // Photo Filters & Brightness Card
+                    Surface(
+                        shape = MaterialTheme.shapes.large,
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("compressor_effects_card"),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(14.dp),
+                            verticalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Rounded.AutoFixHigh,
+                                        contentDescription = null,
+                                        tint = MaterialTheme.colorScheme.primary,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Text(
+                                        text = stringResource(R.string.compressor_effects_title),
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.SemiBold),
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                }
+                                if (uiState.hasVisualAdjustments) {
+                                    TextButton(
+                                        onClick = {
+                                            showOriginalPreview = false
+                                            compressorViewModel.resetPhotoEffects()
+                                            triggerHaptic()
+                                        },
+                                        enabled = !uiState.isCompressing,
+                                        modifier = Modifier.testTag("compressor_reset_effects_btn"),
+                                    ) {
+                                        Text(stringResource(R.string.compressor_reset_effects))
+                                    }
+                                }
+                            }
+
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.fillMaxWidth(),
+                            ) {
+                                items(PhotoFilterPreset.entries, key = { it.name }) { preset ->
+                                    val isSelected = uiState.filterPreset == preset
+                                    val swatchFilter = remember(preset) {
+                                        if (preset == PhotoFilterPreset.ORIGINAL) {
+                                            null
+                                        } else {
+                                            ColorFilter.colorMatrix(
+                                                ComposeColorMatrix(
+                                                    PhotoFilterEngine.buildColorMatrixValues(preset = preset),
+                                                ),
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        shape = RoundedCornerShape(12.dp),
+                                        color = if (isSelected) {
+                                            MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.55f)
+                                        } else {
+                                            MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.45f)
+                                        },
+                                        border = BorderStroke(
+                                            width = if (isSelected) 2.dp else 1.dp,
+                                            color = if (isSelected) {
+                                                MaterialTheme.colorScheme.primary
+                                            } else {
+                                                MaterialTheme.colorScheme.outlineVariant
+                                            },
+                                        ),
+                                        modifier = Modifier
+                                            .width(74.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .clickable(enabled = !uiState.isCompressing) {
+                                                showOriginalPreview = false
+                                                compressorViewModel.selectFilterPreset(preset)
+                                                triggerHaptic()
+                                            }
+                                            .testTag("compressor_filter_${preset.name.lowercase()}"),
+                                    ) {
+                                        Column(
+                                            modifier = Modifier.padding(4.dp),
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(4.dp),
+                                        ) {
+                                            Image(
+                                                bitmap = srcImageBitmap,
+                                                contentDescription = "${preset.label} filter preview",
+                                                contentScale = ContentScale.Crop,
+                                                colorFilter = swatchFilter,
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .height(50.dp)
+                                                    .clip(RoundedCornerShape(8.dp)),
+                                            )
+                                            Text(
+                                                text = preset.label,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
+                                                ),
+                                                color = if (isSelected) {
+                                                    MaterialTheme.colorScheme.primary
+                                                } else {
+                                                    MaterialTheme.colorScheme.onSurface
+                                                },
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis,
+                                                modifier = Modifier.padding(bottom = 2.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                val brightnessPercent = (uiState.brightness * 100f).roundToInt()
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.WbSunny,
+                                            contentDescription = null,
+                                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                            modifier = Modifier.size(16.dp),
+                                        )
+                                        Text(
+                                            text = stringResource(R.string.compressor_brightness_label),
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                    }
+                                    Text(
+                                        text = if (brightnessPercent > 0) "+$brightnessPercent%" else "$brightnessPercent%",
+                                        style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                        color = if (brightnessPercent == 0) {
+                                            MaterialTheme.colorScheme.onSurfaceVariant
+                                        } else {
+                                            MaterialTheme.colorScheme.primary
+                                        },
+                                        modifier = Modifier.testTag("compressor_brightness_value"),
+                                    )
+                                }
+                                Slider(
+                                    value = uiState.brightness,
+                                    onValueChange = {
+                                        showOriginalPreview = false
+                                        compressorViewModel.updateBrightness(it)
+                                    },
+                                    valueRange = -0.5f..0.5f,
+                                    enabled = !uiState.isCompressing,
+                                    colors = SliderDefaults.colors(
+                                        thumbColor = MaterialTheme.colorScheme.primary,
+                                        activeTrackColor = MaterialTheme.colorScheme.primary,
+                                    ),
+                                    modifier = Modifier.testTag("compressor_brightness_slider"),
+                                )
+                            }
+                        }
+                    }
+
+                    // Compression Mode + Smooth Sliders & Format Controls Card
                     Surface(
                         shape = MaterialTheme.shapes.large,
                         color = MaterialTheme.colorScheme.surface,
@@ -551,11 +1031,38 @@ fun ImageCompressorScreen(
                                             )
                                         }
                                     }
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "Quality Level",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                        Text(
+                                            text = "${uiState.qualityPercent}%",
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.primary,
+                                        )
+                                    }
+                                    Slider(
+                                        value = uiState.qualityPercent.toFloat(),
+                                        onValueChange = { compressorViewModel.updateQualityPercent(it.roundToInt()) },
+                                        valueRange = 10f..100f,
+                                        enabled = !uiState.isCompressing,
+                                        colors = SliderDefaults.colors(
+                                            thumbColor = MaterialTheme.colorScheme.primary,
+                                            activeTrackColor = MaterialTheme.colorScheme.primary,
+                                        ),
+                                        modifier = Modifier.testTag("compressor_quality_slider"),
+                                    )
                                 }
 
                                 CompressionMode.TARGET_SIZE_KB -> {
                                     LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        items(listOf(100 to "100 KB", 250 to "250 KB", 500 to "500 KB", 1024 to "1 MB")) { (kb, lbl) ->
+                                        items(listOf(50 to "50 KB", 100 to "100 KB", 250 to "250 KB", 500 to "500 KB", 1024 to "1 MB", 1536 to "1.5 MB")) { (kb, lbl) ->
                                             FilterChip(
                                                 selected = uiState.targetSizeKb == kb,
                                                 onClick = { compressorViewModel.updateTargetSizeKb(kb) },
@@ -563,115 +1070,64 @@ fun ImageCompressorScreen(
                                             )
                                         }
                                     }
-                                }
-                            }
-
-                            val advancedSummary = if (uiState.mode == CompressionMode.QUALITY_PERCENT) {
-                                "Quality ${uiState.qualityPercent}% · ${uiState.outputFormat.label}"
-                            } else {
-                                val sizeLabel = if (uiState.targetSizeKb >= 1024) {
-                                    String.format("%.1f MB", uiState.targetSizeKb / 1024f)
-                                } else {
-                                    "${uiState.targetSizeKb} KB"
-                                }
-                                "Target $sizeLabel · ${uiState.outputFormat.label}"
-                            }
-                            AdvancedOptionsPanel(
-                                title = "Advanced Compression",
-                                summary = advancedSummary,
-                                testTag = "compressor_advanced_panel",
-                            ) {
-                                when (uiState.mode) {
-                                    CompressionMode.QUALITY_PERCENT -> {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Text(
-                                                text = "Quality Level",
-                                                style = MaterialTheme.typography.titleSmall,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                            )
-                                            Text(
-                                                text = "${uiState.qualityPercent}%",
-                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = MaterialTheme.colorScheme.primary,
-                                            )
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = "Target File Size",
+                                            style = MaterialTheme.typography.titleSmall,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                        )
+                                        val label = if (uiState.targetSizeKb >= 1024) {
+                                            String.format("%.2f MB", uiState.targetSizeKb / 1024f)
+                                        } else {
+                                            "${uiState.targetSizeKb} KB"
                                         }
-                                        Slider(
-                                            value = uiState.qualityPercent.toFloat(),
-                                            onValueChange = { compressorViewModel.updateQualityPercent(it.roundToInt()) },
-                                            valueRange = 10f..100f,
-                                            enabled = !uiState.isCompressing,
-                                            colors = SliderDefaults.colors(
-                                                thumbColor = MaterialTheme.colorScheme.primary,
-                                                activeTrackColor = MaterialTheme.colorScheme.primary,
-                                            ),
-                                            modifier = Modifier.testTag("compressor_quality_slider"),
+                                        Text(
+                                            text = label,
+                                            style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
+                                            color = MaterialTheme.colorScheme.primary,
                                         )
                                     }
-
-                                    CompressionMode.TARGET_SIZE_KB -> {
-                                        Row(
-                                            modifier = Modifier.fillMaxWidth(),
-                                            horizontalArrangement = Arrangement.SpaceBetween,
-                                            verticalAlignment = Alignment.CenterVertically,
-                                        ) {
-                                            Text(
-                                                text = "Target File Size",
-                                                style = MaterialTheme.typography.titleSmall,
-                                                color = MaterialTheme.colorScheme.onSurface,
-                                            )
-                                            val label = if (uiState.targetSizeKb >= 1024) {
-                                                String.format("%.1f MB", uiState.targetSizeKb / 1024f)
-                                            } else {
-                                                "${uiState.targetSizeKb} KB"
-                                            }
-                                            Text(
-                                                text = label,
-                                                style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                                                color = MaterialTheme.colorScheme.primary,
-                                            )
-                                        }
-                                        Slider(
-                                            value = uiState.targetSizeKb.toFloat(),
-                                            onValueChange = { compressorViewModel.updateTargetSizeKb(it.roundToInt()) },
-                                            valueRange = 50f..2048f,
-                                            enabled = !uiState.isCompressing,
-                                            colors = SliderDefaults.colors(
-                                                thumbColor = MaterialTheme.colorScheme.primary,
-                                                activeTrackColor = MaterialTheme.colorScheme.primary,
-                                            ),
-                                            modifier = Modifier.testTag("compressor_target_slider"),
-                                        )
-                                    }
-                                }
-
-                                // Format Selector
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically,
-                                ) {
-                                    Text(
-                                        text = "Output Format",
-                                        style = MaterialTheme.typography.labelLarge,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    Slider(
+                                        value = uiState.targetSizeKb.toFloat().coerceIn(30f, 3072f),
+                                        onValueChange = { compressorViewModel.updateTargetSizeKb(it.roundToInt()) },
+                                        valueRange = 30f..3072f,
+                                        enabled = !uiState.isCompressing,
+                                        colors = SliderDefaults.colors(
+                                            thumbColor = MaterialTheme.colorScheme.primary,
+                                            activeTrackColor = MaterialTheme.colorScheme.primary,
+                                        ),
+                                        modifier = Modifier.testTag("compressor_target_slider"),
                                     )
-                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                        CompressorOutputFormat.entries.forEach { fmt ->
-                                            FilterChip(
-                                                selected = uiState.outputFormat == fmt,
-                                                onClick = { compressorViewModel.selectOutputFormat(fmt) },
-                                                label = { Text(fmt.label) },
-                                                colors = FilterChipDefaults.filterChipColors(
-                                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
-                                                    selectedLabelColor = MaterialTheme.colorScheme.primary,
-                                                ),
-                                                modifier = Modifier.testTag("compressor_format_${fmt.label}"),
-                                            )
-                                        }
+                                }
+                            }
+
+                            // Format Selector
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Text(
+                                    text = "Output Format",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    CompressorOutputFormat.entries.forEach { fmt ->
+                                        FilterChip(
+                                            selected = uiState.outputFormat == fmt,
+                                            onClick = { compressorViewModel.selectOutputFormat(fmt) },
+                                            label = { Text(fmt.label) },
+                                            colors = FilterChipDefaults.filterChipColors(
+                                                selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                selectedLabelColor = MaterialTheme.colorScheme.primary,
+                                            ),
+                                            modifier = Modifier.testTag("compressor_format_${fmt.label}"),
+                                        )
                                     }
                                 }
                             }
@@ -774,8 +1230,11 @@ fun ImageCompressorScreen(
                         Icon(Icons.Rounded.Compress, contentDescription = null, modifier = Modifier.size(20.dp))
                         Spacer(Modifier.width(8.dp))
                         Text(
-                            text = if (uiState.compressedFile != null) "Re-Compress Image"
-                            else stringResource(R.string.compressor_run_cta),
+                            text = when {
+                                uiState.compressedFile != null -> "Re-Compress Image"
+                                uiState.hasAnyEdits -> "Apply Edits & Compress"
+                                else -> stringResource(R.string.compressor_run_cta)
+                            },
                             style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
                         )
                     }
@@ -841,7 +1300,7 @@ fun ImageCompressorScreen(
                             actions = listOf(
                                 NextChainAction("jpg_to_pdf", "Image to PDF", "Convert to PDF", Icons.Rounded.PictureAsPdf),
                                 NextChainAction("exam_photo_resizer", "Exam Resizer", "Exact KB & px", Icons.Rounded.PhotoSizeSelectLarge),
-                                NextChainAction("pg_remover", "PG Remover", "Cutout studio", Icons.Rounded.AutoFixHigh),
+                                NextChainAction("pg_remover", "BG Remover", "Cutout studio", Icons.Rounded.AutoFixHigh),
                                 NextChainAction("in_image_text_editor", "Edit Text", "Replace words", Icons.Rounded.TextFields),
                             ),
                             onSelectTool = onChainToTool,

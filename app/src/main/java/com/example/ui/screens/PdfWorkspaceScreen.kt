@@ -58,9 +58,12 @@ import com.example.ui.components.LuminousVectorIcon
 import com.example.ui.components.PrivacyProcessingBadge
 import com.example.ui.components.SectionHeaderRow
 import com.example.ui.components.StudioEmptyState
+import com.example.ui.components.ToolBeforeAfterPill
 import com.example.ui.components.ToolIcons
 import com.example.ui.components.ToolListRowCard
 import com.example.ui.components.ToolPrivacyChip
+import com.example.ui.components.ToolVisualCatalog
+import com.example.ui.components.ToolVisualThumbnail
 import com.example.ui.haptics.LocalHapticFeedbackManager
 import com.example.ui.theme.StudioGlass
 import com.example.ui.theme.StudioGrid
@@ -169,6 +172,7 @@ fun PdfWorkspaceScreen(
                 item(key = "pdf_batch_merge_banner") {
                     val batchMergeTool = remember { ToolCatalog.getById("batch_merge_pdf") ?: ToolCatalog.getById("merge_pdf") }
                     if (batchMergeTool != null) {
+                        val batchSpec = remember(batchMergeTool.id) { ToolVisualCatalog.specForTool(batchMergeTool) }
                         GlassCard(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -186,18 +190,19 @@ fun PdfWorkspaceScreen(
                                 verticalAlignment = Alignment.CenterVertically,
                                 horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space12),
                             ) {
-                                LuminousGlassIconBadge(
-                                    imageVector = Icons.Rounded.MergeType,
+                                ToolVisualThumbnail(
+                                    spec = batchSpec,
+                                    icon = Icons.Rounded.MergeType,
                                     contentDescription = stringResource(R.string.pdf_workspace_batch_merge_title),
-                                    boxSize = StudioGrid.IconBoxLg,
-                                    iconSize = 24.dp,
-                                    shape = StudioGrid.ShapeSm,
-                                    active = true,
+                                    size = 68.dp,
                                 )
                                 Column(
                                     modifier = Modifier.weight(1f),
                                     verticalArrangement = Arrangement.spacedBy(StudioGrid.Space4),
                                 ) {
+                                    ToolBeforeAfterPill(
+                                        text = if (isHindi) "2+ PDF → 1 PDF" else "2+ PDFs → 1 PDF",
+                                    )
                                     Text(
                                         text = if (isHindi) "बैच मर्ज PDF" else stringResource(R.string.pdf_workspace_batch_merge_title),
                                         style = MaterialTheme.typography.titleMedium,
@@ -301,6 +306,7 @@ private fun PdfCategoryCard(
 ) {
     val isAiCategory = privacy == ProcessingPrivacy.ONLINE_AI
     val accentColor = if (isAiCategory) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
+    val visualSpec = remember(category) { ToolVisualCatalog.specForPdfCategory(category) }
 
     GlassCard(
         modifier = Modifier
@@ -309,7 +315,7 @@ private fun PdfCategoryCard(
         shape = StudioGrid.ShapeMd,
         highlighted = isAiCategory,
         useSecondaryAccent = isAiCategory,
-        contentPadding = PaddingValues(StudioGrid.CardPadding),
+        contentPadding = PaddingValues(StudioGrid.Space12),
         onClick = onClick,
     ) {
         Row(
@@ -317,14 +323,11 @@ private fun PdfCategoryCard(
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space12),
         ) {
-            LuminousGlassIconBadge(
-                imageVector = ToolIcons.forPdfCategory(category),
+            ToolVisualThumbnail(
+                spec = visualSpec,
+                icon = ToolIcons.forPdfCategory(category),
                 contentDescription = category.title,
-                boxSize = StudioGrid.IconBoxLg,
-                iconSize = 24.dp,
-                shape = StudioGrid.ShapeSm,
-                active = true,
-                useSecondaryAccent = isAiCategory,
+                size = 68.dp,
             )
             Column(
                 modifier = Modifier.weight(1f),
@@ -351,18 +354,27 @@ private fun PdfCategoryCard(
                             text = "$toolCount",
                             style = MaterialTheme.typography.labelSmall,
                             color = accentColor,
-                            modifier = Modifier.padding(horizontal = StudioGrid.Space8, vertical = StudioGrid.Space4),
+                            modifier = Modifier.padding(horizontal = StudioGrid.Space8, vertical = 3.dp),
                         )
                     }
                 }
                 Text(
-                    text = category.subtitle,
+                    text = if (isHindi) visualSpec.quickHintHi else visualSpec.quickHintEn,
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
-                ToolPrivacyChip(privacy = privacy, isHindi = isHindi)
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ToolBeforeAfterPill(
+                        text = visualSpec.transformBadge(isHindi),
+                        useSecondaryAccent = isAiCategory,
+                    )
+                    ToolPrivacyChip(privacy = privacy, isHindi = isHindi)
+                }
             }
             LuminousVectorIcon(
                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,

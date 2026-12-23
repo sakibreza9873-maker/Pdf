@@ -48,6 +48,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -66,6 +70,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.engine.FileExportHelper
+import com.example.ui.components.FullPreviewActionPill
+import com.example.ui.components.FullScreenImagePreviewModal
 import com.example.ui.components.RewardedWatchAdPill
 import com.example.ui.theme.StudioGlass
 import com.example.ui.theme.StudioGrid
@@ -192,6 +198,38 @@ fun PdfWatermarkLivePreviewCard(
         0.707f
     }
 
+    var showLiveFullPreview by remember { mutableStateOf(false) }
+    if (showLiveFullPreview) {
+        val compositedPreview = remember(cover, config, overlayBitmap) {
+            val outW = (cover?.takeIf { !it.isRecycled }?.width ?: 900).coerceAtLeast(1)
+            val outH = (cover?.takeIf { !it.isRecycled }?.height ?: 1272).coerceAtLeast(1)
+            val bmp = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+            val androidCanvas = android.graphics.Canvas(bmp)
+            if (cover != null && !cover.isRecycled) {
+                androidCanvas.drawBitmap(cover, 0f, 0f, null)
+            } else {
+                androidCanvas.drawColor(android.graphics.Color.WHITE)
+            }
+            PdfWatermarkEngine.drawWatermarkOnCanvas(
+                canvas = androidCanvas,
+                pageWidth = outW.toFloat(),
+                pageHeight = outH.toFloat(),
+                config = config,
+                overlayBitmap = overlayBitmap,
+            )
+            bmp
+        }
+        FullScreenImagePreviewModal(
+            title = "Live Watermark Preview · Page 1",
+            primaryBitmap = compositedPreview,
+            originalBitmap = cover?.takeIf { !it.isRecycled },
+            primaryLabel = "With Watermark",
+            originalLabel = "Original Page",
+            subtitleMeta = "${doc.pageCount} pages · ${compositedPreview.width} × ${compositedPreview.height} px",
+            onDismiss = { showLiveFullPreview = false },
+        )
+    }
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -227,6 +265,10 @@ fun PdfWatermarkLivePreviewCard(
                         color = MaterialTheme.colorScheme.primary,
                     )
                 }
+                FullPreviewActionPill(
+                    onClick = { showLiveFullPreview = true },
+                    testTag = "pdf_watermark_live_full_preview_btn",
+                )
                 IconButton(
                     onClick = onClear,
                     modifier = Modifier
@@ -707,13 +749,42 @@ fun PdfWatermarkResultCard(
             }
 
             if (result.previewBitmaps.isNotEmpty()) {
+                var resultPreviewIdx by remember { mutableStateOf<Int?>(null) }
+                val activeIdx = resultPreviewIdx
+                val activeBmp = activeIdx?.let { result.previewBitmaps.getOrNull(it) }
+                if (activeIdx != null && activeBmp != null && !activeBmp.isRecycled) {
+                    FullScreenImagePreviewModal(
+                        title = "Watermarked PDF · Page ${activeIdx + 1}",
+                        primaryBitmap = activeBmp,
+                        subtitleMeta = "${result.watermarkedPages}/${result.pageCount} pages stamped",
+                        onDismiss = { resultPreviewIdx = null },
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Page Previews (${result.previewBitmaps.size})",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FullPreviewActionPill(
+                        onClick = { resultPreviewIdx = 0 },
+                        testTag = "pdf_watermark_result_full_preview_btn",
+                    )
+                }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space12)) {
                     itemsIndexed(result.previewBitmaps) { idx, bmp ->
                         if (!bmp.isRecycled) {
                             Surface(
                                 shape = StudioGrid.ShapeSm,
                                 border = BorderStroke(StudioGrid.HairlineBorder, MaterialTheme.colorScheme.outlineVariant),
-                                modifier = Modifier.height(148.dp),
+                                modifier = Modifier
+                                    .height(148.dp)
+                                    .clickable { resultPreviewIdx = idx }
+                                    .testTag("pdf_watermark_result_preview_$idx"),
                             ) {
                                 Image(
                                     bitmap = bmp.asImageBitmap(),

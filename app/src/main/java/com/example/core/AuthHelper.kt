@@ -24,8 +24,12 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.credentials.ClearCredentialStateRequest
 import androidx.credentials.CredentialManager
@@ -62,7 +66,7 @@ fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
     awaitClose { removeAuthStateListener(listener) }
 }
 
-private tailrec fun Context.findActivity(): Activity? = when (this) {
+private tailrec fun Context?.findActivity(): Activity? = when (this) {
     is Activity -> this
     is ContextWrapper -> baseContext.findActivity()
     else -> null
@@ -77,6 +81,10 @@ fun attemptAutoSignIn(
 ) {
     if (Firebase.auth.currentUser != null) {
         onAuthSuccess()
+        return
+    }
+    val activity = context.findActivity() ?: run {
+        onUnauthenticated()
         return
     }
     val clientId = try {
@@ -96,8 +104,7 @@ fun attemptAutoSignIn(
 
     scope.launch {
         try {
-            val activityContext = context.findActivity() ?: context
-            val cred = credentialManager.getCredential(activityContext, request).credential
+            val cred = credentialManager.getCredential(activity, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
                 Firebase.auth.signInWithCredential(
@@ -107,6 +114,8 @@ fun attemptAutoSignIn(
             } else {
                 onUnauthenticated()
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (_: NoCredentialException) {
             onUnauthenticated()
         } catch (_: Exception) {
@@ -123,6 +132,10 @@ fun onGoogleSignInClicked(
     scope: CoroutineScope,
     onAuthCancelled: () -> Unit = {},
 ) {
+    val activity = context.findActivity() ?: run {
+        onAuthError("Unable to launch Google Sign-In without an Activity context.")
+        return
+    }
     val clientId = try {
         context.getString(R.string.default_web_client_id).trim()
     } catch (_: Exception) {
@@ -141,13 +154,11 @@ fun onGoogleSignInClicked(
 
     scope.launch {
         try {
-            val activity = context.findActivity()
-                ?: throw IllegalStateException("Activity context required for Google Sign-In")
-
+            FasynqEventLogger.info(AUTH_TAG, "Starting interactive Google Sign-In via CredentialManager")
             val cred = try {
                 credentialManager.getCredential(activity, primaryRequest).credential
             } catch (primaryErr: NoCredentialException) {
-                Log.w(AUTH_TAG, "GetSignInWithGoogleOption returned NoCredentialException, retrying with GetGoogleIdOption", primaryErr)
+                FasynqEventLogger.warn(AUTH_TAG, "Primary Google option empty; trying broader GetGoogleIdOption", primaryErr)
                 val fallbackOption = GetGoogleIdOption.Builder()
                     .setFilterByAuthorizedAccounts(false)
                     .setServerClientId(clientId)
@@ -162,40 +173,49 @@ fun onGoogleSignInClicked(
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val idToken = GoogleIdTokenCredential.createFrom(cred.data).idToken
                 if (idToken.isBlank()) {
+                    FasynqEventLogger.warn(AUTH_TAG, "Google returned empty ID token")
                     onAuthError("Google returned an empty ID token. Please try again.")
                     return@launch
                 }
                 val result = Firebase.auth.signInWithCredential(
                     GoogleAuthProvider.getCredential(idToken, null),
                 ).await()
-                if (result.user != null || Firebase.auth.currentUser != null) {
+                val user = result.user ?: Firebase.auth.currentUser
+                if (user != null) {
+                    FasynqEventLogger.info(AUTH_TAG, "Google Sign-In succeeded for ${user.email ?: user.uid.take(8)}")
                     onAuthSuccess()
                 } else {
+                    FasynqEventLogger.error(AUTH_TAG, "Firebase session remained null after signInWithCredential")
                     onAuthError("Google sign-in completed, but Firebase session could not be created. Please try again.")
                 }
             } else {
+                FasynqEventLogger.warn(AUTH_TAG, "Unexpected credential type: ${cred.type}")
                 onAuthError("Unexpected credential type received (${cred.type}). Please try again.")
             }
         } catch (e: GetCredentialCancellationException) {
+            // Play Services status code [16] (CommonStatusCodes.CANCELED) is a normal user dismissal.
             val msg = e.message.orEmpty()
-            val looksLikeConfigOrReauthError = msg.contains("reauth", ignoreCase = true) ||
-                msg.contains("28444", ignoreCase = true) ||
-                msg.contains("developer", ignoreCase = true) ||
-                msg.contains("[16]", ignoreCase = true) ||
-                msg.contains("10:", ignoreCase = true)
-            if (looksLikeConfigOrReauthError) {
-                Log.e(AUTH_TAG, "Google Sign-In blocked by Play Services / SHA-1 config: $msg", e)
-                onAuthError("Google Sign-In verification failed ($msg). Check internet, Google Play Services, and app signing SHA-1.")
+            val isExplicitConfigError = (
+                msg.contains("reauth", ignoreCase = true) ||
+                    msg.contains("28444", ignoreCase = true) ||
+                    msg.contains("developer", ignoreCase = true) ||
+                    msg.contains("10:", ignoreCase = true)
+                ) && !msg.contains("cancelled by user", ignoreCase = true) &&
+                !msg.contains("canceled by user", ignoreCase = true)
+            if (isExplicitConfigError) {
+                FasynqEventLogger.warn(AUTH_TAG, "Google Sign-In configuration or reauth warning: $msg", e)
+                onAuthError("Google Sign-In verification failed ($msg). Check internet and Google Play Services, then try again.")
             } else {
-                Log.w(AUTH_TAG, "Google Sign-In flow cancelled or dismissed: $msg", e)
+                FasynqEventLogger.warn(AUTH_TAG, "Google Sign-In flow cancelled or dismissed: $msg", e)
                 onAuthCancelled()
             }
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
         } catch (e: NoCredentialException) {
-            Log.w(AUTH_TAG, "No Google credential available on device: ${e.message}", e)
+            FasynqEventLogger.warn(AUTH_TAG, "No Google credential available on device", e)
             onAuthError("No Google account found on this device. Add a Gmail account in phone Settings or continue offline.")
         } catch (e: Throwable) {
-            if (e is kotlinx.coroutines.CancellationException) throw e
-            Log.e(AUTH_TAG, "Google Sign-In failed", e)
+            FasynqEventLogger.error(AUTH_TAG, "Google Sign-In failed", e)
             val detail = e.localizedMessage?.takeIf { it.isNotBlank() } ?: e::class.java.simpleName
             onAuthError("Google Sign-In failed: $detail")
         }
@@ -229,6 +249,11 @@ fun GoogleSignInButton(
     onAuthError: (String) -> Unit,
     modifier: Modifier = Modifier,
     label: String = "Sign in with Google",
+    containerColor: Color = MaterialTheme.colorScheme.primary,
+    contentColor: Color = MaterialTheme.colorScheme.onPrimary,
+    shape: Shape = MaterialTheme.shapes.medium,
+    textStyle: TextStyle = MaterialTheme.typography.labelLarge,
+    iconSize: Dp = 20.dp,
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -260,28 +285,28 @@ fun GoogleSignInButton(
             .fillMaxWidth()
             .height(52.dp)
             .testTag("google_sign_in_button"),
-        shape = MaterialTheme.shapes.medium,
+        shape = shape,
         colors = ButtonDefaults.buttonColors(
-            containerColor = MaterialTheme.colorScheme.primary,
-            contentColor = MaterialTheme.colorScheme.onPrimary,
+            containerColor = containerColor,
+            contentColor = contentColor,
         ),
     ) {
         if (isLoading) {
             CircularProgressIndicator(
                 modifier = Modifier.size(22.dp),
-                color = MaterialTheme.colorScheme.onPrimary,
+                color = contentColor,
                 strokeWidth = 2.5.dp,
             )
         } else {
             Icon(
                 imageVector = Icons.Rounded.AccountCircle,
                 contentDescription = null,
-                modifier = Modifier.size(20.dp),
+                modifier = Modifier.size(iconSize),
             )
             Spacer(modifier = Modifier.width(10.dp))
             Text(
                 text = label,
-                style = MaterialTheme.typography.labelLarge,
+                style = textStyle,
             )
         }
     }

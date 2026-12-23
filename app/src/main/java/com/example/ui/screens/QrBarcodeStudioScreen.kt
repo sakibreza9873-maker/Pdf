@@ -1,9 +1,11 @@
 package com.example.ui.screens
 
+import android.Manifest
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
 import androidx.activity.compose.BackHandler
@@ -72,6 +74,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import com.example.core.RuntimeSafetyGuard
 import com.example.data.model.ProcessingPrivacy
@@ -83,6 +86,8 @@ import com.example.engine.ScannedCodeResult
 import com.example.ui.components.EasyShareActionButton
 import com.example.ui.components.EasyShareModalSheet
 import com.example.ui.components.EasySharePayload
+import com.example.ui.components.FullPreviewActionPill
+import com.example.ui.components.FullScreenImagePreviewModal
 import com.example.ui.components.GlassmorphicTopBar
 import com.example.ui.components.PrivacyProcessingBadge
 import com.example.ui.components.RewardedWatchAdPill
@@ -136,7 +141,7 @@ fun QrBarcodeStudioScreen(
 
     DisposableEffect(Unit) {
         onDispose {
-            RuntimeSafetyGuard.sweepStaleTempFilesAsync(context, maxAgeMs = 0L)
+            RuntimeSafetyGuard.sweepStaleTempFilesAsync(context, maxAgeMs = 15L * 60_000L)
         }
     }
 
@@ -186,6 +191,10 @@ fun QrBarcodeStudioScreen(
         }
     }
 
+    val fallbackImagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument(),
+    ) { uri -> if (uri != null) scanUri(uri) }
+
     val photoPicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.PickVisualMedia(),
     ) { uri -> if (uri != null) scanUri(uri) }
@@ -194,6 +203,52 @@ fun QrBarcodeStudioScreen(
         contract = ActivityResultContracts.TakePicture(),
     ) { ok ->
         if (ok && pendingCameraUri != null) scanUri(pendingCameraUri!!)
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) {
+            runCatching {
+                val tmp = FileExportHelper.createTempFile(context, "qr_scan_cam", "jpg")
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", tmp)
+                pendingCameraUri = uri
+                com.example.core.SafePickerLaunchers.launch(
+                    launcher = cameraLauncher,
+                    input = uri,
+                    context = context,
+                    fallbackErrorMessage = "No camera app available. Choose a photo from Gallery instead.",
+                    onError = { errorMessage = it },
+                )
+            }.onFailure { errorMessage = it.localizedMessage ?: "Unable to start camera." }
+        } else {
+            errorMessage = "Camera permission denied. Choose a QR or barcode image from Gallery instead."
+        }
+    }
+
+    fun launchQrCameraScan() {
+        val hasPerm = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
+        if (hasPerm) {
+            runCatching {
+                val tmp = FileExportHelper.createTempFile(context, "qr_scan_cam", "jpg")
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", tmp)
+                pendingCameraUri = uri
+                com.example.core.SafePickerLaunchers.launch(
+                    launcher = cameraLauncher,
+                    input = uri,
+                    context = context,
+                    fallbackErrorMessage = "No camera app available. Choose a photo from Gallery instead.",
+                    onError = { errorMessage = it },
+                )
+            }.onFailure { errorMessage = it.localizedMessage ?: "Unable to start camera." }
+        } else {
+            com.example.core.SafePickerLaunchers.launch(
+                launcher = cameraPermissionLauncher,
+                input = Manifest.permission.CAMERA,
+                context = context,
+                onError = { errorMessage = it },
+            )
+        }
     }
 
     fun ensureExportPng(onReady: (File) -> Unit) {
@@ -334,6 +389,13 @@ fun QrBarcodeStudioScreen(
                         value = inputText,
                         onValueChange = { inputText = it.take(104) },
                         label = { Text(if (format == BarcodeOutputFormat.QR_CODE) "URL, Wi-Fi, UPI or Text (max 104 chars)" else "Code-128 ASCII Text (max 38 chars)") },
+                        trailingIcon = {
+                            com.example.ui.components.VoiceToTextMicButton(
+                                onResult = { spoken -> inputText = spoken.take(104) },
+                                testTag = "qr_content_mic_btn",
+                                prompt = "Speak QR or barcode text…",
+                            )
+                        },
                         singleLine = false,
                         maxLines = 3,
                         modifier = Modifier
@@ -342,6 +404,15 @@ fun QrBarcodeStudioScreen(
                     )
 
                     if (generatedBitmap != null) {
+                        var showGeneratedFullPreview by remember { mutableStateOf(false) }
+                        if (showGeneratedFullPreview) {
+                            FullScreenImagePreviewModal(
+                                title = "Generated ${format.label}",
+                                primaryBitmap = generatedBitmap!!,
+                                subtitleMeta = "${generatedBitmap!!.width} × ${generatedBitmap!!.height} px",
+                                onDismiss = { showGeneratedFullPreview = false },
+                            )
+                        }
                         Surface(
                             shape = StudioGrid.ShapeLg,
                             color = Color.White,
@@ -361,6 +432,13 @@ fun QrBarcodeStudioScreen(
                                     modifier = Modifier
                                         .fillMaxSize()
                                         .padding(StudioGrid.Space16),
+                                )
+                                FullPreviewActionPill(
+                                    onClick = { showGeneratedFullPreview = true },
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(StudioGrid.Space12),
+                                    testTag = "qr_generated_full_preview_btn",
                                 )
                             }
                         }
@@ -430,10 +508,7 @@ fun QrBarcodeStudioScreen(
                                 Button(
                                     onClick = {
                                         rewardedGate.runGatedSelection {
-                                            val tmp = FileExportHelper.createTempFile(context, "qr_scan_cam", "jpg")
-                                            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", tmp)
-                                            pendingCameraUri = uri
-                                            cameraLauncher.launch(uri)
+                                            launchQrCameraScan()
                                         }
                                     },
                                     shape = StudioGrid.ShapeSm,
@@ -457,7 +532,14 @@ fun QrBarcodeStudioScreen(
                                 OutlinedButton(
                                     onClick = {
                                         rewardedGate.runGatedSelection {
-                                            photoPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                                            com.example.core.SafePickerLaunchers.launch(
+                                                launcher = photoPicker,
+                                                input = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                                context = context,
+                                                fallbackErrorMessage = "No image picker available on this device.",
+                                                onError = { errorMessage = it },
+                                                onFallback = { fallbackImagePicker.launch(arrayOf("image/*")) },
+                                            )
                                         }
                                     },
                                     shape = StudioGrid.ShapeSm,
@@ -487,6 +569,15 @@ fun QrBarcodeStudioScreen(
                     }
 
                     if (scannedPreview != null) {
+                        var showScannedFullPreview by remember { mutableStateOf(false) }
+                        if (showScannedFullPreview) {
+                            FullScreenImagePreviewModal(
+                                title = "Scanned Barcode Image",
+                                primaryBitmap = scannedPreview!!,
+                                subtitleMeta = "${scannedPreview!!.width} × ${scannedPreview!!.height} px",
+                                onDismiss = { showScannedFullPreview = false },
+                            )
+                        }
                         Surface(
                             shape = StudioGrid.ShapeMd,
                             border = StudioGlass.cardBorder(),
@@ -494,12 +585,21 @@ fun QrBarcodeStudioScreen(
                                 .fillMaxWidth()
                                 .height(160.dp),
                         ) {
-                            Image(
-                                bitmap = scannedPreview!!.asImageBitmap(),
-                                contentDescription = "Scanned image",
-                                contentScale = ContentScale.Fit,
-                                modifier = Modifier.fillMaxSize(),
-                            )
+                            Box(modifier = Modifier.fillMaxSize()) {
+                                Image(
+                                    bitmap = scannedPreview!!.asImageBitmap(),
+                                    contentDescription = "Scanned image",
+                                    contentScale = ContentScale.Fit,
+                                    modifier = Modifier.fillMaxSize(),
+                                )
+                                FullPreviewActionPill(
+                                    onClick = { showScannedFullPreview = true },
+                                    modifier = Modifier
+                                        .align(Alignment.TopEnd)
+                                        .padding(StudioGrid.Space8),
+                                    testTag = "qr_scanned_full_preview_btn",
+                                )
+                            }
                         }
                     }
 

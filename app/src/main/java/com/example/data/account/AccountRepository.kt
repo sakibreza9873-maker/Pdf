@@ -38,6 +38,7 @@ data class UserAccount(
     val referralCode: String = "",
     val referredByUid: String = "",
     val referredByCode: String = "",
+    val referredByName: String = "",
     val displayName: String = "",
     val email: String = "",
     val photoUrl: String? = null,
@@ -50,8 +51,13 @@ data class UserAccount(
     val planTier: String = "FREE",
     @get:PropertyName("isAdFree") @PropertyName("isAdFree") val adFree: Boolean = false,
     @get:PropertyName("isBlocked") @PropertyName("isBlocked") val blocked: Boolean = false,
+    @get:PropertyName("isCommentBlocked") @PropertyName("isCommentBlocked") val commentBlocked: Boolean = false,
+    @get:PropertyName("referralBlocked") @PropertyName("referralBlocked") val referralBlocked: Boolean = false,
+    val colorTheme: String = "TEAL_PROFESSIONAL",
     val subscriptionExpiresAtMs: Long = 0L,
     val activeSubscriptionId: String = "",
+    val activePlanId: String = "",
+    val activePlanName: String = "",
     val subscriptionCount: Int = 0,
     val walletPendingInr: Double = 0.0,
     val walletAvailableInr: Double = 0.0,
@@ -66,6 +72,7 @@ data class UserAccount(
 ) {
     val isAdFree: Boolean get() = adFree
     val isBlocked: Boolean get() = blocked
+    val isCommentBlocked: Boolean get() = commentBlocked
 }
 
 @Keep
@@ -153,18 +160,36 @@ class AccountRepository(
         )
     }
 
-    private suspend fun allocateUniqueFsqCode(uid: String): String {
+    private fun maskEmailHint(email: String): String {
+        val trimmed = email.trim()
+        val atIdx = trimmed.indexOf('@')
+        if (atIdx <= 1) return trimmed.take(20)
+        val local = trimmed.substring(0, atIdx)
+        val domain = trimmed.substring(atIdx)
+        val visible = local.take(2)
+        return "$visible***$domain".take(40)
+    }
+
+    private suspend fun allocateUniqueFsqCode(
+        uid: String,
+        ownerName: String = "",
+        ownerEmail: String = "",
+    ): String {
+        val safeName = ownerName.trim().take(60)
+        val emailHint = maskEmailHint(ownerEmail)
         repeat(8) {
             val candidate = ReferralStreakEngine.generateFsqCode()
             val ref = db.collection("referralCodes").document(candidate)
             val snap = ref.get().await()
             if (!snap.exists()) {
                 ref.set(
-                    mapOf(
-                        "code" to candidate,
-                        "ownerUid" to uid,
-                        "createdAt" to FieldValue.serverTimestamp(),
-                    ),
+                    buildMap<String, Any> {
+                        put("code", candidate)
+                        put("ownerUid", uid)
+                        if (safeName.isNotEmpty()) put("ownerName", safeName)
+                        if (emailHint.isNotEmpty()) put("ownerEmailHint", emailHint)
+                        put("createdAt", FieldValue.serverTimestamp())
+                    },
                 ).await()
                 return candidate
             }
@@ -172,11 +197,13 @@ class AccountRepository(
         val fallback = "FSQ${uid.filter { it.isLetterOrDigit() }.uppercase().take(8).padEnd(8, '7')}"
         runCatching {
             db.collection("referralCodes").document(fallback).set(
-                mapOf(
-                    "code" to fallback,
-                    "ownerUid" to uid,
-                    "createdAt" to FieldValue.serverTimestamp(),
-                ),
+                buildMap<String, Any> {
+                    put("code", fallback)
+                    put("ownerUid", uid)
+                    if (safeName.isNotEmpty()) put("ownerName", safeName)
+                    if (emailHint.isNotEmpty()) put("ownerEmailHint", emailHint)
+                    put("createdAt", FieldValue.serverTimestamp())
+                },
             ).await()
         }
         return fallback
@@ -185,6 +212,7 @@ class AccountRepository(
     suspend fun ensureAccountExists(
         firebaseUser: FirebaseUser,
         themeMode: String,
+        colorTheme: String = "TEAL_PROFESSIONAL",
         language: String,
         hapticFeedback: Boolean,
         notificationsEnabled: Boolean,
@@ -198,10 +226,10 @@ class AccountRepository(
             check(signedInUid == uid) { "Signed-in user mismatch" }
             val docRef = db.collection("users").document(uid)
             val snap = docRef.get().await()
+            val safeName = (firebaseUser.displayName?.takeIf { it.isNotBlank() } ?: "Fasynq User").take(60)
+            val safeEmail = (firebaseUser.email ?: "").take(120)
             if (!snap.exists()) {
-                val fsqCode = allocateUniqueFsqCode(uid)
-                val safeName = (firebaseUser.displayName?.takeIf { it.isNotBlank() } ?: "Fasynq User").take(60)
-                val safeEmail = (firebaseUser.email ?: "").take(120)
+                val fsqCode = allocateUniqueFsqCode(uid, safeName, safeEmail)
                 val safePhoto = firebaseUser.photoUrl?.toString()?.take(500)
                 val payload = buildMap<String, Any> {
                     put("userId", uid)
@@ -221,6 +249,8 @@ class AccountRepository(
                     put("planTier", "FREE")
                     put("isAdFree", false)
                     put("isBlocked", false)
+                    put("referralBlocked", false)
+                    put("colorTheme", com.example.data.model.AppColorTheme.fromId(colorTheme).id)
                     put("subscriptionExpiresAtMs", 0L)
                     put("activeSubscriptionId", "")
                     put("subscriptionCount", 0)
@@ -239,7 +269,7 @@ class AccountRepository(
             } else {
                 val existingCode = snap.getString("fsqId").orEmpty()
                 if (existingCode.isBlank()) {
-                    val fsqCode = allocateUniqueFsqCode(uid)
+                    val fsqCode = allocateUniqueFsqCode(uid, safeName, safeEmail)
                     docRef.update(
                         mapOf(
                             "fsqId" to fsqCode,
@@ -284,6 +314,7 @@ class AccountRepository(
 
     suspend fun updatePreferences(
         themeMode: String,
+        colorTheme: String = "TEAL_PROFESSIONAL",
         language: String,
         hapticFeedback: Boolean,
         notificationsEnabled: Boolean,
@@ -297,6 +328,7 @@ class AccountRepository(
             db.collection("users").document(verifiedUid).update(
                 mapOf(
                     "themeMode" to (themeMode.takeIf { it in VALID_THEMES } ?: "DARK"),
+                    "colorTheme" to com.example.data.model.AppColorTheme.fromId(colorTheme).id,
                     "language" to (language.takeIf { it in VALID_LANGUAGES } ?: "EN"),
                     "hapticFeedback" to hapticFeedback,
                     "notificationsEnabled" to notificationsEnabled,
@@ -375,7 +407,7 @@ class AccountRepository(
     }
 
     companion object {
-        private val VALID_THEMES = setOf("DARK", "LIGHT", "SYSTEM")
+        private val VALID_THEMES = setOf("DARK", "LIGHT", "AMOLED", "SYSTEM")
         private val VALID_LANGUAGES = setOf("EN", "HI")
         private val VALID_QUALITIES = setOf("LOW", "RECOMMENDED", "HIGH")
         private val VALID_IMG_FORMATS = setOf("PNG", "JPG", "WEBP")

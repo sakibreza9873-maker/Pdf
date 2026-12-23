@@ -198,8 +198,11 @@ fun ImageResizer(
                             onClick = {
                                 triggerHaptic()
                                 rewardedGate.runGatedSelection {
-                                    photoPickerLauncher.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                    com.example.core.SafePickerLaunchers.launch(
+                                        launcher = photoPickerLauncher,
+                                        input = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                        context = context,
+                                        fallbackErrorMessage = "No image picker available on this device.",
                                     )
                                 }
                             },
@@ -226,8 +229,11 @@ fun ImageResizer(
                         onPickImage = {
                             triggerHaptic()
                             rewardedGate.runGatedSelection {
-                                photoPickerLauncher.launch(
-                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                com.example.core.SafePickerLaunchers.launch(
+                                    launcher = photoPickerLauncher,
+                                    input = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                    context = context,
+                                    fallbackErrorMessage = "No image picker available on this device.",
                                 )
                             }
                         },
@@ -627,6 +633,20 @@ private fun ResizerPreviewStageCard(
     }
     val hasResult = uiState.resizedBitmap != null
     val primaryColor = MaterialTheme.colorScheme.primary
+    var showFullPreview by remember { mutableStateOf(false) }
+
+    val primaryFullBmp = uiState.resizedBitmap ?: uiState.sourceBitmap
+    if (showFullPreview && primaryFullBmp != null) {
+        com.example.ui.components.FullScreenImagePreviewModal(
+            title = "Image Resizer · Full Preview",
+            primaryBitmap = primaryFullBmp,
+            originalBitmap = if (uiState.resizedBitmap != null) uiState.sourceBitmap else null,
+            primaryLabel = if (uiState.resizedBitmap != null) "Resized Output" else "Original Photo",
+            originalLabel = "Original Photo",
+            subtitleMeta = "${primaryFullBmp.width} × ${primaryFullBmp.height} px",
+            onDismiss = { showFullPreview = false },
+        )
+    }
 
     Surface(
         modifier = Modifier.fillMaxWidth(),
@@ -643,7 +663,7 @@ private fun ResizerPreviewStageCard(
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(240.dp)
+                    .height(250.dp)
                     .clip(RoundedCornerShape(16.dp))
                     .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)),
                 contentAlignment = Alignment.Center,
@@ -657,7 +677,9 @@ private fun ResizerPreviewStageCard(
                             "Original image preview"
                         },
                         contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize(),
+                        modifier = Modifier
+                            .fillMaxSize()
+                            .clickable { showFullPreview = true },
                     )
                 }
 
@@ -706,6 +728,18 @@ private fun ResizerPreviewStageCard(
                         fontWeight = FontWeight.SemiBold,
                         color = Color.White,
                         modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                    )
+                }
+
+                // Top-right Full Preview pill
+                if (primaryFullBmp != null) {
+                    com.example.ui.components.FullPreviewActionPill(
+                        onClick = { showFullPreview = true },
+                        label = "Full Preview",
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(10.dp),
+                        testTag = "resizer_full_preview_btn",
                     )
                 }
 

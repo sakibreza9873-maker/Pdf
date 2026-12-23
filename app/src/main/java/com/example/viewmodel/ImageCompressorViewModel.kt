@@ -8,11 +8,17 @@ import android.os.Build
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.R
+import com.example.engine.CropAspectPreset
 import com.example.engine.FileExportHelper
 import com.example.engine.ImageProcessingEngine
+import com.example.engine.ImageTransformEngine
+import com.example.engine.NormalizedCropRect
+import com.example.engine.PhotoFilterEngine
+import com.example.engine.PhotoFilterPreset
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -50,6 +56,15 @@ data class ImageCompressorUiState(
     val qualityPercent: Int = 75,
     val targetSizeKb: Int = 250,
     val outputFormat: CompressorOutputFormat = CompressorOutputFormat.JPG,
+    val filterPreset: PhotoFilterPreset = PhotoFilterPreset.ORIGINAL,
+    val brightness: Float = 0f,
+    val rotationDegrees: Int = 0,
+    val flipHorizontal: Boolean = false,
+    val cropAspectPreset: CropAspectPreset = CropAspectPreset.ORIGINAL,
+    val cropRect: NormalizedCropRect = NormalizedCropRect(),
+    val isCropModeActive: Boolean = false,
+    val orientedPreviewBitmap: Bitmap? = null,
+    val croppedPreviewBitmap: Bitmap? = null,
     val isLoadingImage: Boolean = false,
     val isCompressing: Boolean = false,
     val compressionProgress: Float = 0f,
@@ -57,6 +72,7 @@ data class ImageCompressorUiState(
     val compressedFile: File? = null,
     val compressedBitmap: Bitmap? = null,
     val compressedBytes: Long? = null,
+    val estimatedBytes: Long? = null,
     val achievedQuality: Int? = null,
     val outputWidth: Int = 0,
     val outputHeight: Int = 0,
@@ -64,6 +80,31 @@ data class ImageCompressorUiState(
     val saveSuccessMessage: String? = null,
     val errorMessage: String? = null,
 ) {
+    val hasVisualAdjustments: Boolean
+        get() = PhotoFilterEngine.hasAdjustments(filterPreset, brightness)
+
+    val hasTransformAdjustments: Boolean
+        get() = ImageTransformEngine.hasTransform(rotationDegrees, flipHorizontal, cropRect)
+
+    val hasAnyEdits: Boolean
+        get() = hasVisualAdjustments || hasTransformAdjustments
+
+    val previewOutputWidth: Int
+        get() = ImageTransformEngine.computeOutputDimensions(
+            originalWidth,
+            originalHeight,
+            rotationDegrees,
+            cropRect,
+        ).first
+
+    val previewOutputHeight: Int
+        get() = ImageTransformEngine.computeOutputDimensions(
+            originalWidth,
+            originalHeight,
+            rotationDegrees,
+            cropRect,
+        ).second
+
     val savingsPercent: Int?
         get() {
             val after = compressedBytes ?: return null
@@ -84,6 +125,8 @@ class ImageCompressorViewModel : ViewModel() {
     val uiState: StateFlow<ImageCompressorUiState> = _uiState.asStateFlow()
 
     private var activeJob: Job? = null
+    private var estimateJob: Job? = null
+    private var previewJob: Job? = null
 
     fun loadImage(context: Context, uri: Uri) {
         val appContext = context.applicationContext
@@ -110,7 +153,7 @@ class ImageCompressorViewModel : ViewModel() {
                     Triple(bmp, displayName, sizeBytes)
                 }
                 val (bmp, name, bytes) = loaded
-                val suggestedTargetKb = max(60, ((bytes / 1024L) * 0.45f).roundToInt()).coerceIn(60, 1500)
+                val suggestedTargetKb = max(60, ((bytes / 1024L) * 0.45f).roundToInt()).coerceIn(60, 2048)
                 _uiState.update {
                     it.copy(
                         sourceBitmap = bmp,
@@ -119,10 +162,23 @@ class ImageCompressorViewModel : ViewModel() {
                         originalWidth = bmp.width,
                         originalHeight = bmp.height,
                         targetSizeKb = suggestedTargetKb,
+                        filterPreset = PhotoFilterPreset.ORIGINAL,
+                        brightness = 0f,
+                        rotationDegrees = 0,
+                        flipHorizontal = false,
+                        cropAspectPreset = CropAspectPreset.ORIGINAL,
+                        cropRect = NormalizedCropRect(),
+                        isCropModeActive = false,
+                        orientedPreviewBitmap = null,
+                        croppedPreviewBitmap = null,
+                        estimatedBytes = null,
+                        outputWidth = 0,
+                        outputHeight = 0,
                         isLoadingImage = false,
                         errorMessage = null,
                     )
                 }
+                scheduleSizeEstimate()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -169,10 +225,23 @@ class ImageCompressorViewModel : ViewModel() {
                         originalWidth = bmp.width,
                         originalHeight = bmp.height,
                         targetSizeKb = suggestedKb,
+                        filterPreset = PhotoFilterPreset.ORIGINAL,
+                        brightness = 0f,
+                        rotationDegrees = 0,
+                        flipHorizontal = false,
+                        cropAspectPreset = CropAspectPreset.ORIGINAL,
+                        cropRect = NormalizedCropRect(),
+                        isCropModeActive = false,
+                        orientedPreviewBitmap = null,
+                        croppedPreviewBitmap = null,
+                        estimatedBytes = null,
+                        outputWidth = 0,
+                        outputHeight = 0,
                         isLoadingImage = false,
                         errorMessage = null,
                     )
                 }
+                scheduleSizeEstimate()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -188,18 +257,342 @@ class ImageCompressorViewModel : ViewModel() {
 
     fun selectMode(mode: CompressionMode) {
         _uiState.update { it.copy(mode = mode, saveSuccessMessage = null) }
+        scheduleSizeEstimate()
     }
 
     fun updateQualityPercent(percent: Int) {
         _uiState.update { it.copy(qualityPercent = percent.coerceIn(10, 100), saveSuccessMessage = null) }
+        scheduleSizeEstimate()
     }
 
     fun updateTargetSizeKb(kb: Int) {
         _uiState.update { it.copy(targetSizeKb = kb.coerceIn(30, 4096), saveSuccessMessage = null) }
+        scheduleSizeEstimate()
     }
 
     fun selectOutputFormat(format: CompressorOutputFormat) {
         _uiState.update { it.copy(outputFormat = format, saveSuccessMessage = null) }
+        scheduleSizeEstimate()
+    }
+
+    fun selectFilterPreset(preset: PhotoFilterPreset) {
+        _uiState.update {
+            it.copy(
+                filterPreset = preset,
+                compressedFile = null,
+                compressedBitmap = null,
+                compressedBytes = null,
+                achievedQuality = null,
+                outputWidth = 0,
+                outputHeight = 0,
+                saveSuccessMessage = null,
+            )
+        }
+        scheduleSizeEstimate()
+    }
+
+    fun updateBrightness(value: Float) {
+        val clamped = value.coerceIn(-0.5f, 0.5f)
+        _uiState.update {
+            it.copy(
+                brightness = clamped,
+                compressedFile = null,
+                compressedBitmap = null,
+                compressedBytes = null,
+                achievedQuality = null,
+                outputWidth = 0,
+                outputHeight = 0,
+                saveSuccessMessage = null,
+            )
+        }
+        scheduleSizeEstimate()
+    }
+
+    fun resetPhotoEffects() {
+        _uiState.update {
+            it.copy(
+                filterPreset = PhotoFilterPreset.ORIGINAL,
+                brightness = 0f,
+                compressedFile = null,
+                compressedBitmap = null,
+                compressedBytes = null,
+                achievedQuality = null,
+                outputWidth = 0,
+                outputHeight = 0,
+                saveSuccessMessage = null,
+            )
+        }
+        scheduleSizeEstimate()
+    }
+
+    fun rotateLeft() {
+        applyRotationDelta(-90)
+    }
+
+    fun rotateRight() {
+        applyRotationDelta(90)
+    }
+
+    private fun applyRotationDelta(delta: Int) {
+        _uiState.update { state ->
+            val nextRot = ImageTransformEngine.normalizeRotation(state.rotationDegrees + delta)
+            val (rotW, rotH) = ImageTransformEngine.rotatedDimensions(
+                state.originalWidth,
+                state.originalHeight,
+                nextRot,
+            )
+            val nextRatio = state.cropAspectPreset.ratio
+            val (nextPreset, nextCrop) = when {
+                nextRatio != null -> state.cropAspectPreset to ImageTransformEngine.computeAspectCropRect(rotW, rotH, nextRatio)
+                state.cropAspectPreset == CropAspectPreset.FREE -> CropAspectPreset.ORIGINAL to NormalizedCropRect()
+                else -> state.cropAspectPreset to NormalizedCropRect()
+            }
+            state.copy(
+                rotationDegrees = nextRot,
+                cropAspectPreset = nextPreset,
+                cropRect = nextCrop,
+                compressedFile = null,
+                compressedBitmap = null,
+                compressedBytes = null,
+                achievedQuality = null,
+                outputWidth = 0,
+                outputHeight = 0,
+                saveSuccessMessage = null,
+            )
+        }
+        refreshTransformPreviews(immediate = true)
+        scheduleSizeEstimate()
+    }
+
+    fun toggleFlipHorizontal() {
+        _uiState.update { state ->
+            val mirroredCrop = if (state.cropRect.isFullFrame) {
+                state.cropRect
+            } else {
+                NormalizedCropRect(
+                    left = (1f - state.cropRect.right).coerceIn(0f, 1f),
+                    top = state.cropRect.top,
+                    right = (1f - state.cropRect.left).coerceIn(0f, 1f),
+                    bottom = state.cropRect.bottom,
+                )
+            }
+            state.copy(
+                flipHorizontal = !state.flipHorizontal,
+                cropRect = mirroredCrop,
+                compressedFile = null,
+                compressedBitmap = null,
+                compressedBytes = null,
+                achievedQuality = null,
+                outputWidth = 0,
+                outputHeight = 0,
+                saveSuccessMessage = null,
+            )
+        }
+        refreshTransformPreviews(immediate = true)
+        scheduleSizeEstimate()
+    }
+
+    fun selectCropPreset(preset: CropAspectPreset) {
+        _uiState.update { state ->
+            val (rotW, rotH) = ImageTransformEngine.rotatedDimensions(
+                state.originalWidth,
+                state.originalHeight,
+                state.rotationDegrees,
+            )
+            val nextCrop = when {
+                preset == CropAspectPreset.ORIGINAL -> NormalizedCropRect()
+                preset.ratio != null -> ImageTransformEngine.computeAspectCropRect(rotW, rotH, preset.ratio)
+                else -> {
+                    if (state.cropRect.isFullFrame) {
+                        NormalizedCropRect(left = 0.08f, top = 0.08f, right = 0.92f, bottom = 0.92f)
+                    } else {
+                        state.cropRect
+                    }
+                }
+            }
+            state.copy(
+                cropAspectPreset = preset,
+                cropRect = nextCrop,
+                isCropModeActive = preset != CropAspectPreset.ORIGINAL,
+                compressedFile = null,
+                compressedBitmap = null,
+                compressedBytes = null,
+                achievedQuality = null,
+                outputWidth = 0,
+                outputHeight = 0,
+                saveSuccessMessage = null,
+            )
+        }
+        refreshTransformPreviews(immediate = true)
+        scheduleSizeEstimate()
+    }
+
+    fun updateCropRect(rect: NormalizedCropRect) {
+        val clamped = ImageTransformEngine.clampCropRect(rect.left, rect.top, rect.right, rect.bottom)
+        _uiState.update { state ->
+            val nextPreset = if (state.cropAspectPreset == CropAspectPreset.ORIGINAL && !clamped.isFullFrame) {
+                CropAspectPreset.FREE
+            } else {
+                state.cropAspectPreset
+            }
+            state.copy(
+                cropAspectPreset = nextPreset,
+                cropRect = clamped,
+                compressedFile = null,
+                compressedBitmap = null,
+                compressedBytes = null,
+                achievedQuality = null,
+                outputWidth = 0,
+                outputHeight = 0,
+                saveSuccessMessage = null,
+            )
+        }
+        refreshTransformPreviews(immediate = false)
+        scheduleSizeEstimate()
+    }
+
+    fun setCropModeActive(active: Boolean) {
+        _uiState.update { state ->
+            val nextCrop = if (active && state.cropRect.isFullFrame && state.cropAspectPreset == CropAspectPreset.ORIGINAL) {
+                NormalizedCropRect(left = 0.08f, top = 0.08f, right = 0.92f, bottom = 0.92f)
+            } else {
+                state.cropRect
+            }
+            val nextPreset = if (active && state.cropAspectPreset == CropAspectPreset.ORIGINAL) {
+                CropAspectPreset.FREE
+            } else {
+                state.cropAspectPreset
+            }
+            state.copy(
+                isCropModeActive = active,
+                cropAspectPreset = nextPreset,
+                cropRect = nextCrop,
+                compressedFile = if (active) null else state.compressedFile,
+                compressedBitmap = if (active) null else state.compressedBitmap,
+                compressedBytes = if (active) null else state.compressedBytes,
+                achievedQuality = if (active) null else state.achievedQuality,
+                outputWidth = if (active) 0 else state.outputWidth,
+                outputHeight = if (active) 0 else state.outputHeight,
+                saveSuccessMessage = null,
+            )
+        }
+        refreshTransformPreviews(immediate = true)
+        scheduleSizeEstimate()
+    }
+
+    fun resetTransform() {
+        _uiState.update {
+            it.copy(
+                rotationDegrees = 0,
+                flipHorizontal = false,
+                cropAspectPreset = CropAspectPreset.ORIGINAL,
+                cropRect = NormalizedCropRect(),
+                isCropModeActive = false,
+                orientedPreviewBitmap = null,
+                croppedPreviewBitmap = null,
+                compressedFile = null,
+                compressedBitmap = null,
+                compressedBytes = null,
+                achievedQuality = null,
+                outputWidth = 0,
+                outputHeight = 0,
+                saveSuccessMessage = null,
+            )
+        }
+        scheduleSizeEstimate()
+    }
+
+    private fun refreshTransformPreviews(immediate: Boolean) {
+        val snapshot = _uiState.value
+        val source = snapshot.sourceBitmap ?: return
+        previewJob?.cancel()
+        if (!snapshot.hasTransformAdjustments) {
+            _uiState.update { it.copy(orientedPreviewBitmap = null, croppedPreviewBitmap = null) }
+            return
+        }
+        previewJob = viewModelScope.launch {
+            if (!immediate) delay(90L)
+            val (oriented, cropped) = withContext(Dispatchers.Default) {
+                ensureActive()
+                val previewBase = ImageTransformEngine.downscaleForPreview(source, maxEdge = 1080)
+                val orientedBmp = if (snapshot.rotationDegrees != 0 || snapshot.flipHorizontal) {
+                    ImageTransformEngine.applyOrientation(
+                        source = previewBase,
+                        rotationDegrees = snapshot.rotationDegrees,
+                        flipHorizontal = snapshot.flipHorizontal,
+                    )
+                } else {
+                    null
+                }
+                ensureActive()
+                val baseForCrop = orientedBmp ?: previewBase
+                val croppedBmp = if (!snapshot.cropRect.isFullFrame) {
+                    val px = ImageTransformEngine.computePixelCropRect(
+                        baseForCrop.width,
+                        baseForCrop.height,
+                        snapshot.cropRect,
+                    )
+                    Bitmap.createBitmap(baseForCrop, px[0], px[1], px[2], px[3])
+                } else {
+                    null
+                }
+                orientedBmp to croppedBmp
+            }
+            _uiState.update {
+                it.copy(
+                    orientedPreviewBitmap = oriented,
+                    croppedPreviewBitmap = cropped,
+                )
+            }
+        }
+    }
+
+    private fun buildEditedFullResBitmap(source: Bitmap, snapshot: ImageCompressorUiState): Bitmap {
+        val transformed = if (snapshot.hasTransformAdjustments) {
+            ImageTransformEngine.applyTransform(
+                source = source,
+                rotationDegrees = snapshot.rotationDegrees,
+                flipHorizontal = snapshot.flipHorizontal,
+                cropRect = snapshot.cropRect,
+            )
+        } else {
+            source
+        }
+        val needsFilter = PhotoFilterEngine.hasAdjustments(snapshot.filterPreset, snapshot.brightness)
+        if (!needsFilter) return transformed
+        return try {
+            PhotoFilterEngine.applyToBitmap(
+                source = transformed,
+                preset = snapshot.filterPreset,
+                brightness = snapshot.brightness,
+            )
+        } finally {
+            if (transformed !== source) transformed.recycle()
+        }
+    }
+
+    private fun scheduleSizeEstimate() {
+        val snapshot = _uiState.value
+        val source = snapshot.sourceBitmap ?: return
+        if (snapshot.mode == CompressionMode.TARGET_SIZE_KB) {
+            _uiState.update { it.copy(estimatedBytes = snapshot.targetSizeKb * 1024L) }
+            return
+        }
+        estimateJob?.cancel()
+        estimateJob = viewModelScope.launch {
+            delay(160L)
+            val est = withContext(Dispatchers.Default) {
+                ensureActive()
+                val targetBmp = buildEditedFullResBitmap(source, snapshot)
+                try {
+                    ensureActive()
+                    estimateEncodedBytes(targetBmp, snapshot.outputFormat, snapshot.qualityPercent)
+                } finally {
+                    if (targetBmp !== source) targetBmp.recycle()
+                }
+            }
+            _uiState.update { it.copy(estimatedBytes = est) }
+        }
     }
 
     fun cancelCompression() {
@@ -222,6 +615,7 @@ class ImageCompressorViewModel : ViewModel() {
         activeJob?.cancel()
         _uiState.update {
             it.copy(
+                isCropModeActive = false,
                 isCompressing = true,
                 compressionProgress = 0.12f,
                 statusMessage = "Preparing on-device compression…",
@@ -235,27 +629,43 @@ class ImageCompressorViewModel : ViewModel() {
                 val result = withContext(Dispatchers.Default) {
                     ensureActive()
                     val format = snapshot.outputFormat
-                    val encodedResult = when (snapshot.mode) {
-                        CompressionMode.QUALITY_PERCENT -> {
-                            updateProgress(0.45f, "Encoding ${format.label} at ${snapshot.qualityPercent}% quality…")
-                            val bytes = encodeToByteArray(source, format, snapshot.qualityPercent)
-                            ensureActive()
-                            EncodedPayload(
-                                bytes = bytes,
-                                quality = snapshot.qualityPercent,
-                                width = source.width,
-                                height = source.height,
-                            )
+                    val workingSource = if (snapshot.hasAnyEdits) {
+                        val stepLabel = when {
+                            snapshot.hasTransformAdjustments && snapshot.hasVisualAdjustments ->
+                                "Applying crop, rotation & photo effects…"
+                            snapshot.hasTransformAdjustments -> "Applying crop & rotation…"
+                            else -> "Applying photo filter & brightness…"
                         }
+                        updateProgress(0.22f, stepLabel)
+                        buildEditedFullResBitmap(source, snapshot)
+                    } else {
+                        source
+                    }
+                    val encodedResult = try {
+                        when (snapshot.mode) {
+                            CompressionMode.QUALITY_PERCENT -> {
+                                updateProgress(0.45f, "Encoding ${format.label} at ${snapshot.qualityPercent}% quality…")
+                                val bytes = encodeToByteArray(workingSource, format, snapshot.qualityPercent)
+                                ensureActive()
+                                EncodedPayload(
+                                    bytes = bytes,
+                                    quality = snapshot.qualityPercent,
+                                    width = workingSource.width,
+                                    height = workingSource.height,
+                                )
+                            }
 
-                        CompressionMode.TARGET_SIZE_KB -> {
-                            compressToTargetKilobytes(
-                                source = source,
-                                format = format,
-                                targetBytes = snapshot.targetSizeKb * 1024L,
-                                onStep = { prog, msg -> updateProgress(prog, msg) },
-                            )
+                            CompressionMode.TARGET_SIZE_KB -> {
+                                compressToTargetKilobytes(
+                                    source = workingSource,
+                                    format = format,
+                                    targetBytes = snapshot.targetSizeKb * 1024L,
+                                    onStep = { prog, msg -> updateProgress(prog, msg) },
+                                )
+                            }
                         }
+                    } finally {
+                        if (workingSource !== source) workingSource.recycle()
                     }
 
                     ensureActive()
@@ -478,6 +888,8 @@ class ImageCompressorViewModel : ViewModel() {
 
     override fun onCleared() {
         activeJob?.cancel()
+        estimateJob?.cancel()
+        previewJob?.cancel()
         super.onCleared()
     }
 

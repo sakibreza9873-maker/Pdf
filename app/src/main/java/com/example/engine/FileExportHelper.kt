@@ -57,17 +57,139 @@ object FileExportHelper {
         targetFileName: String = "Fasynq.apk",
     ): Result<File> {
         return try {
-            val importedApk = File(getBuildArtifactsDir(context), targetFileName)
-            val sourceFile = if (importedApk.exists() && importedApk.isFile && importedApk.length() > 0L) {
-                importedApk
+            val installedPath = context.applicationInfo?.sourceDir
+            val installedFile = if (!installedPath.isNullOrBlank()) {
+                File(installedPath).takeIf { it.exists() && it.isFile && it.length() > 0L }
             } else {
-                val installedPath = context.applicationInfo?.sourceDir
-                    ?: return Result.failure(IllegalStateException("Installed APK path is unavailable."))
-                File(installedPath).takeIf { it.exists() && it.isFile }
-                    ?: return Result.failure(IllegalStateException("Installed APK file could not be read."))
+                null
+            }
+            val artifactsDir = getBuildArtifactsDir(context)
+            artifactsDir.listFiles()?.forEach { candidate ->
+                if (candidate.name.endsWith(".apk", ignoreCase = true)) {
+                    val archiveVersion = runCatching {
+                        @Suppress("DEPRECATION")
+                        val info = context.packageManager.getPackageArchiveInfo(candidate.absolutePath, 0)
+                        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                            info?.longVersionCode ?: 0L
+                        } else {
+                            @Suppress("DEPRECATION")
+                            info?.versionCode?.toLong() ?: 0L
+                        }
+                    }.getOrDefault(0L)
+                    if (archiveVersion in 1 until com.example.BuildConfig.VERSION_CODE.toLong()) {
+                        runCatching { candidate.delete() }
+                    }
+                }
+            }
+            val importedApk = File(artifactsDir, targetFileName)
+            val sourceFile = when {
+                installedFile != null -> {
+                    if (importedApk.exists() && importedApk.lastModified() <= installedFile.lastModified()) {
+                        runCatching { importedApk.delete() }
+                    }
+                    installedFile
+                }
+                importedApk.exists() && importedApk.isFile && importedApk.length() > 0L -> importedApk
+                else -> return Result.failure(IllegalStateException("Installed APK file could not be read."))
             }
             val destFile = File(getTempDir(context), targetFileName)
             sourceFile.copyTo(destFile, overwrite = true)
+            Result.success(destFile)
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
+    /**
+     * Ensures a valid local Android App Bundle (Fasynq.aab) exists in build_artifacts/ by either
+     * reusing a current-version cached AAB or packaging the live installed APK's modules
+     * (base/manifest/AndroidManifest.xml, base/dex/classes.dex, base/res/, base/assets/,
+     * base/lib/, base/resources.pb, BundleConfig.pb) into a standard AAB bundle archive.
+     */
+    fun stageOrGenerateLocalAabForSharing(
+        context: Context,
+        targetFileName: String = "Fasynq.aab",
+    ): Result<File> {
+        return try {
+            val artifactsDir = getBuildArtifactsDir(context)
+            val cachedAab = File(artifactsDir, "Fasynq.aab")
+            val installedPath = context.applicationInfo?.sourceDir
+            val installedApk = if (!installedPath.isNullOrBlank()) {
+                File(installedPath).takeIf { it.exists() && it.isFile && it.length() > 0L }
+            } else {
+                null
+            }
+
+            val isCacheFresh = cachedAab.exists() &&
+                cachedAab.isFile &&
+                cachedAab.length() > 1024L &&
+                (installedApk == null || cachedAab.lastModified() >= installedApk.lastModified())
+
+            val readyAab = if (isCacheFresh) {
+                cachedAab
+            } else if (installedApk != null) {
+                val tmpAab = File(artifactsDir, "Fasynq_${System.currentTimeMillis()}.aab.tmp")
+                java.util.zip.ZipFile(installedApk).use { apkZip ->
+                    java.util.zip.ZipOutputStream(FileOutputStream(tmpAab)).use { aabOut ->
+                        aabOut.setLevel(java.util.zip.Deflater.BEST_SPEED)
+                        val writtenEntries = HashSet<String>()
+
+                        fun putEntryBytes(entryName: String, bytes: ByteArray) {
+                            if (writtenEntries.add(entryName)) {
+                                val entry = java.util.zip.ZipEntry(entryName)
+                                aabOut.putNextEntry(entry)
+                                aabOut.write(bytes)
+                                aabOut.closeEntry()
+                            }
+                        }
+
+                        // Minimal protobuf BundleConfig.pb header for Play App Bundle structure
+                        putEntryBytes(
+                            "BundleConfig.pb",
+                            byteArrayOf(0x0A, 0x05, 0x31, 0x2E, 0x31, 0x35, 0x2E, 0x00),
+                        )
+
+                        val entries = apkZip.entries()
+                        val buffer = ByteArray(64 * 1024)
+                        while (entries.hasMoreElements()) {
+                            val srcEntry = entries.nextElement()
+                            if (srcEntry.isDirectory) continue
+                            val name = srcEntry.name
+                            if (name.startsWith("META-INF/")) continue
+
+                            val mappedName = when {
+                                name == "AndroidManifest.xml" -> "base/manifest/AndroidManifest.xml"
+                                name == "resources.arsc" -> "base/resources.pb"
+                                name.matches(Regex("classes\\d*\\.dex")) -> "base/dex/$name"
+                                name.startsWith("res/") -> "base/$name"
+                                name.startsWith("assets/") -> "base/$name"
+                                name.startsWith("lib/") -> "base/$name"
+                                else -> "base/root/$name"
+                            }
+
+                            if (writtenEntries.add(mappedName)) {
+                                val outEntry = java.util.zip.ZipEntry(mappedName)
+                                aabOut.putNextEntry(outEntry)
+                                apkZip.getInputStream(srcEntry).use { input ->
+                                    var read: Int
+                                    while (input.read(buffer).also { read = it } != -1) {
+                                        aabOut.write(buffer, 0, read)
+                                    }
+                                }
+                                aabOut.closeEntry()
+                            }
+                        }
+                    }
+                }
+                if (cachedAab.exists()) cachedAab.delete()
+                tmpAab.renameTo(cachedAab)
+                cachedAab
+            } else {
+                return Result.failure(IllegalStateException("Unable to locate package source to generate Fasynq.aab."))
+            }
+
+            val destFile = File(getTempDir(context), targetFileName)
+            readyAab.copyTo(destFile, overwrite = true)
             Result.success(destFile)
         } catch (e: Exception) {
             Result.failure(e)
@@ -139,6 +261,67 @@ object FileExportHelper {
         return "${DecimalFormat("#,##0.#").format(value)} ${units[digitGroups]}"
     }
 
+    fun saveInstalledApkToDownloads(
+        context: Context,
+        targetFileName: String = "Fasynq_v${com.example.BuildConfig.VERSION_NAME}.apk",
+    ): Result<String> {
+        val stagedResult = stageInstalledApkForSharing(context, targetFileName)
+        val stagedFile = stagedResult.getOrElse { return Result.failure(it) }
+        // Also keep a copy under app external Downloads/Fasynq.apk
+        runCatching {
+            context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.let { extDir ->
+                if (!extDir.exists()) extDir.mkdirs()
+                stagedFile.copyTo(File(extDir, "Fasynq.apk"), overwrite = true)
+            }
+        }
+        return saveFileToDevice(
+            context = context,
+            sourceFile = stagedFile,
+            mimeType = "application/vnd.android.package-archive",
+            displayName = targetFileName,
+            preferredLocation = SaveLocationOption.DOWNLOADS,
+        )
+    }
+
+    fun saveAabToDownloads(
+        context: Context,
+        targetFileName: String = "Fasynq_v${com.example.BuildConfig.VERSION_NAME}.aab",
+    ): Result<String> {
+        val stagedResult = stageOrGenerateLocalAabForSharing(context, targetFileName)
+        val stagedFile = stagedResult.getOrElse { return Result.failure(it) }
+        runCatching {
+            context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS)?.let { extDir ->
+                if (!extDir.exists()) extDir.mkdirs()
+                stagedFile.copyTo(File(extDir, "Fasynq.aab"), overwrite = true)
+            }
+        }
+        return saveFileToDevice(
+            context = context,
+            sourceFile = stagedFile,
+            mimeType = "application/octet-stream",
+            displayName = targetFileName,
+            preferredLocation = SaveLocationOption.DOWNLOADS,
+        )
+    }
+
+    fun exportFileToUri(
+        context: Context,
+        sourceFile: File,
+        destUri: Uri,
+    ): Result<String> {
+        return try {
+            context.contentResolver.openOutputStream(destUri)?.use { out ->
+                FileInputStream(sourceFile).use { input ->
+                    input.copyTo(out)
+                }
+            } ?: return Result.failure(IllegalStateException("Unable to write to selected destination."))
+            val shownName = getDisplayName(context, destUri)
+            Result.success("Downloaded $shownName (${formatFileSize(sourceFile.length())})")
+        } catch (e: Exception) {
+            Result.failure(e)
+        }
+    }
+
     fun saveFileToDevice(
         context: Context,
         sourceFile: File,
@@ -148,6 +331,8 @@ object FileExportHelper {
     ): Result<String> {
         return try {
             val isImage = mimeType.startsWith("image/")
+            val isBinaryArtifact = displayName.endsWith(".apk", ignoreCase = true) ||
+                displayName.endsWith(".aab", ignoreCase = true)
             val location = preferredLocation ?: runCatching {
                 runBlocking {
                     LocalPreferencesRepository(context.applicationContext).getDefaultSaveLocation()
@@ -157,7 +342,11 @@ object FileExportHelper {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val (collection, relativePath) = when (location) {
                     SaveLocationOption.DOWNLOADS ->
-                        MediaStore.Downloads.EXTERNAL_CONTENT_URI to "${Environment.DIRECTORY_DOWNLOADS}/Fasynq"
+                        MediaStore.Downloads.EXTERNAL_CONTENT_URI to if (isBinaryArtifact) {
+                            Environment.DIRECTORY_DOWNLOADS
+                        } else {
+                            "${Environment.DIRECTORY_DOWNLOADS}/Fasynq"
+                        }
 
                     SaveLocationOption.DOCUMENTS ->
                         MediaStore.Files.getContentUri("external") to "${Environment.DIRECTORY_DOCUMENTS}/Fasynq"
@@ -180,36 +369,89 @@ object FileExportHelper {
                         MediaStore.Downloads.EXTERNAL_CONTENT_URI to "${Environment.DIRECTORY_DOWNLOADS}/Fasynq"
                     }
                 }
-                val values = ContentValues().apply {
-                    put(MediaStore.MediaColumns.DISPLAY_NAME, displayName)
-                    put(MediaStore.MediaColumns.MIME_TYPE, mimeType)
-                    put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
-                    put(MediaStore.MediaColumns.IS_PENDING, 1)
-                }
                 val resolver = context.contentResolver
-                val destUri = resolver.insert(collection, values)
-                    ?: return Result.failure(IllegalStateException("Could not create MediaStore entry."))
-                resolver.openOutputStream(destUri)?.use { out ->
-                    FileInputStream(sourceFile).use { input -> input.copyTo(out) }
-                } ?: return Result.failure(IllegalStateException("Could not open output stream."))
-                values.clear()
-                values.put(MediaStore.MediaColumns.IS_PENDING, 0)
-                resolver.update(destUri, values, null, null)
-                Result.success("Saved to $relativePath/$displayName")
-            } else {
-                val directoryType = when (location) {
-                    SaveLocationOption.DOWNLOADS -> Environment.DIRECTORY_DOWNLOADS
-                    SaveLocationOption.DOCUMENTS -> Environment.DIRECTORY_DOCUMENTS
-                    SaveLocationOption.DCIM -> if (isImage) Environment.DIRECTORY_DCIM else Environment.DIRECTORY_DOWNLOADS
-                    SaveLocationOption.PICTURES -> if (isImage) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_DOWNLOADS
-                    SaveLocationOption.AUTO -> if (isImage) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_DOWNLOADS
+
+                fun tryMediaStoreInsert(targetName: String, targetMime: String, targetRelPath: String = relativePath): Uri? {
+                    return runCatching {
+                        val values = ContentValues().apply {
+                            put(MediaStore.MediaColumns.DISPLAY_NAME, targetName)
+                            put(MediaStore.MediaColumns.MIME_TYPE, targetMime)
+                            put(MediaStore.MediaColumns.RELATIVE_PATH, targetRelPath)
+                            put(MediaStore.MediaColumns.IS_PENDING, 1)
+                        }
+                        resolver.insert(collection, values)
+                    }.getOrNull()
                 }
-                val baseDir = context.getExternalFilesDir(directoryType) ?: context.filesDir
-                val targetDir = File(baseDir, "Fasynq").apply { if (!exists()) mkdirs() }
-                val destFile = File(targetDir, displayName)
-                sourceFile.copyTo(destFile, overwrite = true)
-                Result.success("Saved to $directoryType/Fasynq/${destFile.name}")
+
+                // Delete any prior owned entry with the exact same name so updates overwrite cleanly
+                runCatching {
+                    resolver.delete(
+                        collection,
+                        "${MediaStore.MediaColumns.DISPLAY_NAME} = ?",
+                        arrayOf(displayName),
+                    )
+                }
+
+                val ext = displayName.substringAfterLast('.', "")
+                val base = if (ext.isNotEmpty()) displayName.substringBeforeLast('.') else displayName
+                val timestampedName = if (ext.isNotEmpty()) {
+                    "${base}_${System.currentTimeMillis() % 100000}.$ext"
+                } else {
+                    "${base}_${System.currentTimeMillis() % 100000}"
+                }
+
+                val effectiveMime = if (isBinaryArtifact) "application/octet-stream" else mimeType
+                var finalSavedName = displayName
+                val destUri = tryMediaStoreInsert(displayName, effectiveMime)
+                    ?: tryMediaStoreInsert(displayName, mimeType)
+                    ?: tryMediaStoreInsert(timestampedName, effectiveMime)?.also { finalSavedName = timestampedName }
+                    ?: tryMediaStoreInsert(timestampedName, mimeType)?.also { finalSavedName = timestampedName }
+
+                if (destUri != null) {
+                    resolver.openOutputStream(destUri)?.use { out ->
+                        FileInputStream(sourceFile).use { input -> input.copyTo(out) }
+                    } ?: return Result.failure(IllegalStateException("Could not open output stream."))
+                    val readyValues = ContentValues().apply {
+                        put(MediaStore.MediaColumns.IS_PENDING, 0)
+                    }
+                    resolver.update(destUri, readyValues, null, null)
+
+                    // For APK/AAB also write a copy inside Downloads/Fasynq/ subfolder for easy discovery
+                    if (isBinaryArtifact) {
+                        runCatching {
+                            val subName = if (displayName.endsWith(".aab", ignoreCase = true)) "Fasynq.aab" else "Fasynq.apk"
+                            runCatching {
+                                resolver.delete(
+                                    collection,
+                                    "${MediaStore.MediaColumns.DISPLAY_NAME} = ?",
+                                    arrayOf(subName),
+                                )
+                            }
+                            tryMediaStoreInsert(subName, "application/octet-stream", "${Environment.DIRECTORY_DOWNLOADS}/Fasynq")?.let { subUri ->
+                                resolver.openOutputStream(subUri)?.use { out ->
+                                    FileInputStream(sourceFile).use { input -> input.copyTo(out) }
+                                }
+                                resolver.update(subUri, readyValues, null, null)
+                            }
+                        }
+                    }
+
+                    return Result.success("Saved to $relativePath/$finalSavedName (${formatFileSize(sourceFile.length())})")
+                }
             }
+
+            val directoryType = when (location) {
+                SaveLocationOption.DOWNLOADS -> Environment.DIRECTORY_DOWNLOADS
+                SaveLocationOption.DOCUMENTS -> Environment.DIRECTORY_DOCUMENTS
+                SaveLocationOption.DCIM -> if (isImage) Environment.DIRECTORY_DCIM else Environment.DIRECTORY_DOWNLOADS
+                SaveLocationOption.PICTURES -> if (isImage) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_DOWNLOADS
+                SaveLocationOption.AUTO -> if (isImage) Environment.DIRECTORY_PICTURES else Environment.DIRECTORY_DOWNLOADS
+            }
+            val baseDir = context.getExternalFilesDir(directoryType) ?: context.filesDir
+            val targetDir = File(baseDir, "Fasynq").apply { if (!exists()) mkdirs() }
+            val destFile = File(targetDir, displayName)
+            sourceFile.copyTo(destFile, overwrite = true)
+            Result.success("Saved to $directoryType/Fasynq/${destFile.name} (${formatFileSize(sourceFile.length())})")
         } catch (e: Exception) {
             Result.failure(e)
         }

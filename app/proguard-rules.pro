@@ -4,15 +4,14 @@
 
 -keepattributes SourceFile,LineNumberTable
 -keepattributes Signature,InnerClasses,EnclosingMethod,*Annotation*
-# Keep readable class/method names while still shrinking unused code & resources (~7 MB APK)
-# for Google Play Protect transparency and reliable Credential Manager / Razorpay reflection.
+# Keep readable class/method names and disable aggressive bytecode inlining (-dontoptimize)
+# so Razorpay/Credential Manager stay 100% intact and proguard.map stays tiny for clean AAB downloads.
 -dontobfuscate
+-dontoptimize
 
-# Strip verbose debug/info logs in release builds for smaller DEX & runtime security
+# Keep readable runtime diagnostics logs (Log.d/i/w/e); strip only verbose trace logs
 -assumenosideeffects class android.util.Log {
     public static int v(...);
-    public static int d(...);
-    public static int i(...);
 }
 
 # ---------------------------------------------------------------------------
@@ -31,6 +30,9 @@
 -keep class com.example.data.referral.** { *; }
 -keep class com.android.billingclient.api.** { *; }
 -keep class com.razorpay.** { *; }
+-keep class com.razorpay.**.R$* { *; }
+-keep class org.json.** { *; }
+-keepattributes JavascriptInterface
 -keepclassmembers class * implements com.razorpay.PaymentResultListener {
     public void onPaymentSuccess(java.lang.String);
     public void onPaymentError(int, java.lang.String);

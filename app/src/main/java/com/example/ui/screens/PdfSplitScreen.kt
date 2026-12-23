@@ -57,9 +57,13 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -79,6 +83,8 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.R
 import com.example.data.model.ProcessingPrivacy
 import com.example.engine.FileExportHelper
+import com.example.ui.components.FullPreviewActionPill
+import com.example.ui.components.FullScreenImagePreviewModal
 import com.example.ui.components.GlassmorphicTopBar
 import com.example.ui.components.PrivacyProcessingBadge
 import com.example.ui.components.RewardedWatchAdPill
@@ -193,7 +199,12 @@ fun PdfSplitScreen(
                             onClick = {
                                 haptics.performButtonPress()
                                 rewardedGate.runGatedSelection {
-                                    pdfPicker.launch(arrayOf("application/pdf"))
+                                    com.example.core.SafePickerLaunchers.launch(
+                                        launcher = pdfPicker,
+                                        input = arrayOf("application/pdf"),
+                                        context = context,
+                                        fallbackErrorMessage = "No PDF picker available on this device.",
+                                    )
                                 }
                             },
                             shape = RoundedCornerShape(12.dp),
@@ -222,7 +233,12 @@ fun PdfSplitScreen(
                         onSelectPdf = {
                             haptics.performButtonPress()
                             rewardedGate.runGatedSelection {
-                                pdfPicker.launch(arrayOf("application/pdf"))
+                                com.example.core.SafePickerLaunchers.launch(
+                                    launcher = pdfPicker,
+                                    input = arrayOf("application/pdf"),
+                                    context = context,
+                                    fallbackErrorMessage = "No PDF picker available on this device.",
+                                )
                             }
                         },
                         onLoadSample = {
@@ -371,6 +387,82 @@ fun PdfSplitScreen(
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.SemiBold,
                             )
+                        }
+                    }
+
+                    if (selectedCount >= 1) {
+                        OutlinedButton(
+                            onClick = {
+                                haptics.performButtonPress()
+                                splitViewModel.extractCombinedSelectedPdf(
+                                    context = context,
+                                    onCompleteHaptic = haptics::performProcessingComplete,
+                                    onErrorHaptic = haptics::performError,
+                                )
+                            },
+                            enabled = uiState.canSplit,
+                            shape = RoundedCornerShape(14.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(48.dp)
+                                .testTag("pdf_split_combined_btn"),
+                        ) {
+                            Icon(Icons.Rounded.PictureAsPdf, null, Modifier.size(18.dp))
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "Extract & Save Selected ($selectedCount) as 1 Combined PDF",
+                                style = MaterialTheme.typography.labelLarge,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+
+                    if (uiState.combinedPdfFile != null && uiState.combinedSavedBanner != null) {
+                        Surface(
+                            shape = RoundedCornerShape(16.dp),
+                            color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f),
+                            border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("pdf_split_combined_result_banner"),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.primary)
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = uiState.combinedPdfFile!!.name,
+                                        style = MaterialTheme.typography.labelLarge,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = uiState.combinedSavedBanner!!,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                IconButton(
+                                    onClick = {
+                                        FileExportHelper.shareFile(
+                                            context = context,
+                                            file = uiState.combinedPdfFile!!,
+                                            mimeType = "application/pdf",
+                                            chooserTitle = "Share Combined PDF",
+                                        )
+                                    },
+                                    modifier = Modifier.testTag("pdf_split_combined_share_btn"),
+                                ) {
+                                    Icon(Icons.Rounded.Share, contentDescription = "Share Combined PDF")
+                                }
+                            }
                         }
                     }
 
@@ -712,6 +804,21 @@ private fun VisualPagePickerCard(
     uiState: PdfSplitUiState,
     onTogglePage: (Int) -> Unit,
 ) {
+    var inspectedPage by remember { mutableStateOf<SplitPageItem?>(null) }
+    val activePreviewItem = inspectedPage
+    if (activePreviewItem?.previewBitmap != null) {
+        FullScreenImagePreviewModal(
+            title = "PDF Page ${activePreviewItem.pageNumber} Preview",
+            primaryBitmap = activePreviewItem.previewBitmap,
+            subtitleMeta = "${uiState.totalPageCount} pages · ${activePreviewItem.previewBitmap.width} × ${activePreviewItem.previewBitmap.height} px",
+            onDismiss = { inspectedPage = null },
+        )
+    }
+
+    val firstInspectable = uiState.pageThumbnails.firstOrNull {
+        it.pageNumber in uiState.selectedPages && it.previewBitmap != null
+    } ?: uiState.pageThumbnails.firstOrNull { it.previewBitmap != null }
+
     Surface(
         modifier = Modifier.fillMaxWidth(),
         shape = RoundedCornerShape(20.dp),
@@ -724,12 +831,25 @@ private fun VisualPagePickerCard(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            Text(
-                text = stringResource(R.string.pdf_split_pick_pages_title),
-                style = MaterialTheme.typography.titleSmall,
-                fontWeight = FontWeight.SemiBold,
-                color = MaterialTheme.colorScheme.onSurface,
-            )
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    text = stringResource(R.string.pdf_split_pick_pages_title),
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.SemiBold,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    modifier = Modifier.weight(1f),
+                )
+                if (firstInspectable != null) {
+                    FullPreviewActionPill(
+                        onClick = { inspectedPage = firstInspectable },
+                        testTag = "pdf_split_full_preview_btn",
+                    )
+                }
+            }
 
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 val columns = when {
@@ -751,6 +871,7 @@ private fun VisualPagePickerCard(
                                     item = item,
                                     isSelected = selected,
                                     onClick = { onTogglePage(item.pageNumber) },
+                                    onFullPreview = item.previewBitmap?.let { { inspectedPage = item } },
                                     modifier = Modifier
                                         .weight(1f)
                                         .testTag("pdf_split_page_tile_${item.pageNumber}"),
@@ -772,6 +893,7 @@ private fun SplitPageThumbnailTile(
     item: SplitPageItem,
     isSelected: Boolean,
     onClick: () -> Unit,
+    onFullPreview: (() -> Unit)? = null,
     modifier: Modifier = Modifier,
 ) {
     val primary = MaterialTheme.colorScheme.primary
@@ -848,6 +970,27 @@ private fun SplitPageThumbnailTile(
                         tint = Color.White,
                         modifier = Modifier.size(16.dp),
                     )
+                }
+
+                if (onFullPreview != null) {
+                    Box(
+                        modifier = Modifier
+                            .align(Alignment.BottomEnd)
+                            .padding(4.dp)
+                            .size(28.dp)
+                            .clip(CircleShape)
+                            .background(Color.Black.copy(alpha = 0.65f))
+                            .clickable(onClick = onFullPreview)
+                            .testTag("pdf_split_tile_preview_${item.pageNumber}"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.Fullscreen,
+                            contentDescription = "Full Preview page ${item.pageNumber}",
+                            tint = Color.White,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                 }
             }
 
@@ -1022,6 +1165,34 @@ private fun ExtractedFilesResultCard(
             }
 
             // Individual Extracted Page Rows
+            var previewExtracted by remember { mutableStateOf<ExtractedPdfFile?>(null) }
+            val activeExt = previewExtracted
+            if (activeExt?.previewBitmap != null) {
+                FullScreenImagePreviewModal(
+                    title = activeExt.displayName,
+                    primaryBitmap = activeExt.previewBitmap,
+                    subtitleMeta = "Page ${activeExt.pageNumber} · ${FileExportHelper.formatFileSize(activeExt.sizeBytes)}",
+                    onDismiss = { previewExtracted = null },
+                )
+            }
+            val firstExtractedPreview = uiState.extractedFiles.firstOrNull { it.previewBitmap != null }
+            if (firstExtractedPreview != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Extracted Pages (${uiState.extractedFiles.size})",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FullPreviewActionPill(
+                        onClick = { previewExtracted = firstExtractedPreview },
+                        testTag = "pdf_split_extracted_full_preview_btn",
+                    )
+                }
+            }
             uiState.extractedFiles.forEach { item ->
                 ExtractedPageFileRow(
                     item = item,
@@ -1029,6 +1200,7 @@ private fun ExtractedFilesResultCard(
                     onSave = { onSaveSingle(item.pageNumber) },
                     onShare = { onShareSingle(item) },
                     onPrint = { onPrintSingle(item) },
+                    onPreview = item.previewBitmap?.let { { previewExtracted = item } },
                 )
             }
         }
@@ -1042,6 +1214,7 @@ private fun ExtractedPageFileRow(
     onSave: () -> Unit,
     onShare: () -> Unit,
     onPrint: () -> Unit,
+    onPreview: (() -> Unit)? = null,
 ) {
     Surface(
         modifier = Modifier
@@ -1070,7 +1243,8 @@ private fun ExtractedPageFileRow(
                     .width(42.dp)
                     .height(54.dp)
                     .clip(RoundedCornerShape(8.dp))
-                    .background(Color.White),
+                    .background(Color.White)
+                    .then(if (onPreview != null) Modifier.clickable(onClick = onPreview) else Modifier),
                 contentAlignment = Alignment.Center,
             ) {
                 if (item.previewBitmap != null) {

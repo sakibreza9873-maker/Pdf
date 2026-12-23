@@ -6,13 +6,18 @@ import androidx.room.Room
 import androidx.room.RoomDatabase
 
 @Database(
-    entities = [RecentProcessedImageEntity::class],
-    version = 2,
+    entities = [
+        RecentProcessedImageEntity::class,
+        QueuedUserActivityEntity::class,
+    ],
+    version = 3,
     exportSchema = false,
 )
 abstract class EveryToolLocalDatabase : RoomDatabase() {
 
     abstract fun recentProcessedImageDao(): RecentProcessedImageDao
+
+    abstract fun queuedUserActivityDao(): QueuedUserActivityDao
 
     companion object {
         @Volatile

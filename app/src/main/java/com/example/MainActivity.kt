@@ -2,18 +2,24 @@ package com.example
 
 import android.content.Intent
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.LocalActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.Crossfade
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -26,7 +32,10 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBars
 import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
+import kotlin.math.roundToInt
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.BookmarkAdded
 import androidx.compose.material.icons.rounded.BookmarkRemove
@@ -40,6 +49,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveable
@@ -52,6 +62,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.createSavedStateHandle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
@@ -66,6 +77,7 @@ import com.example.data.billing.AppLegalPage
 import com.example.data.billing.AppNotification
 import com.example.data.billing.BillingConfig
 import com.example.data.billing.FasynqCommerceRepository
+import com.example.data.billing.PromoCodeConfig
 import com.example.data.billing.RazorpayCheckoutHelper
 import com.example.data.billing.ReferralRecord
 import com.example.data.billing.SubscriptionBillingEngine
@@ -78,6 +90,7 @@ import com.razorpay.PaymentData
 import com.razorpay.PaymentResultWithDataListener
 import com.example.data.local.LocalPreferencesRepository
 import com.example.data.model.MainTab
+import com.example.data.model.ToolExecutionKind
 import com.example.engine.FileExportHelper
 import com.example.ui.audio.LocalSoundEffectManager
 import com.example.ui.audio.rememberMicroClickSoundManager
@@ -87,9 +100,15 @@ import com.example.ui.components.EasyShareModalSheet
 import com.example.ui.components.FasynqFloatingGlassBottomBar
 import com.example.ui.components.FasynqGlassNavRail
 import com.example.ui.components.LuminousVectorIcon
+import com.example.ui.components.RazorpayConnectingDialog
 import com.example.ui.screens.AccountScreen
+import com.example.ui.screens.AiDocumentAssistantScreen
+import com.example.ui.screens.AudioVideoMediaToolsScreen
 import com.example.ui.screens.AuthScreen
+import com.example.ui.screens.BatchFileProcessorScreen
 import com.example.ui.screens.BrandedSplashScreen
+import com.example.ui.screens.DevWebToolsScreen
+import com.example.ui.screens.DocumentScannerProScreen
 import com.example.ui.screens.ExamPhotoResizerScreen
 import com.example.ui.screens.HomeScreen
 import com.example.ui.screens.ImageCompressorScreen
@@ -98,6 +117,8 @@ import com.example.ui.screens.ImageResizer
 import com.example.ui.screens.ImageWorkspaceScreen
 import com.example.ui.screens.InImageTextEditorScreen
 import com.example.ui.screens.InstantCopyOcrScreen
+import com.example.ui.screens.TextCaseWordCounterScreen
+import com.example.ui.screens.PassportSheetMakerScreen
 import com.example.diagnostics.BuildDiagnosticsScreen
 import com.example.ocrscanner.OcrScannerScreen
 import com.example.pdfcompressor.PdfCompressorScreen
@@ -111,14 +132,21 @@ import com.example.ui.screens.PrivacyCenterDialog
 import com.example.ui.screens.QrBarcodeStudioScreen
 import com.example.ui.screens.QuickCalculatorScreen
 import com.example.ui.screens.QuickNotesToPdfScreen
+import com.example.ui.screens.SplashAuthColors
+import com.example.ui.screens.SubscriptionSectionScreen
+import com.example.ui.screens.ToolsScreen
 import com.example.ui.screens.ToolExecutionScreen
 import com.example.ui.screens.WhatsNewDialog
+import com.example.ui.screens.WorkflowStudioScreen
+import com.example.widget.FasynqQuickWidgetProvider
 import com.example.ui.navigation.DeepLinkDestination
 import com.example.ui.navigation.DeepLinkRouter
 import com.example.ui.theme.AppThemeMode
+import com.example.ui.theme.FasynqMotion
 import com.example.ui.theme.FasynqTheme
 import com.example.ui.theme.StudioGlass
 import com.example.ui.theme.StudioGrid
+import com.example.ui.theme.rememberReducedMotion
 import com.example.viewmodel.AccountUiState
 import com.example.viewmodel.AccountViewModel
 import com.example.viewmodel.AppViewModel
@@ -141,40 +169,63 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener, Externa
     private val _pendingDeepLink = MutableStateFlow<PendingDeepLink?>(null)
     private var deepLinkSequence: Long = 0L
 
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private var staleCheckoutResetRunnable: Runnable? = null
+
     private var pendingRazorpaySubscriptionId: String? = null
-    private var onRazorpayPaymentSuccessCallback: ((subscriptionId: String, paymentId: String) -> Unit)? = null
+    private var lastRegisteredSubscriptionId: String? = null
+    private var onRazorpayPaymentSuccessCallback: ((subscriptionId: String, paymentId: String, orderId: String, signature: String) -> Unit)? = null
+    private var lastRegisteredSuccessCallback: ((subscriptionId: String, paymentId: String, orderId: String, signature: String) -> Unit)? = null
     private var onRazorpayPaymentErrorCallback: ((subscriptionId: String, reason: String) -> Unit)? = null
     private var onRazorpayPaymentDismissCallback: ((subscriptionId: String) -> Unit)? = null
+    private var onRazorpayCheckoutForegroundedCallback: ((subscriptionId: String) -> Unit)? = null
 
     fun registerRazorpayCallbacks(
         subscriptionId: String,
-        onSuccess: (subscriptionId: String, paymentId: String) -> Unit,
+        onSuccess: (subscriptionId: String, paymentId: String, orderId: String, signature: String) -> Unit,
         onError: (subscriptionId: String, reason: String) -> Unit,
         onDismiss: (subscriptionId: String) -> Unit,
+        onForegrounded: (subscriptionId: String) -> Unit = {},
     ) {
+        staleCheckoutResetRunnable?.let { mainHandler.removeCallbacks(it) }
+        staleCheckoutResetRunnable = null
         pendingRazorpaySubscriptionId = subscriptionId
+        lastRegisteredSubscriptionId = subscriptionId
         onRazorpayPaymentSuccessCallback = onSuccess
+        lastRegisteredSuccessCallback = onSuccess
         onRazorpayPaymentErrorCallback = onError
         onRazorpayPaymentDismissCallback = onDismiss
+        onRazorpayCheckoutForegroundedCallback = onForegrounded
     }
 
     fun clearRazorpayCallbacks(subscriptionId: String? = null) {
         if (subscriptionId == null || pendingRazorpaySubscriptionId == subscriptionId) {
+            staleCheckoutResetRunnable?.let { mainHandler.removeCallbacks(it) }
+            staleCheckoutResetRunnable = null
             pendingRazorpaySubscriptionId = null
             onRazorpayPaymentSuccessCallback = null
             onRazorpayPaymentErrorCallback = null
             onRazorpayPaymentDismissCallback = null
+            onRazorpayCheckoutForegroundedCallback = null
         }
     }
 
     override fun onPaymentSuccess(razorpayPaymentId: String?, paymentData: PaymentData?) {
-        val subId = pendingRazorpaySubscriptionId
-        val callback = onRazorpayPaymentSuccessCallback
+        val subId = pendingRazorpaySubscriptionId ?: lastRegisteredSubscriptionId
+        val callback = onRazorpayPaymentSuccessCallback ?: lastRegisteredSuccessCallback
         clearRazorpayCallbacks()
+        lastRegisteredSubscriptionId = null
+        lastRegisteredSuccessCallback = null
         if (subId != null && callback != null) {
             val resolvedPaymentId = razorpayPaymentId?.trim().takeUnless { it.isNullOrEmpty() }
                 ?: paymentData?.paymentId?.trim().orEmpty()
-            runOnUiThread { callback(subId, resolvedPaymentId) }
+            val resolvedOrderId = paymentData?.orderId?.trim().orEmpty()
+            val resolvedSignature = paymentData?.signature?.trim().orEmpty()
+            com.example.core.FasynqEventLogger.info(
+                "FasynqCheckout",
+                "onPaymentSuccess sub=$subId payId=$resolvedPaymentId orderId=${resolvedOrderId.ifBlank { "none" }} hasSig=${resolvedSignature.isNotEmpty()}",
+            )
+            runOnUiThread { callback(subId, resolvedPaymentId, resolvedOrderId, resolvedSignature) }
         }
     }
 
@@ -183,6 +234,9 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener, Externa
         val errorCallback = onRazorpayPaymentErrorCallback
         val dismissCallback = onRazorpayPaymentDismissCallback
         clearRazorpayCallbacks()
+        if (code != Checkout.PAYMENT_CANCELED) {
+            RazorpayCheckoutHelper.clearStaleSession(applicationContext)
+        }
         runOnUiThread {
             if (code == Checkout.PAYMENT_CANCELED) {
                 dismissCallback?.invoke(subId)
@@ -208,10 +262,7 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener, Externa
         // STEP 1: Mandatory Firebase App Check wiring with launch intent BEFORE setContent or ViewModels
         configureAppCheck(this, intent)
 
-        // STEP 2: Preload native Razorpay SDK assets safely off the critical path
-        RazorpayCheckoutHelper.preload(applicationContext)
-
-        // STEP 3: Off-main-thread stale temp file sweep so startup stays fast and cache stays bounded
+        // STEP 2: Off-main-thread stale temp file sweep so startup stays fast and cache stays bounded
         RuntimeSafetyGuard.sweepStaleTempFilesAsync(applicationContext)
 
         // STEP 4: Queue cold-launch fasynq:// deep link once (skip on configuration recreation)
@@ -250,6 +301,38 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener, Externa
         }
     }
 
+    override fun onPause() {
+        super.onPause()
+        val activeSubId = pendingRazorpaySubscriptionId
+        if (activeSubId != null) {
+            onRazorpayCheckoutForegroundedCallback?.invoke(activeSubId)
+        }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        val activeSubId = pendingRazorpaySubscriptionId
+        if (activeSubId != null) {
+            staleCheckoutResetRunnable?.let { mainHandler.removeCallbacks(it) }
+            val watchdog = Runnable {
+                if (pendingRazorpaySubscriptionId == activeSubId) {
+                    val dismissCallback = onRazorpayPaymentDismissCallback
+                    clearRazorpayCallbacks(activeSubId)
+                    dismissCallback?.invoke(activeSubId)
+                }
+            }
+            staleCheckoutResetRunnable = watchdog
+            // Allow 6 seconds for Razorpay's 3-second "Payment Successful - redirecting" screen to finish
+            mainHandler.postDelayed(watchdog, 6000L)
+        }
+    }
+
+    override fun onDestroy() {
+        staleCheckoutResetRunnable?.let { mainHandler.removeCallbacks(it) }
+        staleCheckoutResetRunnable = null
+        super.onDestroy()
+    }
+
     override fun onTrimMemory(level: Int) {
         super.onTrimMemory(level)
         if (level >= TRIM_MEMORY_UI_HIDDEN) {
@@ -277,16 +360,20 @@ private fun EveryToolRoot(
         factory = viewModelFactory {
             initializer {
                 val app = checkNotNull(this[APPLICATION_KEY])
-                AppViewModel(LocalPreferencesRepository(app.applicationContext))
+                AppViewModel(
+                    localPrefsRepo = LocalPreferencesRepository(app.applicationContext),
+                    savedStateHandle = createSavedStateHandle(),
+                )
             }
         },
     )
 
     val localPrefs by appViewModel.localPrefs.collectAsStateWithLifecycle()
     val themeMode = when (localPrefs.themeMode) {
-        "LIGHT" -> AppThemeMode.LIGHT
+        "DARK" -> AppThemeMode.DARK
+        "AMOLED" -> AppThemeMode.AMOLED
         "SYSTEM" -> AppThemeMode.SYSTEM
-        else -> AppThemeMode.DARK
+        else -> AppThemeMode.LIGHT
     }
 
     val currentUser by Firebase.auth.authStateFlow().collectAsStateWithLifecycle(
@@ -318,16 +405,19 @@ private fun EveryToolRoot(
         }
     }
 
-    FasynqTheme(themeMode = themeMode) {
+    val colorTheme = com.example.data.model.AppColorTheme.fromId(localPrefs.colorTheme)
+
+    FasynqTheme(themeMode = themeMode, colorTheme = colorTheme) {
         CompositionLocalProvider(
             LocalSoundEffectManager provides soundManager,
             LocalHapticFeedbackManager provides hapticManager,
         ) {
             // Always paint a solid full-bleed theme surface underneath so startup, resume,
-            // route crossfades, and back navigation can never reveal a black window frame.
+            // route crossfades, and back navigation can never reveal a black window frame or pink tint.
+            val rootSurfaceColor = SplashAuthColors.current.surface
             Surface(
                 modifier = Modifier.fillMaxSize(),
-                color = MaterialTheme.colorScheme.background,
+                color = rootSurfaceColor,
             ) {
                 Box(modifier = StudioGlass.ambientBackdropModifier(Modifier.fillMaxSize())) {
                     Crossfade(
@@ -360,6 +450,8 @@ private fun EveryToolRoot(
                                 AuthScreen(
                                     onAuthSuccess = { offlineGuestMode = false },
                                     onContinueOffline = { offlineGuestMode = true },
+                                    pendingReferralCode = localPrefs.pendingReferralCode,
+                                    onSavePendingReferralCode = appViewModel::setPendingReferralCode,
                                 )
                             }
                         }
@@ -384,6 +476,8 @@ private fun EveryToolRoot(
                             AuthScreen(
                                 onAuthSuccess = { offlineGuestMode = false },
                                 onContinueOffline = { offlineGuestMode = true },
+                                pendingReferralCode = localPrefs.pendingReferralCode,
+                                onSavePendingReferralCode = appViewModel::setPendingReferralCode,
                             )
                         }
                     }
@@ -427,26 +521,109 @@ private fun AuthenticatedEveryToolShell(
     val withdrawals by accountViewModel.withdrawals.collectAsStateWithLifecycle()
     val notifications by accountViewModel.notifications.collectAsStateWithLifecycle()
     val activeCheckoutOrder by accountViewModel.activeCheckoutOrder.collectAsStateWithLifecycle()
+    val isPaymentInProgress by accountViewModel.isPaymentInProgress.collectAsStateWithLifecycle()
+    val checkoutConnectingState by accountViewModel.checkoutConnectingState.collectAsStateWithLifecycle()
     val lastPaymentAttempt by accountViewModel.lastPaymentAttempt.collectAsStateWithLifecycle()
+    val paymentSuccessNavEvent by accountViewModel.paymentSuccessNavEvent.collectAsStateWithLifecycle()
+    val latestCompletedReceipt by accountViewModel.latestCompletedReceipt.collectAsStateWithLifecycle()
+    val appliedPromoCode by accountViewModel.appliedPromoCode.collectAsStateWithLifecycle()
     val actionMessage by accountViewModel.actionMessage.collectAsStateWithLifecycle()
+    val context = LocalContext.current
+
+    val integrityReport = remember(context) {
+        com.example.core.FasynqIntegrityGuard.verifyAppIntegrity(context)
+    }
+    LaunchedEffect(integrityReport.isGenuine) {
+        if (!integrityReport.isGenuine) {
+            appViewModel.showFeedback(
+                false,
+                "Security Alert: ${integrityReport.violationReason ?: "Unofficial/Modified APK detected. Billing & wallet actions are protected."}"
+            )
+        }
+    }
+
+    var lastNotifiedReceiptKey by remember { mutableStateOf("") }
+    LaunchedEffect(latestCompletedReceipt?.subscriptionId, latestCompletedReceipt?.razorpayPaymentId, latestCompletedReceipt?.expiresAtMs) {
+        val receipt = latestCompletedReceipt ?: return@LaunchedEffect
+        val key = "${receipt.subscriptionId}_${receipt.razorpayPaymentId}"
+        if (receipt.subscriptionId.isNotBlank() && key != lastNotifiedReceiptKey) {
+            lastNotifiedReceiptKey = key
+            val slots = com.example.data.billing.SubscriptionBillingEngine.resolvePlanSlots(subscriptions)
+            val slotLabel = slots.slotLabelFor(receipt.subscriptionId)
+                ?: if (receipt.status == "QUEUED") "SLOT 2 · BACKUP PLAN" else "SLOT 1 · ACTIVE PLAN"
+            com.example.core.FasynqIntegrityGuard.postSubscriptionSuccessNotification(
+                context = context,
+                subscription = receipt,
+                slotLabel = slotLabel,
+            )
+        }
+    }
+
+    LaunchedEffect(paymentSuccessNavEvent?.id) {
+        val event = paymentSuccessNavEvent ?: return@LaunchedEffect
+        appViewModel.selectTab(MainTab.SUBSCRIPTION)
+        appViewModel.showFeedback(true, event.message)
+        accountViewModel.consumePaymentSuccessNavEvent(event.id)
+    }
+
+    latestCompletedReceipt?.let { receipt ->
+        val slots = remember(subscriptions) {
+            com.example.data.billing.SubscriptionBillingEngine.resolvePlanSlots(subscriptions)
+        }
+        val slotLabel = slots.slotLabelFor(receipt.subscriptionId)
+            ?: if (receipt.status == "QUEUED") "SLOT 2 · BACKUP PLAN" else "SLOT 1 · ACTIVE PLAN"
+        com.example.ui.components.SubscriptionReceiptDetailsDialog(
+            subscription = receipt,
+            slotLabel = slotLabel,
+            onDismiss = accountViewModel::dismissCompletedReceipt,
+        )
+    }
+
+    checkoutConnectingState?.let { connectingState ->
+        RazorpayConnectingDialog(state = connectingState)
+    }
+
+    val storeViewModel: com.example.viewmodel.StoreViewModel = viewModel(key = "store_${firebaseUser.uid}")
+    val storeUiState by storeViewModel.uiState.collectAsStateWithLifecycle()
 
     LaunchedEffect(firebaseUser.uid) {
         accountViewModel.ensureProvisioned(firebaseUser, localPrefs)
+        storeViewModel.bindUser(firebaseUser.uid)
     }
 
     val syncedAccount = (accountState as? AccountUiState.Success)?.account
     var hydratedOnce by remember(firebaseUser.uid) { mutableStateOf(false) }
+    var referralAutoApplied by remember(firebaseUser.uid) { mutableStateOf(false) }
     LaunchedEffect(syncedAccount) {
-        if (syncedAccount != null && !hydratedOnce) {
-            hydratedOnce = true
-            appViewModel.applyCloudPreferences(
-                themeMode = syncedAccount.themeMode,
-                language = syncedAccount.language,
-                hapticFeedback = syncedAccount.hapticFeedback,
-                notificationsEnabled = syncedAccount.notificationsEnabled,
-                defaultPdfQuality = syncedAccount.defaultPdfQuality,
-                defaultImageFormat = syncedAccount.defaultImageFormat,
+        if (syncedAccount != null) {
+            com.example.data.local.OfflineActivityQueueRepository.onAuthenticatedAccountReady(
+                uid = firebaseUser.uid,
+                fsqId = syncedAccount.fsqId,
+                userEmail = syncedAccount.email.ifBlank { firebaseUser.email.orEmpty() },
             )
+            if (!hydratedOnce) {
+                hydratedOnce = true
+                appViewModel.applyCloudPreferences(
+                    themeMode = syncedAccount.themeMode,
+                    colorTheme = syncedAccount.colorTheme,
+                    language = syncedAccount.language,
+                    hapticFeedback = syncedAccount.hapticFeedback,
+                    notificationsEnabled = syncedAccount.notificationsEnabled,
+                    defaultPdfQuality = syncedAccount.defaultPdfQuality,
+                    defaultImageFormat = syncedAccount.defaultImageFormat,
+                )
+            }
+            val pendingRef = localPrefs.pendingReferralCode.trim()
+            if (
+                !referralAutoApplied &&
+                pendingRef.isNotBlank() &&
+                syncedAccount.referredByCode.isBlank() &&
+                syncedAccount.referredByUid.isBlank()
+            ) {
+                referralAutoApplied = true
+                accountViewModel.applyReferralCode(pendingRef)
+                appViewModel.setPendingReferralCode("")
+            }
         }
     }
 
@@ -473,6 +650,7 @@ private fun AuthenticatedEveryToolShell(
             paymentMode = billingConfig.razorpayMode,
             amountPaise = amountPaise,
             subscriptionEnabled = billingConfig.subscriptionEnabled,
+            secretConfigured = billingConfig.razorpaySecretConfigured,
         )
         if (readyCheck.isFailure) {
             accountViewModel.onRazorpayPaymentError(
@@ -482,16 +660,21 @@ private fun AuthenticatedEveryToolShell(
             )
             return@LaunchedEffect
         }
+        // Sub-0.1s instant handoff to Razorpay payment gateway Checkout.
+        kotlinx.coroutines.delay(30L)
         activity.registerRazorpayCallbacks(
             subscriptionId = order.subscriptionId,
-            onSuccess = { subId, paymentId ->
-                accountViewModel.onRazorpayPaymentCaptured(subId, paymentId)
+            onSuccess = { subId, paymentId, orderId, signature ->
+                accountViewModel.onRazorpayPaymentCaptured(subId, paymentId, orderId, signature)
             },
             onError = { subId, reason ->
                 accountViewModel.onRazorpayPaymentError(subId, reason)
             },
             onDismiss = { subId ->
                 accountViewModel.onRazorpayPaymentCancelled(subId)
+            },
+            onForegrounded = { subId ->
+                accountViewModel.onRazorpayCheckoutForegrounded(subId)
             },
         )
         // Suppress App Open ad while Razorpay's internal CheckoutActivity / UPI intent is foregrounded
@@ -507,11 +690,72 @@ private fun AuthenticatedEveryToolShell(
             userName = syncedAccount?.displayName ?: firebaseUser.displayName.orEmpty(),
             userEmail = syncedAccount?.email ?: firebaseUser.email.orEmpty(),
             fsqId = syncedAccount?.fsqId.orEmpty(),
+            razorpayOrderId = order.razorpayOrderId,
+            secretConfigured = billingConfig.razorpaySecretConfigured,
         )
-        launchRes.onFailure { err ->
+        launchRes.onSuccess {
+            accountViewModel.onRazorpayCheckoutOpened(order.subscriptionId)
+        }.onFailure { err ->
             activity.clearRazorpayCallbacks(order.subscriptionId)
             accountViewModel.onRazorpayPaymentError(
                 subscriptionId = order.subscriptionId,
+                reason = err.localizedMessage ?: "Failed to launch Razorpay Checkout.",
+            )
+        }
+    }
+
+    val storeCheckoutLaunch = storeUiState.activeCheckoutLaunch
+    LaunchedEffect(storeCheckoutLaunch?.order?.orderId) {
+        val launch = storeCheckoutLaunch ?: return@LaunchedEffect
+        val activity = hostActivity
+        if (activity == null) {
+            storeViewModel.onRazorpayStoreError(
+                launch = launch,
+                code = -1,
+                reason = "Unable to open Razorpay Checkout right now. Please try again.",
+            )
+            return@LaunchedEffect
+        }
+        kotlinx.coroutines.delay(30L)
+        activity.registerRazorpayCallbacks(
+            subscriptionId = launch.order.orderId,
+            onSuccess = { _, paymentId, rzpOrderId, signature ->
+                storeViewModel.onRazorpayStoreSuccess(
+                    launch = launch,
+                    paymentId = paymentId,
+                    razorpayOrderId = rzpOrderId,
+                    signature = signature,
+                    profile = syncedAccount,
+                )
+            },
+            onError = { _, reason ->
+                storeViewModel.onRazorpayStoreError(launch = launch, code = -1, reason = reason)
+            },
+            onDismiss = { _ ->
+                storeViewModel.onRazorpayStoreDismissed(launch = launch)
+            },
+            onForegrounded = { _ -> },
+        )
+        FasynqAdManager.markExternalPickerLaunched()
+        val launchRes = RazorpayCheckoutHelper.openNativeCheckout(
+            activity = activity,
+            razorpayKeyId = launch.razorpayKeyId,
+            paymentMode = launch.razorpayMode,
+            amountPaise = launch.amountPaise.toLong(),
+            subscriptionId = launch.order.orderId,
+            planId = "store_order",
+            planName = launch.description,
+            userName = launch.prefillName,
+            userEmail = launch.prefillEmail.ifBlank { firebaseUser.email.orEmpty() },
+            fsqId = syncedAccount?.fsqId.orEmpty(),
+            razorpayOrderId = launch.order.razorpayOrderId,
+            secretConfigured = billingConfig.razorpaySecretConfigured,
+        )
+        launchRes.onFailure { err ->
+            activity.clearRazorpayCallbacks(launch.order.orderId)
+            storeViewModel.onRazorpayStoreError(
+                launch = launch,
+                code = -1,
                 reason = err.localizedMessage ?: "Failed to launch Razorpay Checkout.",
             )
         }
@@ -524,6 +768,7 @@ private fun AuthenticatedEveryToolShell(
         accountActionMessage = actionMessage ?: (accountState as? AccountUiState.Error)?.message,
         onClearAccountMessage = accountViewModel::clearActionMessage,
         appViewModel = appViewModel,
+        storeViewModel = storeViewModel,
         onSignedIn = {},
         onSignedOut = onSignedOut,
         onUpdateDisplayName = accountViewModel::updateDisplayName,
@@ -536,12 +781,19 @@ private fun AuthenticatedEveryToolShell(
         withdrawals = withdrawals,
         notifications = notifications,
         appPages = appPages,
+        latestCompletedReceipt = latestCompletedReceipt,
         lastPaymentAttempt = lastPaymentAttempt,
+        isPaymentInProgress = isPaymentInProgress,
+        inFlightSubscriptionId = activeCheckoutOrder?.subscriptionId,
         onPurchasePlan = accountViewModel::startSubscriptionPurchase,
         onRetryPayment = accountViewModel::retryLastSubscriptionPurchase,
         onDismissPaymentFeedback = accountViewModel::dismissPaymentAttemptFeedback,
         onApplyReferralCode = accountViewModel::applyReferralCode,
         onSubmitWithdrawal = accountViewModel::submitWithdrawal,
+        appliedPromo = appliedPromoCode,
+        onApplyPromo = accountViewModel::applyPromoCode,
+        onApplyPromoByCode = accountViewModel::applyPromoCodeByString,
+        onClearPromo = accountViewModel::clearPromoCode,
     )
 }
 
@@ -553,6 +805,7 @@ private fun EveryToolMainShell(
     accountActionMessage: String?,
     onClearAccountMessage: () -> Unit,
     appViewModel: AppViewModel,
+    storeViewModel: com.example.viewmodel.StoreViewModel? = null,
     onSignedIn: () -> Unit,
     onSignedOut: () -> Unit,
     onUpdateDisplayName: (String) -> Unit,
@@ -565,12 +818,19 @@ private fun EveryToolMainShell(
     withdrawals: List<WithdrawalRequest> = emptyList(),
     notifications: List<AppNotification> = emptyList(),
     appPages: Map<String, AppLegalPage> = FasynqCommerceRepository.DEFAULT_LEGAL_PAGES,
+    latestCompletedReceipt: SubscriptionRecord? = null,
     lastPaymentAttempt: PaymentAttemptFeedback? = null,
+    isPaymentInProgress: Boolean = false,
+    inFlightSubscriptionId: String? = null,
     onPurchasePlan: (SubscriptionPlan) -> Unit = {},
     onRetryPayment: () -> Unit = {},
     onDismissPaymentFeedback: () -> Unit = {},
     onApplyReferralCode: (String) -> Unit = {},
     onSubmitWithdrawal: (String, Double, String, String, String, String, String, () -> Unit) -> Unit = { _, _, _, _, _, _, _, _ -> },
+    appliedPromo: PromoCodeConfig? = null,
+    onApplyPromo: (PromoCodeConfig) -> Unit = {},
+    onApplyPromoByCode: (String) -> Unit = {},
+    onClearPromo: () -> Unit = {},
 ) {
     val context = LocalContext.current
     val soundManager = LocalSoundEffectManager.current
@@ -581,6 +841,9 @@ private fun EveryToolMainShell(
     val feedbackMessage by appViewModel.feedbackMessage.collectAsStateWithLifecycle()
     val isHomeRefreshing by appViewModel.isHomeRefreshing.collectAsStateWithLifecycle()
     val dashboardRefreshTick by appViewModel.dashboardRefreshTick.collectAsStateWithLifecycle()
+    val aiAssistantSeedText by appViewModel.aiAssistantSeedText.collectAsStateWithLifecycle()
+    val firstVisitGuideCompleted by appViewModel.firstVisitGuideCompleted.collectAsStateWithLifecycle()
+    val showVisitorGuide by appViewModel.showVisitorGuide.collectAsStateWithLifecycle()
 
     val hostActivity = LocalActivity.current
 
@@ -620,6 +883,22 @@ private fun EveryToolMainShell(
     val displayName = userAccount?.displayName?.takeIf { it.isNotBlank() }
         ?: firebaseUser?.displayName?.takeIf { it.isNotBlank() }
         ?: "Creator"
+
+    LaunchedEffect(
+        firstVisitGuideCompleted,
+        navState.isPgRemoverOpen,
+        navState.activeTool,
+        navState.isDiagnosticsOpen,
+    ) {
+        if (
+            firstVisitGuideCompleted == false &&
+            !navState.isPgRemoverOpen &&
+            navState.activeTool == null &&
+            !navState.isDiagnosticsOpen
+        ) {
+            appViewModel.openVisitorGuide()
+        }
+    }
 
     // Full-screen studios: PG Remover OR active Tool Execution
     if (navState.isPgRemoverOpen) {
@@ -674,7 +953,7 @@ private fun EveryToolMainShell(
             )
             return
         }
-        if (activeTool.id == "exam_photo_resizer") {
+        if (activeTool.id in setOf("exam_photo_resizer", "exam_signature_resizer")) {
             ExamPhotoResizerScreen(
                 hapticEnabled = localPrefs.hapticFeedback,
                 isFavorite = activeTool.id in localPrefs.favoriteToolIds,
@@ -688,7 +967,7 @@ private fun EveryToolMainShell(
             )
             return
         }
-        if (activeTool.id == "qr_barcode_studio") {
+        if (activeTool.id in setOf("qr_barcode_studio", "upi_wifi_qr_generator")) {
             QrBarcodeStudioScreen(
                 hapticEnabled = localPrefs.hapticFeedback,
                 isFavorite = activeTool.id in localPrefs.favoriteToolIds,
@@ -703,6 +982,20 @@ private fun EveryToolMainShell(
         }
         if (activeTool.id == "instant_copy_ocr") {
             InstantCopyOcrScreen(
+                hapticEnabled = localPrefs.hapticFeedback,
+                isFavorite = activeTool.id in localPrefs.favoriteToolIds,
+                onToggleFavorite = { toggleFavoriteWithSound(activeTool.id) },
+                onChainToTool = chainToTool,
+                onBack = appViewModel::closeActiveTool,
+                onReportIssue = {
+                    appViewModel.closeActiveTool()
+                    appViewModel.selectTab(MainTab.ACCOUNT)
+                },
+            )
+            return
+        }
+        if (activeTool.id == "text_case_word_counter") {
+            TextCaseWordCounterScreen(
                 hapticEnabled = localPrefs.hapticFeedback,
                 isFavorite = activeTool.id in localPrefs.favoriteToolIds,
                 onToggleFavorite = { toggleFavoriteWithSound(activeTool.id) },
@@ -833,6 +1126,42 @@ private fun EveryToolMainShell(
             )
             return
         }
+        if (activeTool.id == "workflow_studio") {
+            WorkflowStudioScreen(
+                workflows = localPrefs.customWorkflows,
+                onSaveWorkflow = appViewModel::saveCustomWorkflow,
+                onTogglePinWorkflow = appViewModel::togglePinWorkflow,
+                onDeleteWorkflow = appViewModel::deleteCustomWorkflow,
+                onBack = appViewModel::closeActiveTool,
+            )
+            return
+        }
+        if (activeTool.id == "passport_sheet_maker") {
+            PassportSheetMakerScreen(
+                onBack = appViewModel::closeActiveTool,
+            )
+            return
+        }
+        if (activeTool.id == "doc_scanner_pro") {
+            DocumentScannerProScreen(
+                onOpenAiAssistantWithText = appViewModel::openAiAssistantWithText,
+                onBack = appViewModel::closeActiveTool,
+            )
+            return
+        }
+        if (activeTool.id == "ai_doc_assistant") {
+            AiDocumentAssistantScreen(
+                initialDocumentText = aiAssistantSeedText,
+                onBack = appViewModel::closeActiveTool,
+            )
+            return
+        }
+        if (activeTool.id == "batch_file_processor") {
+            BatchFileProcessorScreen(
+                onBack = appViewModel::closeActiveTool,
+            )
+            return
+        }
         if (activeTool.id in setOf("ocr_scanner", "scan_to_pdf", "camera_to_pdf", "searchable_pdf", "image_to_text")) {
             OcrScannerScreen(
                 initialToolId = activeTool.id,
@@ -844,6 +1173,36 @@ private fun EveryToolMainShell(
                     appViewModel.closeActiveTool()
                     appViewModel.selectTab(MainTab.ACCOUNT)
                 },
+            )
+            return
+        }
+        if (activeTool.executionKind == ToolExecutionKind.DEV_WEB_TOOL) {
+            DevWebToolsScreen(
+                tool = activeTool,
+                hapticEnabled = localPrefs.hapticFeedback,
+                isFavorite = activeTool.id in localPrefs.favoriteToolIds,
+                onToggleFavorite = { toggleFavoriteWithSound(activeTool.id) },
+                onBack = appViewModel::closeActiveTool,
+            )
+            return
+        }
+        if (activeTool.executionKind == ToolExecutionKind.VIRAL_STUDIO_TOOL) {
+            com.example.ui.screens.ViralStudioToolsScreen(
+                tool = activeTool,
+                prefs = localPrefs,
+                isFavorite = activeTool.id in localPrefs.favoriteToolIds,
+                onToggleFavorite = { toggleFavoriteWithSound(activeTool.id) },
+                onBack = appViewModel::closeActiveTool,
+            )
+            return
+        }
+        if (activeTool.executionKind == ToolExecutionKind.AV_DAILY_TOOL) {
+            AudioVideoMediaToolsScreen(
+                tool = activeTool,
+                hapticEnabled = localPrefs.hapticFeedback,
+                isFavorite = activeTool.id in localPrefs.favoriteToolIds,
+                onToggleFavorite = { toggleFavoriteWithSound(activeTool.id) },
+                onBack = appViewModel::closeActiveTool,
             )
             return
         }
@@ -871,24 +1230,63 @@ private fun EveryToolMainShell(
 
     // Clean Back navigation on main shell: dismiss open dialogs or return to Home tab cleanly
     BackHandler(
-        enabled = navState.showPrivacyCenter || navState.showWhatsNew || navState.selectedTab != MainTab.HOME,
+        enabled = showVisitorGuide || navState.showPrivacyCenter || navState.showWhatsNew || navState.selectedTab != MainTab.HOME,
     ) {
         when {
+            showVisitorGuide -> appViewModel.dismissVisitorGuide(markCompleted = true)
             navState.showPrivacyCenter -> appViewModel.setShowPrivacyCenter(false)
             navState.showWhatsNew -> appViewModel.setShowWhatsNew(false)
             navState.selectedTab != MainTab.HOME -> appViewModel.selectTab(MainTab.HOME)
         }
     }
 
-    // 4 Core Navigation Sections: Home | PDF | Image | Account
+    // Dynamic 1-click Admin Kill-Switches: immediately hide Store or Plans tabs in real time
+    val visibleTabs = remember(billingConfig.storeEnabled, billingConfig.subscriptionEnabled) {
+        buildList {
+            add(MainTab.HOME)
+            if (billingConfig.storeEnabled) add(MainTab.STORE)
+            add(MainTab.TOOLS)
+            if (billingConfig.subscriptionEnabled) add(MainTab.SUBSCRIPTION)
+            add(MainTab.ACCOUNT)
+        }
+    }
+
+    LaunchedEffect(billingConfig.storeEnabled, billingConfig.subscriptionEnabled, navState.selectedTab) {
+        if (!billingConfig.storeEnabled && navState.selectedTab == MainTab.STORE) {
+            appViewModel.selectTab(MainTab.HOME)
+        } else if (!billingConfig.subscriptionEnabled && navState.selectedTab == MainTab.SUBSCRIPTION) {
+            appViewModel.selectTab(MainTab.HOME)
+        }
+    }
+
+    // Core Navigation Sections: Home | Store | Tools | Plans | Account
     val tabLabels = remember(isHindi) {
         mapOf(
             MainTab.HOME to if (isHindi) "होम" else "Home",
-            MainTab.PDF to "PDF",
-            MainTab.IMAGE to if (isHindi) "इमेज" else "Image",
+            MainTab.STORE to if (isHindi) "स्टोर" else "Store",
+            MainTab.TOOLS to if (isHindi) "टूल्स" else "Tools",
+            MainTab.SUBSCRIPTION to if (isHindi) "प्लान्स" else "Plans",
             MainTab.ACCOUNT to if (isHindi) "अकाउंट" else "Account",
         )
     }
+
+    val homeListState = rememberLazyListState()
+    val storeListState = rememberLazyListState()
+    val toolsGridState = rememberLazyGridState()
+    val planListState = rememberLazyListState()
+    val accountListState = rememberLazyListState()
+    val reducedMotion = rememberReducedMotion()
+    var showGhostSkeleton by remember(firebaseUser?.uid) { mutableStateOf(!reducedMotion) }
+    LaunchedEffect(reducedMotion, firebaseUser?.uid) {
+        if (!reducedMotion && showGhostSkeleton) {
+            kotlinx.coroutines.delay(240L)
+            showGhostSkeleton = false
+        } else {
+            showGhostSkeleton = false
+        }
+    }
+    var requestedToolsFilterId by remember { mutableStateOf(com.example.ui.screens.ToolHubFilter.ALL.id) }
+    var requestedToolsFilterNonce by remember { mutableIntStateOf(0) }
 
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
         val useNavRail = maxWidth >= 680.dp
@@ -899,15 +1297,79 @@ private fun EveryToolMainShell(
                 contentAlignment = Alignment.TopCenter,
             ) {
                 Box(modifier = Modifier.widthIn(max = 840.dp).fillMaxSize()) {
-                    when (navState.selectedTab) {
-                        MainTab.HOME -> HomeScreen(
-                            displayName = displayName,
+                    Crossfade(
+                        targetState = showGhostSkeleton,
+                        animationSpec = tween(durationMillis = if (reducedMotion) 0 else 150),
+                        label = "ghost_bento_crossfade",
+                    ) { isGhostVisible ->
+                        if (isGhostVisible) {
+                            val ghostGlass = com.example.ui.theme.FasynqTheme.glass
+                            com.example.ui.theme.GhostBentoFrameSkeleton(
+                                isDark = ghostGlass.isDark,
+                                primaryAccent = ghostGlass.accentPrimary,
+                                surfaceColor = ghostGlass.surfaceCardContainer,
+                                borderColor = ghostGlass.borderSubtle,
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(horizontal = StudioGrid.Space16, vertical = StudioGrid.Space16),
+                            )
+                        } else {
+                            AnimatedContent(
+                                targetState = navState.selectedTab,
+                                transitionSpec = {
+                                    if (reducedMotion) {
+                                        fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                                    } else {
+                                        val fromIdx = visibleTabs.indexOf(initialState).takeIf { it >= 0 } ?: 0
+                                        val toIdx = visibleTabs.indexOf(targetState).takeIf { it >= 0 } ?: 0
+                                        val dir = if (toIdx >= fromIdx) 1 else -1
+                                        (fadeIn(tween(FasynqMotion.TabTransitionMs, easing = FasynqMotion.EaseOut)) +
+                                            slideInHorizontally(tween(FasynqMotion.TabTransitionMs, easing = FasynqMotion.EaseOut)) { width ->
+                                                (width * 0.05f * dir).roundToInt()
+                                            }) togetherWith
+                                            (fadeOut(tween(FasynqMotion.IconTransitionMs)) +
+                                                slideOutHorizontally(tween(FasynqMotion.IconTransitionMs)) { width ->
+                                                    (-width * 0.04f * dir).roundToInt()
+                                                })
+                                    }
+                                },
+                                label = "fasynq_main_tab_transition",
+                            ) { activeTab ->
+                        when (activeTab) {
+                            MainTab.HOME -> HomeScreen(
+                                displayName = displayName,
                             isSignedIn = firebaseUser != null,
                             prefs = localPrefs,
                             searchQuery = searchQuery,
                             searchResults = searchResults,
                             isRefreshing = isHomeRefreshing,
                             refreshTick = dashboardRefreshTick,
+                            billingConfig = billingConfig,
+                            isAdFreeActive = userAccount?.isAdFree == true || subscriptions.any {
+                                it.status in setOf("ACTIVE", "GRANTED", "QUEUED") && it.expiresAtMs > System.currentTimeMillis()
+                            },
+                            subscriptionExpiresAtMs = maxOf(
+                                userAccount?.subscriptionExpiresAtMs ?: 0L,
+                                subscriptions.filter { it.status in setOf("ACTIVE", "GRANTED", "QUEUED", "EXPIRED") }.maxOfOrNull { it.expiresAtMs } ?: 0L,
+                            ),
+                            activePlanName = userAccount?.activePlanName?.takeIf { it.isNotBlank() }
+                                ?: subscriptions.firstOrNull()?.planName
+                                ?: "Pro",
+                            onClaimFlashSale = { code ->
+                                soundManager.playClick()
+                                if (code.isNotBlank()) {
+                                    onApplyPromoByCode(code)
+                                }
+                                appViewModel.selectTab(MainTab.SUBSCRIPTION)
+                            },
+                            onPinHomeWidget = {
+                                soundManager.playClick()
+                                val pinned = FasynqQuickWidgetProvider.requestPinWidget(context)
+                                appViewModel.showFeedback(
+                                    pinned,
+                                    if (pinned) "Widget prompt opened! Tap Add on your Home Screen." else "Long-press your Home Screen → Widgets → Fasynq Quick Tools.",
+                                )
+                            },
                             onRefresh = {
                                 soundManager.playSoftTick()
                                 appViewModel.refreshHomeDashboard {
@@ -927,15 +1389,29 @@ private fun EveryToolMainShell(
                             },
                             onOpenPdfWorkspace = {
                                 soundManager.playClick()
-                                appViewModel.selectTab(MainTab.PDF)
+                                requestedToolsFilterId = com.example.ui.screens.ToolHubFilter.PDF_ALL.id
+                                requestedToolsFilterNonce += 1
+                                appViewModel.selectTab(MainTab.TOOLS)
                             },
                             onOpenImageWorkspace = {
                                 soundManager.playClick()
-                                appViewModel.selectTab(MainTab.IMAGE)
+                                requestedToolsFilterId = com.example.ui.screens.ToolHubFilter.IMAGE_STUDIO.id
+                                requestedToolsFilterNonce += 1
+                                appViewModel.selectTab(MainTab.TOOLS)
+                            },
+                            onOpenToolsHub = {
+                                soundManager.playClick()
+                                requestedToolsFilterId = com.example.ui.screens.ToolHubFilter.ALL.id
+                                requestedToolsFilterNonce += 1
+                                appViewModel.selectTab(MainTab.TOOLS)
                             },
                             onOpenAccountTab = {
                                 soundManager.playClick()
                                 appViewModel.selectTab(MainTab.ACCOUNT)
+                            },
+                            onOpenSubscriptionTab = {
+                                soundManager.playClick()
+                                appViewModel.selectTab(MainTab.SUBSCRIPTION)
                             },
                             onOpenTool = {
                                 soundManager.playClick()
@@ -946,11 +1422,19 @@ private fun EveryToolMainShell(
                                 when (action) {
                                     "OPEN_PDF" -> openToolIdWithAdPacing("pdf_viewer")
                                     "SELECT_IMAGE" -> openToolIdWithAdPacing("pg_remover")
-                                    "SCAN_DOC" -> openToolIdWithAdPacing("scan_to_pdf")
+                                    "SCAN_DOC" -> openToolIdWithAdPacing("doc_scanner_pro")
                                     "EASY_SHARE" -> showQuickEasyShare = true
                                 }
                             },
                             onToggleFavorite = toggleFavoriteWithSound,
+                            onToggleCustomHomeTool = { toolId ->
+                                soundManager.playSoftTick()
+                                appViewModel.toggleCustomHomeTool(toolId)
+                            },
+                            onResetCustomHomeTools = {
+                                soundManager.playSoftTick()
+                                appViewModel.resetCustomHomeTools()
+                            },
                             onOpenPrivacyCenter = {
                                 soundManager.playClick()
                                 appViewModel.setShowPrivacyCenter(true)
@@ -959,30 +1443,76 @@ private fun EveryToolMainShell(
                                 soundManager.playClick()
                                 appViewModel.setShowWhatsNew(true)
                             },
+                            onOpenVisitorGuide = {
+                                soundManager.playClick()
+                                appViewModel.openVisitorGuide()
+                            },
+                            onUpdateColorTheme = { themeId ->
+                                soundManager.playSoftTick()
+                                appViewModel.setColorTheme(themeId)
+                                onSyncPrefsToCloud(localPrefs.copy(colorTheme = themeId))
+                            },
+                            onUpdateThemeMode = { mode ->
+                                soundManager.playSoftTick()
+                                appViewModel.setThemeMode(mode)
+                                onSyncPrefsToCloud(localPrefs.copy(themeMode = mode))
+                            },
+                            listState = homeListState,
                         )
 
-                        MainTab.PDF -> PdfWorkspaceScreen(
-                            selectedCategory = navState.selectedPdfCategory,
+                        MainTab.STORE -> if (storeViewModel != null && billingConfig.storeEnabled) {
+                            com.example.ui.screens.StoreScreen(
+                                storeViewModel = storeViewModel,
+                                billingConfig = billingConfig,
+                                userProfile = userAccount,
+                                isHindi = isHindi,
+                                listState = storeListState,
+                            )
+                        } else {
+                            ToolsScreen(
+                                prefs = localPrefs,
+                                onOpenTool = { tool ->
+                                    soundManager.playClick()
+                                    openToolWithAdPacing(tool)
+                                },
+                                onToggleFavorite = toggleFavoriteWithSound,
+                                gridState = toolsGridState,
+                            )
+                        }
+
+                        MainTab.TOOLS -> ToolsScreen(
                             prefs = localPrefs,
-                            onSelectCategory = appViewModel::openPdfCategory,
-                            onOpenTool = {
+                            onOpenTool = { tool ->
                                 soundManager.playClick()
-                                openToolWithAdPacing(it)
+                                openToolWithAdPacing(tool)
                             },
                             onToggleFavorite = toggleFavoriteWithSound,
+                            externalFilterId = requestedToolsFilterId,
+                            externalFilterNonce = requestedToolsFilterNonce,
+                            gridState = toolsGridState,
                         )
 
-                        MainTab.IMAGE -> ImageWorkspaceScreen(
-                            prefs = localPrefs,
-                            onLaunchPgRemover = {
-                                soundManager.playClick()
-                                openToolIdWithAdPacing("pg_remover")
-                            },
-                            onOpenTool = {
-                                soundManager.playClick()
-                                openToolWithAdPacing(it)
-                            },
-                            onToggleFavorite = toggleFavoriteWithSound,
+                        MainTab.SUBSCRIPTION -> SubscriptionSectionScreen(
+                            firebaseUser = firebaseUser,
+                            userAccount = userAccount,
+                            billingConfig = billingConfig,
+                            subscriptions = subscriptions,
+                            referrals = referrals,
+                            withdrawals = withdrawals,
+                            latestCompletedReceipt = latestCompletedReceipt,
+                            lastPaymentAttempt = lastPaymentAttempt,
+                            isPaymentInProgress = isPaymentInProgress,
+                            inFlightSubscriptionId = inFlightSubscriptionId,
+                            onPurchasePlan = onPurchasePlan,
+                            onRetryPayment = onRetryPayment,
+                            onDismissPaymentFeedback = onDismissPaymentFeedback,
+                            onApplyReferralCode = onApplyReferralCode,
+                            onSubmitWithdrawal = onSubmitWithdrawal,
+                            appliedPromo = appliedPromo,
+                            onApplyPromo = onApplyPromo,
+                            onClearPromo = onClearPromo,
+                            onLocalFeedback = { msg: String -> appViewModel.showFeedback(true, msg) },
+                            listState = planListState,
                         )
 
                         MainTab.ACCOUNT -> AccountScreen(
@@ -999,6 +1529,11 @@ private fun EveryToolMainShell(
                                 soundManager.playSoftTick()
                                 appViewModel.setThemeMode(mode)
                                 onSyncPrefsToCloud(localPrefs.copy(themeMode = mode))
+                            },
+                            onUpdateColorTheme = { themeId ->
+                                soundManager.playSoftTick()
+                                appViewModel.setColorTheme(themeId)
+                                onSyncPrefsToCloud(localPrefs.copy(colorTheme = themeId))
                             },
                             onUpdateDefaultSaveLocation = { locationId ->
                                 soundManager.playSoftTick()
@@ -1042,6 +1577,7 @@ private fun EveryToolMainShell(
                             },
                             onOpenPrivacyCenter = { appViewModel.setShowPrivacyCenter(true) },
                             onOpenDiagnostics = { appViewModel.setShowDiagnostics(true) },
+                            onOpenVisitorGuide = { appViewModel.openVisitorGuide() },
                             onClearLocalHistory = appViewModel::clearUsageHistory,
                             onSubmitSupportTicket = onSubmitSupportTicket,
                             onDeleteAccountData = onDeleteAccountData,
@@ -1052,12 +1588,16 @@ private fun EveryToolMainShell(
                             notifications = notifications,
                             appPages = appPages,
                             lastPaymentAttempt = lastPaymentAttempt,
+                            isPaymentInProgress = isPaymentInProgress,
+                            inFlightSubscriptionId = inFlightSubscriptionId,
                             onPurchasePlan = onPurchasePlan,
                             onRetryPayment = onRetryPayment,
                             onDismissPaymentFeedback = onDismissPaymentFeedback,
                             onApplyReferralCode = onApplyReferralCode,
                             onSubmitWithdrawal = onSubmitWithdrawal,
+                            listState = accountListState,
                         )
+                        }
                     }
 
                     // Instant visual feedback pill when saving/removing tools or clearing history
@@ -1096,15 +1636,19 @@ private fun EveryToolMainShell(
                                 }
                             }
                         }
+                        }
+                    }
                     }
                 }
             }
         }
 
+        val shellSurfaceColor = SplashAuthColors.current.surface
+
         if (useNavRail) {
             Scaffold(
                 contentWindowInsets = WindowInsets.safeDrawing,
-                containerColor = Color.Transparent,
+                containerColor = shellSurfaceColor,
             ) { innerPadding ->
                 Row(
                     modifier = Modifier
@@ -1114,6 +1658,7 @@ private fun EveryToolMainShell(
                     FasynqGlassNavRail(
                         selectedTab = navState.selectedTab,
                         tabLabels = tabLabels,
+                        visibleTabs = visibleTabs,
                         onSelectTab = { tab ->
                             soundManager.playClick()
                             appViewModel.selectTab(tab)
@@ -1125,11 +1670,12 @@ private fun EveryToolMainShell(
         } else {
             Scaffold(
                 contentWindowInsets = WindowInsets.statusBars,
-                containerColor = Color.Transparent,
+                containerColor = shellSurfaceColor,
                 bottomBar = {
                     FasynqFloatingGlassBottomBar(
                         selectedTab = navState.selectedTab,
                         tabLabels = tabLabels,
+                        visibleTabs = visibleTabs,
                         onSelectTab = { tab ->
                             soundManager.playClick()
                             appViewModel.selectTab(tab)
@@ -1156,5 +1702,17 @@ private fun EveryToolMainShell(
 
     if (navState.showWhatsNew) {
         WhatsNewDialog(onDismiss = { appViewModel.setShowWhatsNew(false) })
+    }
+
+    if (showVisitorGuide) {
+        com.example.ui.components.FirstTimeVisitorGuideDialog(
+            displayName = displayName,
+            isHindi = isHindi,
+            onDismiss = { appViewModel.dismissVisitorGuide(markCompleted = true) },
+            onTryBgRemover = {
+                appViewModel.dismissVisitorGuide(markCompleted = true)
+                openToolIdWithAdPacing("pg_remover")
+            },
+        )
     }
 }

@@ -44,6 +44,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -59,6 +63,8 @@ import com.example.R
 import com.example.engine.FileExportHelper
 import com.example.ui.components.AdvancedOptionsPanel
 import com.example.ui.components.EasyShareActionButton
+import com.example.ui.components.FullPreviewActionPill
+import com.example.ui.components.FullScreenImagePreviewModal
 import com.example.ui.components.NextActionChainSection
 import com.example.ui.components.NextChainAction
 import com.example.ui.theme.StudioGlass
@@ -175,6 +181,17 @@ fun PdfCompressorDocumentCard(
     onChangePdf: () -> Unit,
     onClear: () -> Unit,
 ) {
+    var showCoverFullPreview by remember { mutableStateOf(false) }
+    val cover = doc.coverPreview
+    if (showCoverFullPreview && cover != null && !cover.isRecycled) {
+        FullScreenImagePreviewModal(
+            title = "${doc.displayName} · Page 1",
+            primaryBitmap = cover,
+            subtitleMeta = "${doc.pageCount} pages · ${FileExportHelper.formatFileSize(doc.sizeBytes)}",
+            onDismiss = { showCoverFullPreview = false },
+        )
+    }
+
     Surface(
         modifier = Modifier
             .fillMaxWidth()
@@ -197,11 +214,18 @@ fun PdfCompressorDocumentCard(
                 border = BorderStroke(StudioGrid.HairlineBorder, MaterialTheme.colorScheme.outlineVariant),
                 modifier = Modifier
                     .width(52.dp)
-                    .height(68.dp),
+                    .height(68.dp)
+                    .then(
+                        if (cover != null && !cover.isRecycled) {
+                            Modifier.clickable { showCoverFullPreview = true }
+                        } else {
+                            Modifier
+                        },
+                    ),
             ) {
-                if (doc.coverPreview != null && !doc.coverPreview.isRecycled) {
+                if (cover != null && !cover.isRecycled) {
                     Image(
-                        bitmap = doc.coverPreview.asImageBitmap(),
+                        bitmap = cover.asImageBitmap(),
                         contentDescription = "Preview of ${doc.displayName}",
                         contentScale = ContentScale.Crop,
                     )
@@ -233,12 +257,19 @@ fun PdfCompressorDocumentCard(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.primary,
                 )
-                Text(
-                    text = "Tap Change to pick another local PDF",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.clickable(onClick = onChangePdf),
-                )
+                if (cover != null && !cover.isRecycled) {
+                    FullPreviewActionPill(
+                        onClick = { showCoverFullPreview = true },
+                        testTag = "pdf_compressor_cover_full_preview_btn",
+                    )
+                } else {
+                    Text(
+                        text = "Tap Change to pick another local PDF",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.clickable(onClick = onChangePdf),
+                    )
+                }
             }
 
             IconButton(
@@ -638,13 +669,42 @@ fun PdfCompressorResultCard(
             }
 
             if (report.previewBitmaps.isNotEmpty()) {
+                var resultPreviewIdx by remember { mutableStateOf<Int?>(null) }
+                val activeIdx = resultPreviewIdx
+                val activeBmp = activeIdx?.let { report.previewBitmaps.getOrNull(it) }
+                if (activeIdx != null && activeBmp != null && !activeBmp.isRecycled) {
+                    FullScreenImagePreviewModal(
+                        title = "Compressed PDF · Page ${activeIdx + 1}",
+                        primaryBitmap = activeBmp,
+                        subtitleMeta = "${report.pageCount} pages · ${report.effectiveDpi} DPI",
+                        onDismiss = { resultPreviewIdx = null },
+                    )
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = "Page Previews (${report.previewBitmaps.size})",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    FullPreviewActionPill(
+                        onClick = { resultPreviewIdx = 0 },
+                        testTag = "pdf_compressor_result_full_preview_btn",
+                    )
+                }
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space12)) {
                     itemsIndexed(report.previewBitmaps) { idx, bmp ->
                         if (!bmp.isRecycled) {
                             Surface(
                                 shape = StudioGrid.ShapeSm,
                                 border = BorderStroke(StudioGrid.HairlineBorder, MaterialTheme.colorScheme.outlineVariant),
-                                modifier = Modifier.height(148.dp),
+                                modifier = Modifier
+                                    .height(148.dp)
+                                    .clickable { resultPreviewIdx = idx }
+                                    .testTag("pdf_compressor_result_preview_$idx"),
                             ) {
                                 Image(
                                     bitmap = bmp.asImageBitmap(),
@@ -732,7 +792,7 @@ fun PdfCompressorResultCard(
 
             NextActionChainSection(
                 actions = listOf(
-                    NextChainAction("protect_pdf", "Protect PDF", "Add password", Icons.Rounded.Lock),
+                    NextChainAction("password_protect_pdf", "Protect PDF", "Add password", Icons.Rounded.Lock),
                     NextChainAction("add_watermark", "Watermark", "Stamp pages", Icons.Rounded.WaterDrop),
                     NextChainAction("split_pdf", "Split PDF", "Extract pages", Icons.Rounded.Layers),
                     NextChainAction("merge_pdf", "Merge PDF", "Combine files", Icons.Rounded.MergeType),

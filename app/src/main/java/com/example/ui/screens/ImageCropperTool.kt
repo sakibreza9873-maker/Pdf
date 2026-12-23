@@ -93,6 +93,8 @@ import com.example.R
 import com.example.data.model.ProcessingPrivacy
 import com.example.engine.FileExportHelper
 import com.example.engine.ImageProcessingEngine
+import com.example.ui.components.FullPreviewActionPill
+import com.example.ui.components.FullScreenImagePreviewModal
 import com.example.ui.components.GlassmorphicTopBar
 import com.example.ui.components.PrivacyProcessingBadge
 import com.example.ui.components.RewardedWatchAdPill
@@ -292,6 +294,20 @@ fun ImageCropperTool(
 
     BackHandler(onBack = onBack)
 
+    var showCropFullPreview by remember { mutableStateOf(false) }
+    val previewModalBmp = livePreviewBitmap
+    if (showCropFullPreview && previewModalBmp != null) {
+        FullScreenImagePreviewModal(
+            title = stringResource(R.string.cropper_live_preview),
+            primaryBitmap = previewModalBmp,
+            originalBitmap = sourceBitmap,
+            primaryLabel = "Cropped Result",
+            originalLabel = "Original Photo",
+            subtitleMeta = "${previewModalBmp.width} × ${previewModalBmp.height} px · ${selectedPreset.label}",
+            onDismiss = { showCropFullPreview = false },
+        )
+    }
+
     Surface(
         modifier = modifier
             .fillMaxSize()
@@ -328,8 +344,12 @@ fun ImageCropperTool(
                             TextButton(
                                 onClick = {
                                     rewardedGate.runGatedSelection {
-                                        photoPickerLauncher.launch(
-                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                        com.example.core.SafePickerLaunchers.launch(
+                                            launcher = photoPickerLauncher,
+                                            input = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                            context = context,
+                                            fallbackErrorMessage = "No image picker available on this device.",
+                                            onError = { errorMessage = it },
                                         )
                                     }
                                 },
@@ -349,8 +369,12 @@ fun ImageCropperTool(
                         message = errorMessage!!,
                         onRetry = {
                             errorMessage = null
-                            photoPickerLauncher.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                            com.example.core.SafePickerLaunchers.launch(
+                                launcher = photoPickerLauncher,
+                                input = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                context = context,
+                                fallbackErrorMessage = "No image picker available on this device.",
+                                onError = { errorMessage = it },
                             )
                         },
                         onBack = null,
@@ -367,8 +391,12 @@ fun ImageCropperTool(
                             .clip(MaterialTheme.shapes.extraLarge)
                             .clickable {
                                 rewardedGate.runGatedSelection {
-                                    photoPickerLauncher.launch(
-                                        PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                    com.example.core.SafePickerLaunchers.launch(
+                                        launcher = photoPickerLauncher,
+                                        input = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                        context = context,
+                                        fallbackErrorMessage = "No image picker available on this device.",
+                                        onError = { errorMessage = it },
                                     )
                                 }
                             }
@@ -410,8 +438,12 @@ fun ImageCropperTool(
                             Button(
                                 onClick = {
                                     rewardedGate.runGatedSelection {
-                                        photoPickerLauncher.launch(
-                                            PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                        com.example.core.SafePickerLaunchers.launch(
+                                            launcher = photoPickerLauncher,
+                                            input = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                            context = context,
+                                            fallbackErrorMessage = "No image picker available on this device.",
+                                            onError = { errorMessage = it },
                                         )
                                     }
                                 },
@@ -566,7 +598,10 @@ fun ImageCropperTool(
                                     .size(86.dp)
                                     .clip(MaterialTheme.shapes.medium)
                                     .background(MaterialTheme.colorScheme.surfaceVariant)
-                                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), MaterialTheme.shapes.medium),
+                                    .border(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f), MaterialTheme.shapes.medium)
+                                    .clickable(enabled = livePreviewBitmap != null) {
+                                        showCropFullPreview = true
+                                    },
                                 contentAlignment = Alignment.Center,
                             ) {
                                 val previewBmp = livePreviewBitmap
@@ -583,11 +618,23 @@ fun ImageCropperTool(
                                 modifier = Modifier.weight(1f),
                                 verticalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Text(
-                                    text = stringResource(R.string.cropper_live_preview),
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Text(
+                                        text = stringResource(R.string.cropper_live_preview),
+                                        style = MaterialTheme.typography.titleSmall,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                    )
+                                    if (livePreviewBitmap != null) {
+                                        FullPreviewActionPill(
+                                            onClick = { showCropFullPreview = true },
+                                            testTag = "cropper_full_preview_btn",
+                                        )
+                                    }
+                                }
                                 Text(
                                     text = "Output: $outW × $outH px · ${selectedPreset.label} frame",
                                     style = MaterialTheme.typography.bodySmall,

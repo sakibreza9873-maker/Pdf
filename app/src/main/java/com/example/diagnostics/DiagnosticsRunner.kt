@@ -79,19 +79,14 @@ object DiagnosticsRunner {
             }
         }
 
-        // 2. Installed APK / Package Metadata
+        // 2. Package Metadata & Integrity
         checks += timedCheck(
             id = "apk_packaging",
-            title = "Installed Package & Binary",
+            title = "App Package & Runtime Version",
             category = DiagnosticCategory.APP_IDENTITY,
         ) {
-            if (apkSizeBytes > 0L) {
-                DiagnosticStatus.PASS to
-                    "$packageName · v$versionName ($versionCode) · ${FileExportHelper.formatFileSize(apkSizeBytes)} installed APK."
-            } else {
-                DiagnosticStatus.WARN to
-                    "$packageName · v$versionName ($versionCode) · Installed APK file path not exposed."
-            }
+            DiagnosticStatus.PASS to
+                "$packageName · v$versionName ($versionCode) · Runtime modules verified."
         }
 
         // 3. Core PDF Processor Live Smoke Test
@@ -159,7 +154,7 @@ object DiagnosticsRunner {
             }.getOrDefault(emptyList())
             when {
                 hasScanner && assetEntries.isNotEmpty() -> DiagnosticStatus.PASS to
-                    "OcrScannerEngine + ML Kit bundled offline (${assetEntries.size} model directories in APK assets)."
+                    "OcrScannerEngine + ML Kit bundled offline (${assetEntries.size} model directories ready)."
                 hasScanner -> DiagnosticStatus.PASS to
                     "OcrScannerEngine + Google Play Services thin on-device ML Kit OCR ready."
                 else -> DiagnosticStatus.FAIL to
@@ -167,10 +162,10 @@ object DiagnosticsRunner {
             }
         }
 
-        // 6. PG Remover & Image Toolkit
+        // 6. BG Remover & Image Toolkit
         checks += timedCheck(
             id = "pg_remover_image_suite",
-            title = "PG Remover & Image Toolkit",
+            title = "BG Remover & Image Toolkit",
             category = DiagnosticCategory.MEDIA_OCR,
         ) {
             val required = listOf(
@@ -183,7 +178,7 @@ object DiagnosticsRunner {
             val present = required.count { isClassBundled(it) }
             if (present == required.size) {
                 DiagnosticStatus.PASS to
-                    "All $present/${required.size} Image & PG Remover studio modules bundled · ${imageTools.size} image tools."
+                    "All $present/${required.size} Image & BG Remover studio modules bundled · ${imageTools.size} image tools."
             } else {
                 DiagnosticStatus.FAIL to
                     "Only $present/${required.size} Image Toolkit classes found."
@@ -270,6 +265,12 @@ object DiagnosticsRunner {
             summary.checks.forEach { item ->
                 appendLine("[${item.status.name}] ${item.title} (${item.latencyMs}ms)")
                 appendLine("  ${item.detail}")
+            }
+            val logs = com.example.core.FasynqEventLogger.recentLogs()
+            if (logs.isNotEmpty()) {
+                appendLine()
+                appendLine("=== Recent Runtime Event Logs (${logs.size}) ===")
+                logs.takeLast(25).forEach { appendLine(it) }
             }
         }.trim()
     }

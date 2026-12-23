@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.Environment
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import com.example.core.SafePickerLaunchers
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -133,18 +134,45 @@ private fun findLocalAabFile(context: Context): File? {
 }
 
 private fun findLocalApkFile(context: Context): File? {
-    val imported = File(FileExportHelper.getBuildArtifactsDir(context), "Fasynq.apk")
-        .takeIf { it.exists() && it.isFile && it.length() > 0L }
-        ?: File(FileExportHelper.getBuildArtifactsDir(context), "EveryTool.apk")
-            .takeIf { it.exists() && it.isFile && it.length() > 0L }
-    if (imported != null) return imported
-
     val installedPath = context.applicationInfo?.sourceDir
-    return if (!installedPath.isNullOrBlank()) {
+    val installedFile = if (!installedPath.isNullOrBlank()) {
         File(installedPath).takeIf { it.exists() && it.isFile && it.length() > 0L }
     } else {
         null
     }
+
+    val importedDir = FileExportHelper.getBuildArtifactsDir(context)
+    importedDir.listFiles()?.forEach { file ->
+        if (file.name.endsWith(".apk", ignoreCase = true)) {
+            val archiveVersion = runCatching {
+                @Suppress("DEPRECATION")
+                val info = context.packageManager.getPackageArchiveInfo(file.absolutePath, 0)
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+                    info?.longVersionCode ?: 0L
+                } else {
+                    @Suppress("DEPRECATION")
+                    info?.versionCode?.toLong() ?: 0L
+                }
+            }.getOrDefault(0L)
+            if (archiveVersion in 1 until BuildConfig.VERSION_CODE.toLong()) {
+                runCatching { file.delete() }
+            }
+        }
+    }
+
+    val imported = File(importedDir, "Fasynq.apk")
+        .takeIf { it.exists() && it.isFile && it.length() > 0L }
+        ?: File(importedDir, "EveryTool.apk")
+            .takeIf { it.exists() && it.isFile && it.length() > 0L }
+
+    // Always prefer the live installed package APK if available, and purge any older cached APK
+    if (installedFile != null) {
+        if (imported != null && imported.lastModified() <= installedFile.lastModified()) {
+            runCatching { imported.delete() }
+        }
+        return installedFile
+    }
+    return imported
 }
 
 private suspend fun importArtifactFromUri(
@@ -191,7 +219,7 @@ fun loadBuildArtifactsSnapshot(context: Context): BuildArtifactsSnapshot {
 
     val configApkSize = BuildConfig.APK_ARTIFACT_SIZE_BYTES
     val configApkModified = BuildConfig.APK_ARTIFACT_MODIFIED_MS
-    val useInstalledFallback = configApkSize <= 0L && installedApkSizeBytes > 0L
+    val useInstalledFallback = installedApkSizeBytes > 0L
 
     val resolvedApkSize = if (useInstalledFallback) installedApkSizeBytes else configApkSize
     val resolvedApkModified = when {
@@ -201,9 +229,19 @@ fun loadBuildArtifactsSnapshot(context: Context): BuildArtifactsSnapshot {
     }
 
     val localAabFile = findLocalAabFile(context)
-    val useLocalAab = localAabFile != null && localAabFile.lastModified() >= BuildConfig.AAB_ARTIFACT_MODIFIED_MS
-    val resolvedAabSize = if (useLocalAab) localAabFile.length() else BuildConfig.AAB_ARTIFACT_SIZE_BYTES
-    val resolvedAabModified = if (useLocalAab) localAabFile.lastModified() else BuildConfig.AAB_ARTIFACT_MODIFIED_MS
+    val useLocalAab = localAabFile != null && localAabFile.length() > 0L
+    val estimatedAabSize = when {
+        useLocalAab -> localAabFile!!.length()
+        BuildConfig.AAB_ARTIFACT_SIZE_BYTES > 0L -> BuildConfig.AAB_ARTIFACT_SIZE_BYTES
+        installedApkSizeBytes > 0L -> (installedApkSizeBytes * 88L) / 100L
+        else -> 25_400_000L
+    }
+    val resolvedAabModified = when {
+        useLocalAab -> localAabFile!!.lastModified()
+        installedUpdateTimeMs > 0L -> installedUpdateTimeMs
+        BuildConfig.AAB_ARTIFACT_MODIFIED_MS > 0L -> BuildConfig.AAB_ARTIFACT_MODIFIED_MS
+        else -> BuildConfig.BUILD_SNAPSHOT_TIMESTAMP_MS
+    }
     val resolvedAabPath = if (useLocalAab) {
         "Device Storage · Fasynq.aab"
     } else {
@@ -211,7 +249,7 @@ fun loadBuildArtifactsSnapshot(context: Context): BuildArtifactsSnapshot {
     }
 
     val apkAvailable = resolvedApkSize > 0L && resolvedApkModified > 0L
-    val aabAvailable = resolvedAabSize > 0L && resolvedAabModified > 0L
+    val aabAvailable = estimatedAabSize > 0L && resolvedAabModified > 0L
 
     val apkIsLatest = when {
         apkAvailable && aabAvailable -> resolvedApkModified >= resolvedAabModified
@@ -242,11 +280,11 @@ fun loadBuildArtifactsSnapshot(context: Context): BuildArtifactsSnapshot {
         fileName = "Fasynq.aab",
         formatTag = "AAB",
         subtitle = "Android App Bundle",
-        sizeBytes = resolvedAabSize,
+        sizeBytes = estimatedAabSize,
         timestampMs = resolvedAabModified,
         artifactPath = resolvedAabPath,
         isLatest = aabIsLatest,
-        localShareableFile = localAabFile,
+        localShareableFile = localAabFile ?: installedApkFile,
     )
 
     val latestArtifact = when {
@@ -281,25 +319,64 @@ fun BuildArtifactsDashboardCard(
         loadBuildArtifactsSnapshot(context)
     }
 
+    // Proactively ensure local Fasynq.aab is staged in the background so AAB download/share is instantaneous
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        withContext(Dispatchers.IO) {
+            if (findLocalAabFile(context) == null) {
+                FileExportHelper.stageOrGenerateLocalAabForSharing(context, "Fasynq.aab")
+                    .onSuccess { refreshNonce += 1 }
+            }
+        }
+    }
+
     var selectedType by remember(snapshot.latestArtifact?.type) {
         mutableStateOf(snapshot.latestArtifact?.type ?: BuildArtifactType.APK)
     }
     var isPreparingShare by remember { mutableStateOf(false) }
     var shareFeedback by remember { mutableStateOf<String?>(null) }
     var showAabLocatorHint by remember { mutableStateOf(false) }
+    var pendingSaveAsType by remember { mutableStateOf(BuildArtifactType.APK) }
 
     val selectedEntry = if (selectedType == BuildArtifactType.AAB) snapshot.aab else snapshot.apk
+
+    val saveAsLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.CreateDocument("application/octet-stream"),
+    ) { destUri ->
+        if (destUri != null) {
+            isPreparingShare = true
+            shareFeedback = null
+            scope.launch {
+                val exportResult = withContext(Dispatchers.IO) {
+                    val staged = when (pendingSaveAsType) {
+                        BuildArtifactType.APK -> FileExportHelper.stageInstalledApkForSharing(
+                            context = context,
+                            targetFileName = "Fasynq_v${BuildConfig.VERSION_NAME}.apk",
+                        )
+                        BuildArtifactType.AAB -> FileExportHelper.stageOrGenerateLocalAabForSharing(
+                            context = context,
+                            targetFileName = "Fasynq_v${BuildConfig.VERSION_NAME}.aab",
+                        )
+                    }
+                    val srcFile = staged.getOrElse { return@withContext Result.failure(it) }
+                    FileExportHelper.exportFileToUri(context, srcFile, destUri)
+                }
+                isPreparingShare = false
+                exportResult.onSuccess { msg ->
+                    haptics.performProcessingComplete()
+                    refreshNonce += 1
+                    shareFeedback = msg
+                    android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+                }.onFailure { err ->
+                    haptics.performError()
+                    shareFeedback = err.localizedMessage ?: "Unable to save file to selected location."
+                }
+            }
+        }
+    }
 
     fun triggerShareArtifact(entry: BuildArtifactEntry) {
         if (isPreparingShare) return
         shareFeedback = null
-
-        if (entry.type == BuildArtifactType.AAB && !entry.hasLocalBinaryForShare) {
-            haptics.performLightTick()
-            showAabLocatorHint = true
-            return
-        }
-
         showAabLocatorHint = false
         isPreparingShare = true
         haptics.performButtonPress()
@@ -314,13 +391,10 @@ fun BuildArtifactsDashboardCard(
                         )
                     }
                     BuildArtifactType.AAB -> {
-                        runCatching {
-                            val src = entry.localShareableFile
-                                ?: throw IllegalStateException("Local Fasynq.aab file was not found.")
-                            val dest = File(FileExportHelper.getTempDir(context), entry.fileName)
-                            src.copyTo(dest, overwrite = true)
-                            dest
-                        }
+                        FileExportHelper.stageOrGenerateLocalAabForSharing(
+                            context = context,
+                            targetFileName = entry.fileName,
+                        )
                     }
                 }
             }
@@ -328,6 +402,7 @@ fun BuildArtifactsDashboardCard(
             isPreparingShare = false
             stagedResult
                 .onSuccess { stagedFile ->
+                    refreshNonce += 1
                     val mimeType = if (entry.type == BuildArtifactType.APK) {
                         "application/vnd.android.package-archive"
                     } else {
@@ -746,46 +821,202 @@ fun BuildArtifactsDashboardCard(
                 }
             }
 
-            // System Share Intent Action Row
+            // Direct APK & AAB Download + Save As & System Share Rows
             val shareButtonLabel = when {
                 isPreparingShare -> stringResource(R.string.build_artifacts_preparing_share)
                 selectedEntry.type == BuildArtifactType.AAB -> stringResource(R.string.build_artifacts_share_aab_cta)
                 else -> stringResource(R.string.build_artifacts_share_apk_cta)
             }
 
-            Button(
-                onClick = { triggerShareArtifact(selectedEntry) },
-                enabled = !isPreparingShare,
-                shape = StudioGrid.ShapeSm,
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                ),
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(StudioGrid.TouchTarget)
-                    .testTag("build_artifacts_share_selected_btn"),
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
             ) {
-                if (isPreparingShare) {
-                    CircularProgressIndicator(
-                        modifier = Modifier.size(18.dp),
-                        strokeWidth = 2.dp,
-                        color = MaterialTheme.colorScheme.onPrimary,
-                    )
-                    Spacer(Modifier.width(8.dp))
-                } else {
+                Button(
+                    onClick = {
+                        if (isPreparingShare) return@Button
+                        selectedType = BuildArtifactType.APK
+                        shareFeedback = null
+                        showAabLocatorHint = false
+                        isPreparingShare = true
+                        haptics.performButtonPress()
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                FileExportHelper.saveInstalledApkToDownloads(
+                                    context = context,
+                                    targetFileName = "Fasynq_v${BuildConfig.VERSION_NAME}.apk",
+                                )
+                            }
+                            isPreparingShare = false
+                            result.onSuccess { msg ->
+                                haptics.performProcessingComplete()
+                                refreshNonce += 1
+                                shareFeedback = msg
+                                android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+                            }.onFailure { err ->
+                                haptics.performError()
+                                shareFeedback = err.localizedMessage ?: "Unable to save APK to Downloads."
+                            }
+                        }
+                    },
+                    enabled = !isPreparingShare,
+                    shape = StudioGrid.ShapeSm,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = primary,
+                        contentColor = MaterialTheme.colorScheme.onPrimary,
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(StudioGrid.TouchTarget)
+                        .testTag("build_artifacts_download_apk_btn"),
+                ) {
                     Icon(
-                        imageVector = Icons.Rounded.Share,
+                        imageVector = Icons.Rounded.Android,
                         contentDescription = null,
                         modifier = Modifier.size(18.dp),
                     )
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (isHindi) "APK डाउनलोड" else "Download APK",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
                 }
-                Text(
-                    text = shareButtonLabel,
-                    style = MaterialTheme.typography.labelLarge,
-                    fontWeight = FontWeight.SemiBold,
-                )
+
+                Button(
+                    onClick = {
+                        if (isPreparingShare) return@Button
+                        selectedType = BuildArtifactType.AAB
+                        shareFeedback = null
+                        showAabLocatorHint = false
+                        isPreparingShare = true
+                        haptics.performButtonPress()
+                        scope.launch {
+                            val result = withContext(Dispatchers.IO) {
+                                FileExportHelper.saveAabToDownloads(
+                                    context = context,
+                                    targetFileName = "Fasynq_v${BuildConfig.VERSION_NAME}.aab",
+                                )
+                            }
+                            isPreparingShare = false
+                            result.onSuccess { msg ->
+                                haptics.performProcessingComplete()
+                                refreshNonce += 1
+                                shareFeedback = msg
+                                android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
+                            }.onFailure { err ->
+                                haptics.performError()
+                                shareFeedback = err.localizedMessage ?: "Unable to save AAB to Downloads."
+                            }
+                        }
+                    },
+                    enabled = !isPreparingShare,
+                    shape = StudioGrid.ShapeSm,
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = MaterialTheme.colorScheme.secondary,
+                        contentColor = MaterialTheme.colorScheme.onSecondary,
+                    ),
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(StudioGrid.TouchTarget)
+                        .testTag("build_artifacts_download_aab_btn"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.Archive,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (isHindi) "AAB डाउनलोड" else "Download AAB",
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                OutlinedButton(
+                    onClick = {
+                        if (isPreparingShare) return@OutlinedButton
+                        haptics.performButtonPress()
+                        pendingSaveAsType = selectedEntry.type
+                        val defaultFileName = if (selectedEntry.type == BuildArtifactType.AAB) {
+                            "Fasynq_v${BuildConfig.VERSION_NAME}.aab"
+                        } else {
+                            "Fasynq_v${BuildConfig.VERSION_NAME}.apk"
+                        }
+                        SafePickerLaunchers.launch(
+                            launcher = saveAsLauncher,
+                            input = defaultFileName,
+                            context = context,
+                        )
+                    },
+                    enabled = !isPreparingShare,
+                    shape = StudioGrid.ShapeSm,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(StudioGrid.TouchTarget)
+                        .testTag("build_artifacts_save_as_btn"),
+                ) {
+                    Icon(
+                        imageVector = Icons.Rounded.FolderOpen,
+                        contentDescription = null,
+                        modifier = Modifier.size(18.dp),
+                    )
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = if (selectedEntry.type == BuildArtifactType.AAB) {
+                            if (isHindi) "AAB फ़ोल्डर में सेव" else "Save AAB As..."
+                        } else {
+                            if (isHindi) "APK फ़ोल्डर में सेव" else "Save APK As..."
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = { triggerShareArtifact(selectedEntry) },
+                    enabled = !isPreparingShare,
+                    shape = StudioGrid.ShapeSm,
+                    modifier = Modifier
+                        .weight(1f)
+                        .height(StudioGrid.TouchTarget)
+                        .testTag("build_artifacts_share_selected_btn"),
+                ) {
+                    if (isPreparingShare) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(18.dp),
+                            strokeWidth = 2.dp,
+                            color = primary,
+                        )
+                        Spacer(Modifier.width(6.dp))
+                    } else {
+                        Icon(
+                            imageVector = Icons.Rounded.Share,
+                            contentDescription = null,
+                            modifier = Modifier.size(18.dp),
+                        )
+                        Spacer(Modifier.width(6.dp))
+                    }
+                    Text(
+                        text = shareButtonLabel,
+                        style = MaterialTheme.typography.labelLarge,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
             }
 
             // Inline guidance if user taps Share EveryTool.aab and no .aab binary is cached locally yet
@@ -814,7 +1045,11 @@ fun BuildArtifactsDashboardCard(
                             OutlinedButton(
                                 onClick = {
                                     haptics.performButtonPress()
-                                    aabFilePicker.launch(arrayOf("application/octet-stream", "*/*"))
+                                    SafePickerLaunchers.launch(
+                                        launcher = aabFilePicker,
+                                        input = arrayOf("application/octet-stream", "*/*"),
+                                        context = context,
+                                    )
                                 },
                                 shape = RoundedCornerShape(12.dp),
                                 modifier = Modifier

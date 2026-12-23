@@ -1,54 +1,36 @@
 package com.example.ui.screens
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
-import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.HelpOutline
-import androidx.compose.material.icons.automirrored.rounded.Logout
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Bookmark
-import androidx.compose.material.icons.rounded.BookmarkRemove
-import androidx.compose.material.icons.rounded.Bookmarks
-import androidx.compose.material.icons.rounded.ContactSupport
-import androidx.compose.material.icons.rounded.DeleteForever
-import androidx.compose.material.icons.rounded.DeleteSweep
-import androidx.compose.material.icons.rounded.Description
 import androidx.compose.material.icons.rounded.Edit
-import androidx.compose.material.icons.rounded.FactCheck
-import androidx.compose.material.icons.rounded.Feedback
-import androidx.compose.material.icons.rounded.Folder
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Info
-import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Palette
-import androidx.compose.material.icons.rounded.Shield
-import androidx.compose.material.icons.rounded.Translate
-import androidx.compose.material.icons.rounded.VerifiedUser
-import androidx.compose.material.icons.rounded.Vibration
-import androidx.compose.material.icons.rounded.VolumeOff
-import androidx.compose.material.icons.rounded.VolumeUp
-import androidx.compose.material.icons.rounded.WorkspacePremium
+import androidx.compose.material.icons.rounded.Storage
+import androidx.compose.material.icons.rounded.SupportAgent
 import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.AssistChip
-import androidx.compose.material3.AssistChipDefaults
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.FilterChip
@@ -56,29 +38,34 @@ import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
-import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
 import com.example.R
 import com.example.core.GoogleSignInButton
@@ -89,35 +76,64 @@ import com.example.data.billing.AppLegalPage
 import com.example.data.billing.AppNotification
 import com.example.data.billing.BillingConfig
 import com.example.data.billing.FasynqCommerceRepository
+import com.example.data.billing.RazorpayCheckoutHelper
 import com.example.data.billing.ReferralRecord
+import com.example.data.billing.SubscriptionBillingEngine
 import com.example.data.billing.SubscriptionPlan
 import com.example.data.billing.SubscriptionRecord
 import com.example.data.billing.WithdrawalRequest
+import com.example.data.local.OfflineActivityQueueRepository
+import com.example.data.model.AppColorTheme
 import com.example.data.model.AppLocalPreferences
-import com.example.data.model.SaveLocationOption
 import com.example.data.model.ToolDefinition
-import com.example.data.model.ToolWorkspace
+import com.example.data.referral.ReferralStreakEngine
 import com.example.data.registry.ToolCatalog
 import com.example.engine.FileExportHelper
 import com.example.ui.audio.LocalSoundEffectManager
-import com.example.ui.components.BuildArtifactsDashboardCard
-import com.example.ui.components.EveryToolBrandLogo
-import com.example.ui.components.FasynqAdaptiveBannerSlot
-import com.example.ui.components.GlassCard
-import com.example.ui.components.GlassmorphicTopBar
 import com.example.ui.components.LiveLegalPageDialog
-import com.example.ui.components.LuminousGlassIconBadge
-import com.example.ui.components.LuminousVectorIcon
 import com.example.ui.components.NotificationsInboxDialog
-import com.example.ui.components.ReferralRewardsSection
-import com.example.ui.components.SubscriptionHubSection
-import com.example.ui.components.ToolIcons
-import com.example.ui.components.ToolPrivacyChip
+import com.example.ui.components.WithdrawalRequestDialog
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateIntAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.layout.heightIn
+import com.example.ui.theme.AfacadFluxFamily
+import com.example.ui.theme.BitterFamily
+import com.example.ui.theme.FasynqMotion
 import com.example.ui.theme.StudioGlass
 import com.example.ui.theme.StudioGrid
+import com.example.ui.theme.fasynqBouncyLaunch
+import com.example.ui.theme.fasynqCardEntrance
+import com.example.ui.theme.fasynqPressScale
+import com.example.ui.theme.rememberReducedMotion
 import com.example.viewmodel.PaymentAttemptFeedback
 import com.google.firebase.auth.FirebaseUser
+import kotlinx.coroutines.launch
 
+private enum class AccountHubTab(
+    val titleEn: String,
+    val titleHi: String,
+    val icon: ImageVector,
+) {
+    THEME_DEFAULTS("Prefs", "सेटिंग्स", Icons.Rounded.Palette),
+    WALLET_PAYOUT("Wallet", "वॉलेट", Icons.Rounded.AccountBalanceWallet),
+    SUPPORT_ID("Support", "सहायता", Icons.Rounded.SupportAgent),
+    LIBRARY("Saved", "सेव", Icons.Rounded.Bookmark),
+    STORAGE_SYNC("Storage", "स्टोरेज", Icons.Rounded.Storage),
+}
+
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun AccountScreen(
     firebaseUser: FirebaseUser?,
@@ -130,6 +146,7 @@ fun AccountScreen(
     onSignedOut: () -> Unit,
     onUpdateDisplayName: (String) -> Unit,
     onUpdateTheme: (String) -> Unit,
+    onUpdateColorTheme: (String) -> Unit = {},
     onUpdateDefaultSaveLocation: (String) -> Unit = {},
     onUpdateLanguage: (String) -> Unit,
     onUpdateHaptic: (Boolean) -> Unit,
@@ -142,6 +159,7 @@ fun AccountScreen(
     onOpenSearchQuery: (String) -> Unit = {},
     onOpenPrivacyCenter: () -> Unit,
     onOpenDiagnostics: () -> Unit = {},
+    onOpenVisitorGuide: () -> Unit = {},
     onClearLocalHistory: () -> Unit,
     onSubmitSupportTicket: (category: String, subject: String, message: String, onDone: () -> Unit) -> Unit,
     onDeleteAccountData: (onDone: () -> Unit) -> Unit,
@@ -152,11 +170,14 @@ fun AccountScreen(
     notifications: List<AppNotification> = emptyList(),
     appPages: Map<String, AppLegalPage> = FasynqCommerceRepository.DEFAULT_LEGAL_PAGES,
     lastPaymentAttempt: PaymentAttemptFeedback? = null,
+    isPaymentInProgress: Boolean = false,
+    inFlightSubscriptionId: String? = null,
     onPurchasePlan: (SubscriptionPlan) -> Unit = {},
     onRetryPayment: () -> Unit = {},
     onDismissPaymentFeedback: () -> Unit = {},
     onApplyReferralCode: (String) -> Unit = {},
     onSubmitWithdrawal: (String, Double, String, String, String, String, String, () -> Unit) -> Unit = { _, _, _, _, _, _, _, _ -> },
+    listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
@@ -164,6 +185,12 @@ fun AccountScreen(
     val soundManager = LocalSoundEffectManager.current
     val credentialManager = remember(context) { CredentialManager.create(context) }
     val isHindi = prefs.language == "HI"
+    val isDark = StudioGlass.isDarkThemeSurface()
+    val palette = SplashAuthColors.current
+    val reducedMotion = rememberReducedMotion()
+
+    var selectedHubTabIndex by rememberSaveable { mutableIntStateOf(0) }
+    val selectedHubTab = AccountHubTab.entries[selectedHubTabIndex.coerceIn(0, AccountHubTab.entries.lastIndex)]
 
     var showEditNameDialog by remember { mutableStateOf(false) }
     var showSupportDialog by remember { mutableStateOf(false) }
@@ -172,6 +199,8 @@ fun AccountScreen(
     var showContactDialog by remember { mutableStateOf(false) }
     var showTermsDialog by remember { mutableStateOf(false) }
     var showNotificationsDialog by remember { mutableStateOf(false) }
+    var showAccountWithdrawDialog by remember { mutableStateOf(false) }
+    var accountReportPendingSub by remember { mutableStateOf<SubscriptionRecord?>(null) }
     var activeLegalPageKey by remember { mutableStateOf<String?>(null) }
     var showDeleteConfirm by remember { mutableStateOf(false) }
     var authErrorMsg by remember { mutableStateOf<String?>(null) }
@@ -184,6 +213,10 @@ fun AccountScreen(
     val recentTools = remember(prefs.recentToolIds) {
         prefs.recentToolIds.mapNotNull { ToolCatalog.getById(it) }.take(8)
     }
+    val pendingActivityQueue by remember(context) {
+        OfflineActivityQueueRepository.observePendingQueue(context)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val activitySyncStatus by OfflineActivityQueueRepository.syncStatus.collectAsStateWithLifecycle()
 
     val displayName = userAccount?.displayName?.takeIf { it.isNotBlank() }
         ?: firebaseUser?.displayName?.takeIf { it.isNotBlank() }
@@ -191,677 +224,608 @@ fun AccountScreen(
     val email = userAccount?.email?.takeIf { it.isNotBlank() }
         ?: firebaseUser?.email
         ?: "No cloud account linked"
+    val activeColorTheme = AppColorTheme.fromId(prefs.colorTheme)
 
-    LazyColumn(
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("account_screen_list"),
-        contentPadding = PaddingValues(
-            horizontal = StudioGrid.ScreenHorizontal,
-            vertical = StudioGrid.ScreenVertical,
-        ),
-        verticalArrangement = Arrangement.spacedBy(StudioGrid.Space16),
+    val planLabel = userAccount?.planTier?.takeIf { it.isNotBlank() }
+        ?: if (firebaseUser != null) "FREE" else "LOCAL"
+    val fsqLabel = userAccount?.fsqId?.takeIf { it.isNotBlank() }
+        ?: firebaseUser?.uid?.take(10)?.uppercase()
+        ?: "OFFLINE"
+
+    Surface(
+        modifier = modifier.fillMaxSize(),
+        color = palette.surface,
     ) {
-        item(key = "account_header") {
-            GlassmorphicTopBar(
-                title = if (isHindi) "अकाउंट और सेटिंग्स" else "Account & Settings",
-                subtitle = "Profile · Theme · Defaults · Privacy · Support",
-                subtitleAccentColor = true,
-                leadingIcon = Icons.Rounded.VerifiedUser,
-                leadingIconContentDescription = "Account and Settings",
-            )
-        }
-
-        if (!statusMessage.isNullOrBlank() || !localBanner.isNullOrBlank()) {
-            item(key = "status_banner") {
-                Surface(
-                    shape = MaterialTheme.shapes.medium,
-                    color = MaterialTheme.colorScheme.primaryContainer,
-                    modifier = Modifier.fillMaxWidth(),
+        Box(
+            modifier = StudioGlass.ambientBackdropModifier(Modifier.fillMaxSize()),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+        LazyColumn(
+            state = listState,
+            modifier = Modifier
+                .fillMaxSize()
+                .widthIn(max = 760.dp)
+                .testTag("account_screen_list"),
+            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 104.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            // 1. Shared Account Header (Personal Fasynq Logo + "Account" + Plan Pill + ID)
+            item(key = "account_header") {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fasynqCardEntrance(delayMillis = 0),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(
-                        modifier = Modifier.padding(12.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
                     ) {
+                        Surface(
+                            modifier = Modifier.size(36.dp),
+                            shape = RoundedCornerShape(10.dp),
+                            color = palette.cardSurface,
+                            border = BorderStroke(1.dp, palette.outlineVariant),
+                        ) {
+                            Image(
+                                painter = painterResource(id = R.drawable.ic_fasynq_logo),
+                                contentDescription = "Fasynq logo",
+                                modifier = Modifier
+                                    .fillMaxSize()
+                                    .padding(2.dp)
+                                    .testTag("everytool_brand_logo"),
+                                contentScale = ContentScale.Fit,
+                            )
+                        }
                         Text(
-                            text = statusMessage ?: localBanner.orEmpty(),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                            modifier = Modifier.weight(1f),
+                            text = if (isHindi) "अकाउंट" else "Account",
+                            style = TextStyle(
+                                fontFamily = BitterFamily,
+                                fontWeight = FontWeight.SemiBold,
+                                fontSize = 22.sp,
+                                lineHeight = 28.sp,
+                                letterSpacing = (-0.15).sp,
+                            ),
+                            color = palette.onSurface,
                         )
-                        TextButton(
-                            onClick = {
-                                onClearStatusMessage()
-                                localBanner = null
-                            },
-                        ) { Text("OK") }
+                    }
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Surface(
+                            shape = CircleShape,
+                            color = palette.cardSurface,
+                            border = BorderStroke(1.dp, palette.outlineVariant),
+                        ) {
+                            Text(
+                                text = planLabel.uppercase(),
+                                style = AccountType.LabelSm,
+                                color = palette.primary,
+                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                maxLines = 1,
+                                softWrap = false,
+                            )
+                        }
+                        Text(
+                            text = fsqLabel,
+                            style = AccountType.LabelSm,
+                            color = palette.onSurfaceVariant,
+                            maxLines = 1,
+                        )
                     }
                 }
             }
-        }
 
-        // 6.1 User Profile & 6.2 Account Management
-        item(key = "profile_card") {
-            GlassCard(
-                modifier = Modifier.fillMaxWidth(),
-                shape = StudioGrid.ShapeLg,
-                contentPadding = PaddingValues(StudioGrid.CardPadding),
-                verticalArrangement = Arrangement.spacedBy(StudioGrid.Space16),
-            ) {
-                Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space12),
-                    ) {
-                        Surface(
-                            shape = CircleShape,
-                            color = StudioGlass.glassContainerColor(),
-                            border = StudioGlass.floatingCapsuleBorder(),
-                            modifier = Modifier.size(56.dp),
-                        ) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxSize()
-                                    .background(StudioGlass.heroDualAccentBrush()),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                val initials = displayName.trim().split(" ").take(2)
-                                    .mapNotNull { it.firstOrNull()?.uppercaseChar() }
-                                    .joinToString("").ifEmpty { "FQ" }
-                                Text(initials, style = MaterialTheme.typography.titleLarge, color = MaterialTheme.colorScheme.primary)
-                            }
-                        }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(StudioGrid.Space4),
-                        ) {
-                            Text(displayName, style = MaterialTheme.typography.titleLarge)
-                            Text(email, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                            if (firebaseUser != null) {
-                                val fsqLabel = userAccount?.fsqId?.takeIf { it.isNotBlank() }
-                                    ?: firebaseUser.uid.take(12)
-                                Text(
-                                    text = "ID: $fsqLabel · Verified Google Account",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.primary,
-                                )
-                            }
-                            if (userAccount?.isBlocked == true) {
-                                Text(
-                                    text = "Account Restricted by Admin · Contact ${billingConfig.supportEmail}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.error,
-                                )
-                            }
-                        }
-                        if (firebaseUser != null) {
-                            IconButton(
-                                onClick = { showEditNameDialog = true },
-                                modifier = Modifier
-                                    .size(StudioGrid.TouchTarget)
-                                    .testTag("edit_profile_btn"),
-                            ) {
-                                LuminousGlassIconBadge(
-                                    imageVector = Icons.Rounded.Edit,
-                                    contentDescription = "Edit profile",
-                                    boxSize = StudioGrid.IconBoxSm,
-                                    iconSize = 16.dp,
-                                    shape = CircleShape,
-                                    active = false,
-                                )
-                            }
-                        }
-                    }
-
-                    if (firebaseUser == null) {
-                        if (!authErrorMsg.isNullOrBlank()) {
-                            Text(authErrorMsg!!, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.error)
-                        }
-                        GoogleSignInButton(
-                            onAuthSuccess = {
-                                authErrorMsg = null
-                                onSignedIn()
-                            },
-                            onAuthError = { authErrorMsg = it },
-                        )
-                    } else {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space12),
-                        ) {
-                            OutlinedButton(
-                                onClick = {
-                                    signOut(
-                                        credentialManager = credentialManager,
-                                        scope = scope,
-                                        onSignOutComplete = onSignedOut,
-                                    )
-                                },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(StudioGrid.TouchTarget)
-                                    .testTag("sign_out_btn"),
-                                shape = StudioGrid.ShapeSm,
-                            ) {
-                                Icon(Icons.AutoMirrored.Rounded.Logout, null, Modifier.size(20.dp))
-                                Spacer(Modifier.width(StudioGrid.Space8))
-                                Text("Sign Out")
-                            }
-                            OutlinedButton(
-                                onClick = { showDeleteConfirm = true },
-                                modifier = Modifier
-                                    .weight(1f)
-                                    .height(StudioGrid.TouchTarget),
-                                shape = StudioGrid.ShapeSm,
-                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                            ) {
-                                Icon(Icons.Rounded.DeleteForever, null, Modifier.size(20.dp))
-                                Spacer(Modifier.width(StudioGrid.Space8))
-                                Text("Delete Data")
-                            }
-                        }
-                    }
-            }
-        }
-
-        // Dedicated Saved Tools Section (with Bookmarks icon, Open & Remove controls)
-        item(key = "saved_tools_section") {
-            GlassCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("account_saved_tools_section"),
-                shape = StudioGrid.ShapeLg,
-                highlighted = savedTools.isNotEmpty(),
-                contentPadding = PaddingValues(StudioGrid.CardPadding),
-                verticalArrangement = Arrangement.spacedBy(StudioGrid.Space12),
-            ) {
-                Row(
+            item(key = "status_banner") {
+                AnimatedVisibility(
+                    visible = !statusMessage.isNullOrBlank() || !localBanner.isNullOrBlank(),
+                    enter = if (reducedMotion) fadeIn(tween(0)) else expandVertically(tween(220)) + fadeIn(tween(220)),
+                    exit = if (reducedMotion) fadeOut(tween(0)) else shrinkVertically(tween(160)) + fadeOut(tween(160)),
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = palette.secondaryContainer,
+                        border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.45f)),
                         modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Row(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space8),
-                        ) {
-                            LuminousGlassIconBadge(
-                                imageVector = Icons.Rounded.Bookmarks,
-                                contentDescription = "Saved tools",
-                                boxSize = StudioGrid.IconBoxSm,
-                                iconSize = 18.dp,
-                                shape = StudioGrid.ShapeXs,
-                                active = true,
-                            )
-                            Column {
-                                Text(
-                                    text = if (isHindi) "सेव किए गए टूल्स" else "Saved Tools",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                )
-                                Text(
-                                    text = "Quick access to your pinned PDF & Image tools",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                            }
-                        }
-                        Surface(
-                            shape = CircleShape,
-                            color = StudioGlass.glassContainerColor(),
-                            border = StudioGlass.cardBorder(highlighted = savedTools.isNotEmpty()),
                         ) {
                             Text(
-                                text = "${savedTools.size}",
-                                style = MaterialTheme.typography.labelMedium,
-                                fontWeight = FontWeight.SemiBold,
-                                color = MaterialTheme.colorScheme.primary,
-                                modifier = Modifier.padding(horizontal = StudioGrid.Space12, vertical = StudioGrid.Space4),
+                                text = statusMessage ?: localBanner.orEmpty(),
+                                style = AccountType.BodySm,
+                                color = palette.onSecondaryContainer,
+                                modifier = Modifier.weight(1f),
                             )
-                        }
-                    }
-
-                    if (savedTools.isEmpty()) {
-                        Text(
-                            text = "No saved tools yet. Tap the bookmark icon on any PDF or Image tool to pin it here.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    } else {
-                        Column(verticalArrangement = Arrangement.spacedBy(StudioGrid.Space8)) {
-                            savedTools.forEachIndexed { idx, tool ->
-                                val isImg = tool.workspace == ToolWorkspace.IMAGE
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .clip(StudioGrid.ShapeSm)
-                                        .clickable {
-                                            soundManager.playClick()
-                                            onOpenTool(tool)
-                                        }
-                                        .padding(vertical = StudioGrid.Space4)
-                                        .testTag("saved_tool_item_${tool.id}"),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space12),
-                                ) {
-                                    LuminousGlassIconBadge(
-                                        imageVector = ToolIcons.forTool(tool),
-                                        contentDescription = tool.name,
-                                        boxSize = StudioGrid.IconBoxMd,
-                                        iconSize = 20.dp,
-                                        shape = StudioGrid.ShapeXs,
-                                        active = true,
-                                        useSecondaryAccent = isImg,
-                                    )
-                                    Column(
-                                        modifier = Modifier.weight(1f),
-                                        verticalArrangement = Arrangement.spacedBy(StudioGrid.Space4),
-                                    ) {
-                                        Text(
-                                            text = tool.name,
-                                            style = MaterialTheme.typography.titleSmall,
-                                            color = MaterialTheme.colorScheme.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        ToolPrivacyChip(privacy = tool.privacy, isHindi = isHindi)
-                                    }
-                                    IconButton(
-                                        onClick = {
-                                            soundManager.playSoftTick()
-                                            onRemoveSavedTool(tool.id)
-                                        },
-                                        modifier = Modifier
-                                            .size(StudioGrid.TouchTarget)
-                                            .testTag("remove_saved_tool_${tool.id}"),
-                                    ) {
-                                        LuminousVectorIcon(
-                                            imageVector = Icons.Rounded.BookmarkRemove,
-                                            contentDescription = "Remove ${tool.name} from Saved Tools",
-                                            size = 20.dp,
-                                            active = false,
-                                        )
-                                    }
-                                }
-                                if (idx < savedTools.lastIndex) {
-                                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                                }
-                            }
-                        }
-                    }
-            }
-        }
-
-        // Dedicated Recent Section (Recently Used Tools + Recent Searches with Open & Clear)
-        item(key = "recent_activity_section") {
-            GlassCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("account_recent_section"),
-                shape = StudioGrid.ShapeLg,
-                contentPadding = PaddingValues(StudioGrid.CardPadding),
-                verticalArrangement = Arrangement.spacedBy(StudioGrid.Space12),
-            ) {
-                Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space8),
-                        ) {
-                            LuminousGlassIconBadge(
-                                imageVector = Icons.Rounded.History,
-                                contentDescription = "Recent history",
-                                boxSize = StudioGrid.IconBoxSm,
-                                iconSize = 18.dp,
-                                shape = StudioGrid.ShapeXs,
-                                active = true,
-                                useSecondaryAccent = true,
-                            )
-                            Text(
-                                text = if (isHindi) "हाल की गतिविधि" else "Recent",
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.onSurface,
-                            )
-                        }
-                        if (recentTools.isNotEmpty() || prefs.recentSearches.isNotEmpty()) {
                             TextButton(
                                 onClick = {
-                                    soundManager.playClick()
-                                    onClearLocalHistory()
-                                    localBanner = "Cleared recent tools and search history."
+                                    onClearStatusMessage()
+                                    localBanner = null
                                 },
-                                modifier = Modifier
-                                    .heightIn(min = StudioGrid.MinTapTarget)
-                                    .testTag("account_clear_recent_btn"),
+                                modifier = Modifier.heightIn(min = 48.dp),
                             ) {
-                                Text("Clear History")
+                                Text(
+                                    text = "OK",
+                                    style = AccountType.LabelMd.copy(fontWeight = FontWeight.SemiBold),
+                                    color = palette.primary,
+                                )
                             }
                         }
                     }
+                }
+            }
 
-                    if (recentTools.isEmpty() && prefs.recentSearches.isEmpty()) {
-                        Text(
-                            text = "No recent tools or searches yet. Opened tools and searches appear here locally.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            // 2. Streamlined Profile Card + 4-Stat Summary Strip
+            item(key = "profile_card") {
+                AccountElevatedCard(
+                    palette = palette,
+                    modifier = Modifier.fasynqCardEntrance(delayMillis = 45),
+                ) {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                        ) {
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Surface(
+                                    modifier = Modifier.size(48.dp),
+                                    shape = CircleShape,
+                                    color = palette.secondaryContainer,
+                                    border = BorderStroke(1.dp, palette.outlineVariant),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        val initials = displayName.trim().split(" ").take(2)
+                                            .mapNotNull { it.firstOrNull()?.uppercaseChar() }
+                                            .joinToString("").ifEmpty { "FQ" }
+                                        Text(
+                                            text = initials,
+                                            style = AccountType.TitleMd,
+                                            color = palette.onSecondaryContainer,
+                                        )
+                                    }
+                                }
+                                Column(
+                                    modifier = Modifier.weight(1f),
+                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        Text(
+                                            text = displayName,
+                                            style = AccountType.TitleMd,
+                                            color = palette.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f, fill = false),
+                                        )
+                                        val isProMember = userAccount?.isAdFree == true ||
+                                            subscriptions.any { it.status.uppercase() in setOf("ACTIVE", "GRANTED") }
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = if (isProMember) palette.primary else palette.secondaryContainer,
+                                        ) {
+                                            Text(
+                                                text = if (isProMember) "PRO" else planLabel.uppercase(),
+                                                style = AccountType.LabelSm,
+                                                color = if (isProMember) palette.onPrimary else palette.onSecondaryContainer,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = email,
+                                        style = AccountType.BodySm,
+                                        color = palette.supportingText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+
+                            if (firebaseUser != null) {
+                                IconButton(
+                                    onClick = { showEditNameDialog = true },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("edit_profile_btn"),
+                                ) {
+                                    Surface(
+                                        modifier = Modifier.size(36.dp),
+                                        shape = CircleShape,
+                                        color = palette.surfaceContainerLow,
+                                        border = BorderStroke(1.dp, palette.outlineVariant),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Rounded.Edit,
+                                                contentDescription = "Edit profile",
+                                                tint = palette.onSurface,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
+                        // 4-Stat Summary Strip (Saved | Recent | Inbox | Wallet) with smooth counters
+                        val animSavedCount by animateIntAsState(
+                            targetValue = savedTools.size,
+                            animationSpec = if (reducedMotion) tween(0) else tween(360, easing = FasynqMotion.EaseOut),
+                            label = "stat_saved_count",
                         )
-                    } else {
-                        if (recentTools.isNotEmpty()) {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space8)) {
-                                items(recentTools, key = { "acc_rec_${it.id}" }) { tool ->
-                                    AssistChip(
-                                        onClick = {
-                                            soundManager.playClick()
-                                            onOpenTool(tool)
-                                        },
-                                        modifier = Modifier.heightIn(min = StudioGrid.MinTapTarget),
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = ToolIcons.forTool(tool),
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                        },
-                                        label = { Text(tool.shortName, maxLines = 1) },
-                                        shape = StudioGrid.ShapeSm,
-                                        colors = AssistChipDefaults.assistChipColors(
-                                            containerColor = MaterialTheme.colorScheme.surfaceVariant,
-                                        ),
-                                    )
-                                }
-                            }
-                        }
-                        if (prefs.recentSearches.isNotEmpty()) {
-                            Text(
-                                text = "Recent Searches",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        val animRecentCount by animateIntAsState(
+                            targetValue = recentTools.size,
+                            animationSpec = if (reducedMotion) tween(0) else tween(360, easing = FasynqMotion.EaseOut),
+                            label = "stat_recent_count",
+                        )
+                        val animInboxCount by animateIntAsState(
+                            targetValue = notifications.size,
+                            animationSpec = if (reducedMotion) tween(0) else tween(360, easing = FasynqMotion.EaseOut),
+                            label = "stat_inbox_count",
+                        )
+                        val animWalletInr by animateFloatAsState(
+                            targetValue = (userAccount?.walletAvailableInr ?: 0.0).toFloat(),
+                            animationSpec = if (reducedMotion) tween(0) else tween(420, easing = FasynqMotion.EaseOut),
+                            label = "stat_wallet_inr",
+                        )
+                        HorizontalDivider(thickness = 1.dp, color = palette.outlineVariant)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(palette.surfaceContainerLow),
+                        ) {
+                            ProfileStatCell(
+                                value = "$animSavedCount",
+                                label = if (isHindi) "सेव" else "Saved",
+                                valueColor = palette.primary,
+                                palette = palette,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { selectedHubTabIndex = AccountHubTab.LIBRARY.ordinal },
                             )
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space8)) {
-                                items(prefs.recentSearches.take(6), key = { "acc_srch_$it" }) { term ->
-                                    AssistChip(
-                                        onClick = {
-                                            soundManager.playSoftTick()
-                                            onOpenSearchQuery(term)
-                                        },
-                                        modifier = Modifier.heightIn(min = StudioGrid.MinTapTarget),
-                                        leadingIcon = {
-                                            Icon(
-                                                imageVector = Icons.Rounded.History,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(16.dp),
-                                            )
-                                        },
-                                        label = { Text(term, maxLines = 1) },
-                                        shape = StudioGrid.ShapeSm,
+                            StatVerticalDivider(palette.outlineVariant)
+                            ProfileStatCell(
+                                value = "$animRecentCount",
+                                label = if (isHindi) "हालिया" else "Recent",
+                                valueColor = palette.onSurface,
+                                palette = palette,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { selectedHubTabIndex = AccountHubTab.LIBRARY.ordinal },
+                            )
+                            StatVerticalDivider(palette.outlineVariant)
+                            ProfileStatCell(
+                                value = "$animInboxCount",
+                                label = if (isHindi) "इनबॉक्स" else "Inbox",
+                                valueColor = palette.onSurface,
+                                palette = palette,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("notifications_inbox_card")
+                                    .clickable {
+                                        soundManager.playClick()
+                                        showNotificationsDialog = true
+                                    },
+                            )
+                            StatVerticalDivider(palette.outlineVariant)
+                            ProfileStatCell(
+                                value = SubscriptionBillingEngine.formatInr(animWalletInr.toDouble()),
+                                label = if (isHindi) "वॉलेट" else "Wallet",
+                                valueColor = palette.primary,
+                                palette = palette,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clickable { selectedHubTabIndex = AccountHubTab.WALLET_PAYOUT.ordinal },
+                            )
+                        }
+
+                        if (firebaseUser == null) {
+                            HorizontalDivider(thickness = 1.dp, color = palette.outlineVariant)
+                            Column(
+                                modifier = Modifier.padding(12.dp),
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                if (!authErrorMsg.isNullOrBlank()) {
+                                    Text(
+                                        text = authErrorMsg!!,
+                                        style = AccountType.BodySm,
+                                        color = palette.onErrorContainer,
                                     )
+                                }
+                                GoogleSignInButton(
+                                    onAuthSuccess = {
+                                        authErrorMsg = null
+                                        onSignedIn()
+                                    },
+                                    onAuthError = { authErrorMsg = it },
+                                    containerColor = palette.primary,
+                                    contentColor = palette.onPrimary,
+                                    shape = RoundedCornerShape(14.dp),
+                                    textStyle = AccountType.LabelLg,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // 3. Unified 5-Tab Account Switcher (Prefs | Wallet | Support | Saved | Storage)
+            item(key = "account_hub_tabs") {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("account_hub_tabs"),
+                    shape = StudioGrid.ShapeBentoTile,
+                    color = palette.surfaceContainerLow,
+                    border = BorderStroke(1.dp, palette.outlineVariant),
+                ) {
+                    val hubTabs = AccountHubTab.entries
+                    BoxWithConstraints(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                    ) {
+                        val gap = 4.dp
+                        val slotWidth = ((maxWidth - gap * (hubTabs.size - 1)) / hubTabs.size).coerceAtLeast(0.dp)
+                        val pillOffset by animateDpAsState(
+                            targetValue = (slotWidth + gap) * selectedHubTabIndex.coerceIn(0, hubTabs.lastIndex),
+                            animationSpec = if (reducedMotion) {
+                                tween(0)
+                            } else {
+                                spring(dampingRatio = 0.76f, stiffness = 210f)
+                            },
+                            label = "account_hub_pill_offset",
+                        )
+                        Box(
+                            modifier = Modifier
+                                .offset(x = pillOffset)
+                                .width(slotWidth)
+                                .height(54.dp)
+                                .background(palette.primary, RoundedCornerShape(12.dp)),
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(gap),
+                        ) {
+                            hubTabs.forEachIndexed { index, tab ->
+                                val isSelected = selectedHubTabIndex == index
+                                Surface(
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 54.dp)
+                                        .fasynqBouncyLaunch(targetScale = 0.94f)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable {
+                                            soundManager.playSoftTick()
+                                            selectedHubTabIndex = index
+                                        }
+                                        .testTag("account_hub_tab_${tab.name.lowercase()}"),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = Color.Transparent,
+                                ) {
+                                    Column(
+                                        modifier = Modifier.padding(horizontal = 4.dp, vertical = 8.dp),
+                                        horizontalAlignment = Alignment.CenterHorizontally,
+                                        verticalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterVertically),
+                                    ) {
+                                        Icon(
+                                            imageVector = tab.icon,
+                                            contentDescription = null,
+                                            tint = if (isSelected) palette.onPrimary else palette.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp),
+                                        )
+                                        Text(
+                                            text = if (isHindi) tab.titleHi else tab.titleEn,
+                                            style = AccountType.BodySm.copy(
+                                                fontWeight = if (isSelected) FontWeight.SemiBold else FontWeight.Medium,
+                                            ),
+                                            color = if (isSelected) palette.onPrimary else palette.onSurfaceVariant,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
                                 }
                             }
                         }
                     }
+                }
             }
-        }
 
-        // 6.7 Subscriptions, Razorpay Billing, Live Countdown & Queue
-        item(key = "plan_card") {
-            SubscriptionHubSection(
-                userAccount = userAccount,
-                billingConfig = billingConfig,
-                subscriptions = subscriptions,
-                isSignedIn = firebaseUser != null,
-                lastPaymentAttempt = lastPaymentAttempt,
-                onPurchasePlan = onPurchasePlan,
-                onRetryPayment = onRetryPayment,
-                onDismissPaymentFeedback = onDismissPaymentFeedback,
-            )
-        }
-
-        // 6.8 Referral Program, 5-Day Streak, Rewards Wallet & Gift Voucher / Bank-UPI Withdrawals
-        item(key = "referral_rewards_section") {
-            ReferralRewardsSection(
-                userAccount = userAccount,
-                billingConfig = billingConfig,
-                referrals = referrals,
-                withdrawals = withdrawals,
-                isSignedIn = firebaseUser != null,
-                onApplyReferralCode = onApplyReferralCode,
-                onSubmitWithdrawal = onSubmitWithdrawal,
-                onLocalFeedback = { localBanner = it },
-            )
-        }
-
-        item(key = "account_banner_ad") {
-            FasynqAdaptiveBannerSlot(placementTag = "account_mid")
-        }
-
-        // 6.9 Live Notifications Inbox
-        item(key = "notifications_inbox_card") {
-            GlassCard(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .testTag("notifications_inbox_card"),
-                shape = StudioGrid.ShapeLg,
-                contentPadding = PaddingValues(StudioGrid.CardPadding),
-            ) {
-                SettingActionRow(
-                    icon = Icons.Rounded.Notifications,
-                    title = "Notifications & Announcements",
-                    subtitle = if (notifications.isEmpty()) {
-                        "No new notifications from Fasynq Admin"
-                    } else {
-                        "${notifications.size} message(s) · Tap to view inbox"
+            // 4. Active Tab Content Panel with subtle transition
+            item(key = "account_hub_active_panel_container") {
+                val reduceMotion = rememberReducedMotion()
+                AnimatedContent(
+                    targetState = selectedHubTab,
+                    transitionSpec = {
+                        if (reduceMotion) {
+                            fadeIn(tween(0)) togetherWith fadeOut(tween(0))
+                        } else {
+                            val dir = if (targetState.ordinal >= initialState.ordinal) 1 else -1
+                            (fadeIn(tween(200)) + slideInHorizontally(tween(200)) { it / 16 * dir }) togetherWith
+                                (fadeOut(tween(140)) + slideOutHorizontally(tween(140)) { -it / 18 * dir })
+                        }
                     },
-                    onClick = {
-                        soundManager.playClick()
-                        showNotificationsDialog = true
-                    },
-                )
-            }
-        }
+                    label = "account_subtab_transition",
+                ) { activeHubTab ->
+                when (activeHubTab) {
+                    AccountHubTab.THEME_DEFAULTS -> AccountPrefsTabPanel(
+                        palette = palette,
+                        isHindi = isHindi,
+                        prefs = prefs,
+                        activeColorTheme = activeColorTheme,
+                        onUpdateTheme = onUpdateTheme,
+                        onUpdateColorTheme = onUpdateColorTheme,
+                        onUpdateLanguage = onUpdateLanguage,
+                        onUpdateDefaultSaveLocation = onUpdateDefaultSaveLocation,
+                        onUpdateDefaultPdfQuality = onUpdateDefaultPdfQuality,
+                        onUpdateDefaultImageFormat = onUpdateDefaultImageFormat,
+                        onUpdateSound = onUpdateSound,
+                        onUpdateHaptic = onUpdateHaptic,
+                        onUpdateNotifications = onUpdateNotifications,
+                        onPlayClick = { soundManager.playClick() },
+                        onShowBanner = { localBanner = it },
+                    )
 
-        // 6.3 Application Settings
-        item(key = "app_settings") {
-            SettingsSectionCard(title = if (isHindi) "एप्लीकेशन सेटिंग्स" else "Application Settings") {
-                val activeSaveLocation = SaveLocationOption.fromId(prefs.defaultSaveLocation)
-                SettingChipGroup(
-                    icon = Icons.Rounded.Palette,
-                    label = "Theme Mode",
-                    subtitle = "Persisted locally across restarts via DataStore",
-                    options = listOf("DARK" to "Dark", "LIGHT" to "Light", "SYSTEM" to "System"),
-                    selected = prefs.themeMode,
-                    testTagPrefix = "setting_theme",
-                    onSelect = onUpdateTheme,
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                SettingChipGroup(
-                    icon = Icons.Rounded.Folder,
-                    label = stringResource(R.string.settings_save_location_title),
-                    subtitle = "Active folder: ${activeSaveLocation.pathPreview}",
-                    options = SaveLocationOption.entries.map { it.id to it.label },
-                    selected = activeSaveLocation.id,
-                    testTagPrefix = "setting_save_location",
-                    onSelect = { locId ->
-                        onUpdateDefaultSaveLocation(locId)
-                        val chosen = SaveLocationOption.fromId(locId)
-                        localBanner = "Default save location set to ${chosen.pathPreview}."
-                    },
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                SettingChipGroup(
-                    icon = Icons.Rounded.Translate,
-                    label = "Language",
-                    options = listOf("EN" to "English", "HI" to "हिन्दी"),
-                    selected = prefs.language,
-                    testTagPrefix = "setting_language",
-                    onSelect = onUpdateLanguage,
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                SettingChipGroup(
-                    icon = Icons.Rounded.Info,
-                    label = "Default PDF Compression",
-                    options = listOf("LOW" to "Low", "RECOMMENDED" to "Balanced", "HIGH" to "High"),
-                    selected = prefs.defaultPdfQuality,
-                    onSelect = onUpdateDefaultPdfQuality,
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                SettingChipGroup(
-                    icon = Icons.Rounded.Bookmark,
-                    label = "Default Image Format",
-                    options = listOf("PNG" to "PNG", "JPG" to "JPG", "WEBP" to "WEBP"),
-                    selected = prefs.defaultImageFormat,
-                    onSelect = onUpdateDefaultImageFormat,
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                SettingToggleRow(
-                    icon = if (prefs.soundEnabled) Icons.Rounded.VolumeUp else Icons.Rounded.VolumeOff,
-                    title = if (isHindi) "साउंड इफेक्ट्स" else "Sound",
-                    subtitle = "Subtle copyright-free micro-click on key taps & saves",
-                    checked = prefs.soundEnabled,
-                    onCheckedChange = { enabled ->
-                        onUpdateSound(enabled)
-                        if (enabled) soundManager.playClick()
-                    },
-                    testTag = "setting_sound_toggle",
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                SettingToggleRow(
-                    icon = Icons.Rounded.Vibration,
-                    title = "Haptic Feedback",
-                    subtitle = "Subtle tactile confirmation during PG Remover & exports",
-                    checked = prefs.hapticFeedback,
-                    onCheckedChange = onUpdateHaptic,
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                SettingToggleRow(
-                    icon = Icons.Rounded.Notifications,
-                    title = "Product Updates",
-                    subtitle = "Show badge when new tools & improvements arrive",
-                    checked = prefs.notificationsEnabled,
-                    onCheckedChange = onUpdateNotifications,
-                )
-            }
-        }
+                    AccountHubTab.WALLET_PAYOUT -> AccountWalletTabPanel(
+                        palette = palette,
+                        isHindi = isHindi,
+                        firebaseUser = firebaseUser,
+                        userAccount = userAccount,
+                        billingConfig = billingConfig,
+                        referrals = referrals,
+                        withdrawals = withdrawals,
+                        context = context,
+                        onOpenWithdrawDialog = { showAccountWithdrawDialog = true },
+                        onShowBanner = { localBanner = it },
+                    )
 
-        // 6.4 Privacy & Security
-        item(key = "privacy_security") {
-            SettingsSectionCard(title = if (isHindi) "प्राइवेसी और सुरक्षा" else "Privacy & Storage") {
-                SettingActionRow(
-                    icon = Icons.Rounded.DeleteSweep,
-                    title = "Clear Temp Cache",
-                    subtitle = "Currently ${FileExportHelper.formatFileSize(cacheBytes)} cached locally on device",
-                    onClick = {
-                        soundManager.playClick()
-                        val freed = FileExportHelper.cleanupTempFiles(context)
-                        cacheBytes = FileExportHelper.getTempCacheSizeBytes(context)
-                        localBanner = "Cleared ${FileExportHelper.formatFileSize(freed)} of temporary cache."
-                    },
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                SettingActionRow(
-                    icon = Icons.Rounded.VerifiedUser,
-                    title = "Clear Local Recent Tool History",
-                    subtitle = "${prefs.recentToolIds.size} recent tool(s) stored strictly on this device",
-                    onClick = {
-                        onClearLocalHistory()
-                        localBanner = "Cleared local recent tool & search history."
-                    },
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                SettingActionRow(
-                    icon = Icons.Rounded.FactCheck,
-                    title = stringResource(R.string.diagnostics_title),
-                    subtitle = stringResource(R.string.diagnostics_subtitle),
-                    onClick = onOpenDiagnostics,
-                )
-            }
-        }
-
-        // 6.5 Build Artifacts Tracker
-        item(key = "account_build_artifacts") {
-            BuildArtifactsDashboardCard(isHindi = isHindi)
-        }
-
-        // 6.6 Help, Legal & Company Info (Live Editable Pages synced from Admin Panel)
-        item(key = "help_support") {
-            SettingsSectionCard(title = if (isHindi) "सहायता और कानूनी जानकारी" else "Help, Legal & About") {
-                FasynqCommerceRepository.LEGAL_PAGE_ORDER.forEach { (pageKey, fallbackTitle) ->
-                    val page = appPages[pageKey] ?: FasynqCommerceRepository.DEFAULT_LEGAL_PAGES[pageKey]
-                    val rowIcon = when (pageKey) {
-                        "privacy_policy" -> Icons.Rounded.Shield
-                        "about" -> Icons.Rounded.Info
-                        "contact", "support_team" -> Icons.Rounded.ContactSupport
-                        else -> Icons.Rounded.Description
-                    }
-                    SettingActionRow(
-                        icon = rowIcon,
-                        title = page?.title ?: fallbackTitle,
-                        subtitle = page?.content?.lineSequence()?.firstOrNull()?.take(72) ?: "Synced live from Minesaf.in",
-                        onClick = {
+                    AccountHubTab.SUPPORT_ID -> AccountSupportTabPanel(
+                        palette = palette,
+                        isHindi = isHindi,
+                        firebaseUser = firebaseUser,
+                        userAccount = userAccount,
+                        email = email,
+                        subscriptions = subscriptions,
+                        inFlightSubscriptionId = inFlightSubscriptionId,
+                        notifications = notifications,
+                        tickets = tickets,
+                        appPages = appPages,
+                        authErrorMsg = authErrorMsg,
+                        onSetAuthError = { authErrorMsg = it },
+                        onSignedIn = onSignedIn,
+                        onSignOutClick = {
+                            signOut(
+                                credentialManager = credentialManager,
+                                scope = scope,
+                                onSignOutComplete = onSignedOut,
+                            )
+                        },
+                        onDeleteDataClick = { showDeleteConfirm = true },
+                        onCopySubId = { copiedId ->
+                            copyAccountClipboardText(context, "Subscription ID", copiedId)
+                            localBanner = "Copied Billing ID: $copiedId"
+                        },
+                        onReportPendingSub = { target -> accountReportPendingSub = target },
+                        onOpenNotifications = {
+                            soundManager.playClick()
+                            showNotificationsDialog = true
+                        },
+                        onOpenSupportDialog = {
+                            soundManager.playClick()
+                            showSupportDialog = true
+                        },
+                        onOpenPrivacyCenter = {
+                            soundManager.playClick()
+                            onOpenPrivacyCenter()
+                        },
+                        onOpenFaqDialog = {
+                            soundManager.playClick()
+                            showFaqDialog = true
+                        },
+                        onOpenVisitorGuide = {
+                            soundManager.playClick()
+                            onOpenVisitorGuide()
+                        },
+                        onOpenDiagnostics = {
+                            soundManager.playClick()
+                            onOpenDiagnostics()
+                        },
+                        onOpenLegalPage = { pageKey ->
                             soundManager.playClick()
                             activeLegalPageKey = pageKey
                         },
                     )
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                }
-                SettingActionRow(
-                    icon = Icons.Rounded.Shield,
-                    title = "On-Device Privacy Center",
-                    subtitle = "100% local-first file processing & cache inspector",
-                    onClick = {
-                        soundManager.playClick()
-                        onOpenPrivacyCenter()
-                    },
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                SettingActionRow(
-                    icon = Icons.AutoMirrored.Rounded.HelpOutline,
-                    title = "Help Center & FAQs",
-                    subtitle = "How local processing, Photo Picker & AI PDF tools work",
-                    onClick = {
-                        soundManager.playClick()
-                        showFaqDialog = true
-                    },
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                SettingActionRow(
-                    icon = Icons.Rounded.Feedback,
-                    title = "Report a Problem / Send Feedback",
-                    subtitle = if (firebaseUser != null) "${tickets.size} submitted report(s)" else "Sign in to sync support reports",
-                    onClick = {
-                        soundManager.playClick()
-                        showSupportDialog = true
-                    },
-                )
-                HorizontalDivider(color = MaterialTheme.colorScheme.outlineVariant)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(vertical = StudioGrid.Space8),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space12),
-                ) {
-                    EveryToolBrandLogo(
-                        size = StudioGrid.IconBoxLg,
-                        cornerRadius = StudioGrid.RadiusSm,
+
+                    AccountHubTab.LIBRARY -> AccountSavedTabPanel(
+                        palette = palette,
+                        isHindi = isHindi,
+                        savedTools = savedTools,
+                        recentTools = recentTools,
+                        recentSearches = prefs.recentSearches,
+                        onOpenTool = { tool ->
+                            soundManager.playClick()
+                            onOpenTool(tool)
+                        },
+                        onRemoveSavedTool = { id ->
+                            soundManager.playSoftTick()
+                            onRemoveSavedTool(id)
+                        },
+                        onOpenSearchQuery = { term ->
+                            soundManager.playSoftTick()
+                            onOpenSearchQuery(term)
+                        },
+                        onClearHistory = {
+                            soundManager.playClick()
+                            onClearLocalHistory()
+                            localBanner = "Cleared recent tools and search history."
+                        },
                     )
-                    Column(
-                        modifier = Modifier.weight(1f),
-                        verticalArrangement = Arrangement.spacedBy(StudioGrid.Space4),
-                    ) {
-                        Text("Fasynq", style = MaterialTheme.typography.titleSmall)
-                        Text(
-                            "v${BuildConfig.VERSION_NAME} · A Minesaf.in Product\nPrivacy-First On-Device PDF & Image Studio.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
+
+                    AccountHubTab.STORAGE_SYNC -> AccountStorageTabPanel(
+                        palette = palette,
+                        isHindi = isHindi,
+                        cacheBytes = cacheBytes,
+                        recentCount = prefs.recentToolIds.size,
+                        pendingActivityQueue = pendingActivityQueue,
+                        activitySyncStatus = activitySyncStatus,
+                        onClearCache = {
+                            soundManager.playClick()
+                            val freed = FileExportHelper.cleanupTempFiles(context)
+                            cacheBytes = FileExportHelper.getTempCacheSizeBytes(context)
+                            localBanner = "Cleared ${FileExportHelper.formatFileSize(freed)} of temp cache."
+                        },
+                        onClearHistory = {
+                            soundManager.playClick()
+                            onClearLocalHistory()
+                            localBanner = "Cleared local recent tool & search history."
+                        },
+                        onOpenDiagnostics = onOpenDiagnostics,
+                        onSyncQueueNow = {
+                            soundManager.playClick()
+                            scope.launch {
+                                val count = OfflineActivityQueueRepository.flushPendingEvents(triggerReason = "manual_button")
+                                localBanner = if (count > 0) {
+                                    "Synchronized $count queued activity event(s) to Firestore."
+                                } else if (!activitySyncStatus.isOnline) {
+                                    "Device is offline. ${pendingActivityQueue.size} event(s) safely stored in Room queue."
+                                } else if (firebaseUser == null) {
+                                    "Sign in with Google to synchronize ${pendingActivityQueue.size} queued event(s) to cloud."
+                                } else {
+                                    "All activity events are up to date."
+                                }
+                            }
+                        },
+                        onClearQueue = {
+                            soundManager.playClick()
+                            scope.launch {
+                                OfflineActivityQueueRepository.clearLocalQueue()
+                                localBanner = "Cleared local offline activity queue."
+                            }
+                        },
+                    )
+                }
                 }
             }
         }
-
-        item { Spacer(modifier = Modifier.height(StudioGrid.Space16)) }
+        }
     }
 
     if (showNotificationsDialog) {
@@ -887,8 +851,8 @@ fun AccountScreen(
         var nameDraft by remember { mutableStateOf(displayName) }
         AlertDialog(
             onDismissRequest = { showEditNameDialog = false },
-            containerColor = StudioGlass.modalContainerColor(),
-            title = { Text("Edit Display Name") },
+            containerColor = palette.cardSurface,
+            title = { Text("Edit Display Name", color = palette.onSurface) },
             text = {
                 OutlinedTextField(
                     value = nameDraft,
@@ -903,7 +867,7 @@ fun AccountScreen(
                         onUpdateDisplayName(nameDraft)
                         showEditNameDialog = false
                     },
-                ) { Text("Save") }
+                ) { Text("Save", color = palette.primary) }
             },
             dismissButton = {
                 TextButton(onClick = { showEditNameDialog = false }) { Text("Cancel") }
@@ -917,14 +881,15 @@ fun AccountScreen(
         var message by remember { mutableStateOf("") }
         AlertDialog(
             onDismissRequest = { showSupportDialog = false },
-            containerColor = StudioGlass.modalContainerColor(),
-            title = { Text("Report a Problem / Feedback") },
+            containerColor = palette.cardSurface,
+            title = { Text("Report a Problem / Feedback", color = palette.onSurface) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(StudioGrid.Space12)) {
                     Text(
                         if (firebaseUser != null) "Submit directly to Fasynq Support (zero private documents attached)."
                         else "Please sign in with Google in Account to submit a support ticket.",
                         style = MaterialTheme.typography.bodySmall,
+                        color = palette.onSurfaceVariant,
                     )
                     Row(horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space8)) {
                         listOf("BUG" to "Bug", "FEEDBACK" to "Feedback", "TOOL_REQUEST" to "Tool").forEach { (id, lbl) ->
@@ -932,7 +897,6 @@ fun AccountScreen(
                                 selected = category == id,
                                 onClick = { category = id },
                                 label = { Text(lbl) },
-                                modifier = Modifier.heightIn(min = StudioGrid.MinTapTarget),
                             )
                         }
                     }
@@ -958,7 +922,7 @@ fun AccountScreen(
                             showSupportDialog = false
                         }
                     },
-                ) { Text("Submit") }
+                ) { Text("Submit", color = palette.primary) }
             },
             dismissButton = {
                 TextButton(onClick = { showSupportDialog = false }) { Text("Cancel") }
@@ -969,19 +933,19 @@ fun AccountScreen(
     if (showFaqDialog) {
         AlertDialog(
             onDismissRequest = { showFaqDialog = false },
-            containerColor = StudioGlass.modalContainerColor(),
-            title = { Text("Frequently Asked Questions") },
+            containerColor = palette.cardSurface,
+            title = { Text("Frequently Asked Questions", color = palette.onSurface) },
             text = {
                 Column(verticalArrangement = Arrangement.spacedBy(StudioGrid.Space12)) {
                     Text("Q: Are my PDFs or images uploaded to Minesaf.in servers?", style = MaterialTheme.typography.titleSmall)
-                    Text("No. All core PDF tools and PG Remover process directly on your Android device.", style = MaterialTheme.typography.bodySmall)
+                    Text("No. All core PDF tools and BG Remover process directly on your Android device.", style = MaterialTheme.typography.bodySmall)
                     Text("Q: Do local tools work offline?", style = MaterialTheme.typography.titleSmall)
-                    Text("Yes! Converters, Editors, Page Management, Compression, AES Security, Reader, and PG Remover work offline.", style = MaterialTheme.typography.bodySmall)
+                    Text("Yes! Converters, Editors, Page Management, Compression, AES Security, Reader, and BG Remover work offline.", style = MaterialTheme.typography.bodySmall)
                     Text("Q: How do AI PDF Tools work?", style = MaterialTheme.typography.titleSmall)
                     Text("AI PDF Tools clearly display an Online AI Processing badge and ask your explicit permission before sending rendered pages to Gemini.", style = MaterialTheme.typography.bodySmall)
                 }
             },
-            confirmButton = { TextButton(onClick = { showFaqDialog = false }) { Text("Got It") } },
+            confirmButton = { TextButton(onClick = { showFaqDialog = false }) { Text("Got It", color = palette.primary) } },
         )
     }
 
@@ -1008,8 +972,8 @@ fun AccountScreen(
     if (showDeleteConfirm) {
         AlertDialog(
             onDismissRequest = { showDeleteConfirm = false },
-            containerColor = StudioGlass.modalContainerColor(),
-            title = { Text("Delete Account Data?") },
+            containerColor = palette.cardSurface,
+            title = { Text("Delete Account Data?", color = palette.onSurface) },
             text = {
                 Text("This permanently deletes your synced Fasynq account profile and support tickets from our server and signs you out. Local files saved in Downloads/Pictures remain untouched.")
             },
@@ -1029,142 +993,132 @@ fun AccountScreen(
             },
         )
     }
-}
 
-@Composable
-private fun SettingsSectionCard(
-    title: String,
-    content: @Composable () -> Unit,
-) {
-    GlassCard(
-        modifier = Modifier.fillMaxWidth(),
-        shape = StudioGrid.ShapeLg,
-        contentPadding = PaddingValues(StudioGrid.CardPadding),
-        verticalArrangement = Arrangement.spacedBy(StudioGrid.Space12),
-    ) {
-        Text(title, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.primary)
-        content()
+    if (showAccountWithdrawDialog) {
+        val availableBalanceInr = userAccount?.walletAvailableInr ?: 0.0
+        val joinedMs = (userAccount?.referralJoinedAtMs?.takeIf { it > 0L })
+            ?: (userAccount?.createdAt?.toDate()?.time ?: 0L)
+        val daysRemainingEligibility = ReferralStreakEngine.daysRemainingForWithdrawalEligibility(
+            accountCreatedAtMs = joinedMs,
+            minUsageDays = billingConfig.minUsageDaysForWithdrawal,
+        )
+        WithdrawalRequestDialog(
+            availableBalanceInr = availableBalanceInr,
+            daysRemainingEligibility = daysRemainingEligibility,
+            config = billingConfig,
+            onDismiss = { showAccountWithdrawDialog = false },
+            onSubmit = { method, amountInr, voucherBrand, upiId, bankAcc, bankIfsc, holderName ->
+                onSubmitWithdrawal(
+                    method,
+                    amountInr,
+                    voucherBrand,
+                    upiId,
+                    bankAcc,
+                    bankIfsc,
+                    holderName,
+                ) {
+                    showAccountWithdrawDialog = false
+                    localBanner = "Withdrawal request submitted! Amount deducted from wallet."
+                }
+            },
+        )
     }
-}
 
-@Composable
-private fun SettingChipGroup(
-    icon: ImageVector,
-    label: String,
-    options: List<Pair<String, String>>,
-    selected: String,
-    onSelect: (String) -> Unit,
-    subtitle: String? = null,
-    testTagPrefix: String? = null,
-) {
-    Column(verticalArrangement = Arrangement.spacedBy(StudioGrid.Space8)) {
-        Row(
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space12),
-        ) {
-            LuminousGlassIconBadge(
-                imageVector = icon,
-                contentDescription = null,
-                boxSize = StudioGrid.IconBoxSm,
-                iconSize = 18.dp,
-                shape = StudioGrid.ShapeXs,
-                active = false,
-            )
-            Column {
-                Text(label, style = MaterialTheme.typography.titleSmall)
-                if (!subtitle.isNullOrBlank()) {
+    val pendingReportTarget = accountReportPendingSub
+    if (pendingReportTarget != null) {
+        AlertDialog(
+            onDismissRequest = { accountReportPendingSub = null },
+            containerColor = palette.cardSurface,
+            title = { Text("Report Pending Subscription", color = palette.onSurface) },
+            text = {
+                Column(verticalArrangement = Arrangement.spacedBy(StudioGrid.Space8)) {
                     Text(
-                        text = subtitle,
+                        text = "If your payment was deducted and your subscription is still Pending, our Minesaf.in billing desk can verify and activate it manually.",
                         style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "Tap Continue to open your email app pre-filled with:\n" +
+                            "• Subscription ID: ${pendingReportTarget.subscriptionId}\n" +
+                            "• User ID: ${userAccount?.fsqId?.ifBlank { userAccount.userId } ?: pendingReportTarget.userId}\n" +
+                            "• User Email: ${userAccount?.email?.ifBlank { pendingReportTarget.userEmail } ?: email}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = palette.onSurfaceVariant,
+                    )
+                    Text(
+                        text = "Important: Please attach your bank or UPI payment screenshot in the email before sending.",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = palette.primary,
                     )
                 }
-            }
-        }
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space8)) {
-            items(options, key = { it.first }) { (id, text) ->
-                FilterChip(
-                    selected = selected == id,
-                    onClick = { onSelect(id) },
-                    label = { Text(text) },
-                    modifier = Modifier
-                        .heightIn(min = StudioGrid.MinTapTarget)
-                        .let { base ->
-                            if (testTagPrefix != null) base.testTag("${testTagPrefix}_${id.lowercase()}") else base
-                        },
-                )
-            }
-        }
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        RazorpayCheckoutHelper.launchPendingIssueEmail(
+                            context = context,
+                            supportEmail = billingConfig.supportEmail,
+                            subscriptionId = pendingReportTarget.subscriptionId,
+                            fsqId = userAccount?.fsqId.orEmpty(),
+                            userUid = userAccount?.userId ?: pendingReportTarget.userId,
+                            userEmail = userAccount?.email?.ifBlank { pendingReportTarget.userEmail } ?: email,
+                            planName = pendingReportTarget.planName,
+                            totalPayableInr = pendingReportTarget.totalPayableInr,
+                        )
+                        accountReportPendingSub = null
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = palette.primary,
+                        contentColor = palette.onPrimary,
+                    ),
+                    modifier = Modifier.testTag("account_confirm_report_pending_email"),
+                ) {
+                    Text("Continue")
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { accountReportPendingSub = null }) {
+                    Text("Cancel")
+                }
+            },
+        )
     }
 }
 
 @Composable
-private fun SettingToggleRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    checked: Boolean,
-    onCheckedChange: (Boolean) -> Unit,
-    testTag: String? = null,
+private fun ProfileStatCell(
+    value: String,
+    label: String,
+    valueColor: Color,
+    palette: SplashAuthPalette,
+    modifier: Modifier = Modifier,
 ) {
-    Row(
-        modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = StudioGrid.TouchTarget)
-            .let { base -> if (testTag != null) base.testTag(testTag) else base },
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space12),
+    Column(
+        modifier = modifier.padding(horizontal = 4.dp, vertical = 10.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-        LuminousGlassIconBadge(
-            imageVector = icon,
-            contentDescription = null,
-            boxSize = StudioGrid.IconBoxSm,
-            iconSize = 18.dp,
-            shape = StudioGrid.ShapeXs,
-            active = checked,
+        Text(
+            text = value,
+            style = AccountType.TitleMd,
+            color = valueColor,
+            maxLines = 1,
         )
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(StudioGrid.Space4),
-        ) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-        Switch(checked = checked, onCheckedChange = onCheckedChange)
+        Text(
+            text = label,
+            style = AccountType.BodySm,
+            color = palette.onSurfaceVariant,
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
+        )
     }
 }
 
 @Composable
-private fun SettingActionRow(
-    icon: ImageVector,
-    title: String,
-    subtitle: String,
-    onClick: () -> Unit,
-) {
-    Row(
+private fun StatVerticalDivider(color: Color) {
+    Box(
         modifier = Modifier
-            .fillMaxWidth()
-            .heightIn(min = StudioGrid.TouchTarget)
-            .clip(StudioGrid.ShapeSm)
-            .clickable(onClick = onClick)
-            .padding(vertical = StudioGrid.Space8),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space12),
-    ) {
-        LuminousGlassIconBadge(
-            imageVector = icon,
-            contentDescription = null,
-            boxSize = StudioGrid.IconBoxSm,
-            iconSize = 18.dp,
-            shape = StudioGrid.ShapeXs,
-            active = true,
-        )
-        Column(
-            modifier = Modifier.weight(1f),
-            verticalArrangement = Arrangement.spacedBy(StudioGrid.Space4),
-        ) {
-            Text(title, style = MaterialTheme.typography.titleSmall)
-            Text(subtitle, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
+            .width(1.dp)
+            .height(52.dp)
+            .background(color),
+    )
 }

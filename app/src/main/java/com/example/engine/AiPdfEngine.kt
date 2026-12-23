@@ -4,12 +4,27 @@ import android.content.Context
 import android.net.Uri
 import android.os.ParcelFileDescriptor
 import android.graphics.pdf.PdfRenderer
+import android.util.Log
+import com.google.firebase.Firebase
+import com.google.firebase.ai.GenerativeModel
+import com.google.firebase.ai.ai
+import com.google.firebase.ai.type.QuotaExceededException
+import com.google.firebase.ai.type.RequestTimeoutException
+import com.google.firebase.ai.type.ServerException
+import com.google.firebase.ai.type.ThinkingLevel
+import com.google.firebase.ai.type.content
+import com.google.firebase.ai.type.generationConfig
+import com.google.firebase.ai.type.thinkingConfig
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import java.io.File
 import java.util.Locale
 import kotlin.math.max
@@ -17,9 +32,10 @@ import kotlin.math.min
 import kotlin.math.roundToInt
 
 /**
- * 100% On-Device Smart PDF Intelligence & Analysis Engine.
- * Strictly preserves user privacy: ZERO PDF files, page bitmaps, or extracted text
- * are ever uploaded to remote servers or Firebase.
+ * Hybrid PDF Intelligence Engine:
+ * - Parses PDFs 100% locally on device (zero whole-file storage).
+ * - Uses Firebase AI Logic (Gemini) for all AI_PDF_TOOL actions & multi-turn Chat with PDF.
+ * - Falls back seamlessly to deterministic on-device analysis if offline or if no selectable text exists.
  */
 class AiPdfEngine {
 
@@ -34,10 +50,160 @@ class AiPdfEngine {
 
     private var cachedChatUri: Uri? = null
     private var cachedChatDoc: LoadedDoc? = null
+    private val chatHistory = mutableListOf<Pair<String, String>>()
 
     fun resetChat() {
         cachedChatUri = null
         cachedChatDoc = null
+        chatHistory.clear()
+    }
+
+    private fun createModel(modelName: String, level: ThinkingLevel): GenerativeModel =
+        Firebase.ai.generativeModel(
+            modelName = modelName,
+            generationConfig = generationConfig {
+                thinkingConfig = thinkingConfig {
+                    thinkingLevel = level
+                }
+            },
+            systemInstruction = content {
+                text(
+                    "You are Fasynq AI Studio, a crisp and accurate PDF document specialist. " +
+                        "Base your output strictly on the provided document text, format cleanly with headings and bullet points, " +
+                        "and never fabricate citations or numbers not present in the document.",
+                )
+            },
+        )
+
+    private val primaryModel by lazy {
+        createModel(modelName = "gemini-4-hydrogen", level = ThinkingLevel.LOW)
+    }
+
+    private val fallbackModel by lazy {
+        createModel(modelName = "gemini-3.5-flash-lite", level = ThinkingLevel.MINIMAL)
+    }
+
+    private fun isTransientFailure(e: Exception): Boolean {
+        if (e is RequestTimeoutException || e is QuotaExceededException) return true
+        if (e is ServerException) {
+            val msg = e.message.orEmpty().lowercase(Locale.US)
+            if ("app check" in msg || NON_TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(msg)) {
+                return false
+            }
+            return TRANSIENT_HTTP_STATUS_REGEX.containsMatchIn(msg) ||
+                TRANSIENT_SERVER_PHRASES.any { it in msg }
+        }
+        return false
+    }
+
+    private suspend fun <T> runWithFallback(block: suspend (GenerativeModel) -> T): T {
+        try {
+            return withTimeout(PRIMARY_TIMEOUT_MS) { block(primaryModel) }
+        } catch (e: TimeoutCancellationException) {
+            currentCoroutineContext().ensureActive()
+            Log.w(TAG, "Primary AI model timed out; trying fallback", e)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            if (!isTransientFailure(e)) throw e
+            Log.w(TAG, "Primary AI model transient failure; trying fallback", e)
+        }
+        return withTimeout(FALLBACK_TIMEOUT_MS) { block(fallbackModel) }
+    }
+
+    private fun buildAiPrompt(
+        toolId: String,
+        toolName: String,
+        docs: List<LoadedDoc>,
+        userPrompt: String,
+        targetLanguage: String,
+    ): String {
+        val focusNote = userPrompt.trim().takeIf { it.isNotBlank() }?.let { "User focus / instruction: $it\n" }.orEmpty()
+        val combinedDocs = buildString {
+            var remainingBudget = 24_000
+            docs.forEachIndexed { idx, doc ->
+                val slice = doc.text.trim().take((remainingBudget / docs.size.coerceAtLeast(1)).coerceAtLeast(2_000))
+                appendLine("=== DOCUMENT ${idx + 1}: ${doc.name} (${doc.pageCount} pages) ===")
+                appendLine(slice)
+                appendLine()
+                remainingBudget = (remainingBudget - slice.length).coerceAtLeast(0)
+            }
+        }
+        val taskInstruction = when (toolId) {
+            "ai_pdf_summarizer" -> "Generate: 1) One-sentence TL;DR, 2) Executive Summary, 3) 5-8 Bullet Takeaways, 4) Key Dates/Amounts if present."
+            "ai_key_points" -> "Extract the 8-12 most important factual takeaways, metrics, and action items as numbered bullet points."
+            "ai_notes_generator" -> "Create clean, hierarchical study notes with Section Headings, definitions, and bullet points."
+            "ai_flashcards" -> "Generate 6-10 active-recall study flashcards in exact format:\nCard N\nQ: ...\nA: ..."
+            "ai_quiz_generator" -> "Create 5 multiple-choice practice questions (A/B/C/D options) grounded strictly in the document, followed by an Answer Key with brief explanations."
+            "ai_table_extractor", "table_extraction" -> "Extract all tabular or structured numeric records into clean Markdown tables (and note totals if applicable)."
+            "ai_data_extraction" -> "Extract structured entities grouped cleanly under headings: People/Orgs, Dates, Monetary Amounts, Emails/Phones/URLs, and IDs/References."
+            "ai_doc_classification" -> "Classify the document's primary category, sub-domain, urgency/sensitivity, audience, and suggest 6-8 topical #tags."
+            "ai_doc_comparison" -> "Compare Document 1 vs Document 2 side by side: Key Differences, Matching Clauses/Topics, Numeric Deltas, and Missing Sections."
+            "ai_multi_pdf_analysis" -> "Synthesize cross-document themes, contradictions, shared figures, and an executive conclusion across all provided documents."
+            "ai_qa_pdf" -> "Answer the user's question directly and cite exact supporting lines or sections from the document."
+            "ai_doc_search" -> "Find and rank the most semantically relevant passages in the document matching the query, explaining why each matches."
+            "ai_grammar_checker" -> "Audit grammar, spelling, punctuation, clarity, and tone issues with specific Before -> Suggested Fix bullets."
+            "ai_doc_rewriting" -> "Rewrite the core text into clear, concise, professional prose preserving all original facts."
+            "ai_doc_explainer" -> "Explain dense legal, technical, or academic concepts from this document in plain, easy-to-understand language with key term definitions."
+            "ai_pdf_to_audio" -> "Produce a smooth, listener-friendly spoken narration script summarizing and walking through this document cleanly without markdown symbols."
+            "ai_study_assistant" -> "Act as a personal study coach: outline Concept Map, Mastery Summary, Common Pitfalls, and 4 Self-Test Prompts."
+            "ai_doc_insights" -> "Uncover strategic insights, potential risks or gaps, sentiment/tone, and actionable recommendations."
+            "ai_pdf_translator" -> "Translate the document content accurately and naturally into $targetLanguage while preserving headings and bullet formatting."
+            "ai_executive_memo" -> "Write an Executive Decision Memo with: 1) Purpose, 2) Key Findings, 3) Quantified Risks, 4) Recommended Decision."
+            "ai_action_items_matrix" -> "Extract all Action Items in table format: Task | Responsible Owner | Target Deadline | Priority."
+            "ai_risk_compliance_audit" -> "Audit this document for legal, financial, compliance, auto-renewal, and penalty risks with severity labels."
+            "ai_eli5_simplifier" -> "Explain every complex concept in this PDF using simple everyday language and relatable analogies."
+            "ai_exam_viva_questions" -> "Generate 8 viva/interview questions with concise model answers grounded strictly in the PDF."
+            "ai_cornell_summary_notes" -> "Format the PDF into Cornell Study Notes: Left Cue Questions, Detailed Notes, and a 3-line Bottom Summary."
+            "ai_mindmap_outline" -> "Create a clean ASCII/indented hierarchical Mind-Map tree of core concepts, sub-branches, and key examples."
+            "ai_timeline_chronology" -> "Build a strict chronological timeline listing every date/milestone and its corresponding event."
+            "ai_glossary_terms_builder" -> "Compile an alphabetical A-Z Glossary defining key acronyms and technical terms from the document."
+            "ai_slide_deck_outline" -> "Structure an 8-slide presentation outline (Slide Title, 3 Bullet Takeaways, Visual Suggestion, Speaker Notes)."
+            "ai_email_follow_up" -> "Draft a clear, polite client/team follow-up email summarizing the key points and next steps from this PDF."
+            "ai_meeting_agenda_synth" -> "Synthesize a timed 30-minute meeting agenda based on the topics and open items in the document."
+            "ai_pros_cons_decision" -> "Present an objective Pros vs Cons decision matrix with a final balanced recommendation."
+            "ai_citations_refs_finder" -> "Extract all cited authors, standards, external URLs, statutes, and bibliography entries."
+            "ai_financial_metrics_scan" -> "Extract all revenue, expense, growth %, margin, and KPI numeric figures into a structured summary."
+            "ai_legal_clause_summary" -> "Break down indemnification, liability caps, termination, confidentiality, and IP clauses in plain English."
+            "ai_hindi_bilingual_brief" -> "Provide a crisp bilingual brief: Section 1 in English, followed by Section 2 with accurate natural Hindi takeaways."
+            "ai_tweet_linkedin_thread" -> "Turn the core document insights into a sharp 5-post LinkedIn/X educational thread."
+            "ai_proofread_tone_polish" -> "Proofread and rewrite the core text with sharper clarity, concise flow, and executive polish."
+            "ai_critique_gaps_finder" -> "Identify unsupported assertions, missing data points, ambiguities, and critical follow-up questions."
+            else -> "Perform task '$toolName' thoroughly and concisely on the provided document(s)."
+        }
+        return "$taskInstruction\n$focusNote\n$combinedDocs"
+    }
+
+    private fun runDeterministicFallback(
+        toolId: String,
+        docs: List<LoadedDoc>,
+        userPrompt: String,
+        targetLanguage: String,
+    ): String {
+        val primary = docs.first()
+        return when (toolId) {
+            "ai_pdf_summarizer" -> buildSummary(primary, userPrompt)
+            "ai_key_points" -> buildKeyPoints(primary)
+            "ai_notes_generator" -> buildStudyNotes(primary)
+            "ai_flashcards" -> buildFlashcards(primary)
+            "ai_quiz_generator" -> buildQuiz(primary)
+            "ai_table_extractor", "table_extraction" -> buildTableExtraction(primary)
+            "ai_data_extraction" -> buildDataExtraction(primary)
+            "ai_doc_classification" -> buildClassification(primary)
+            "ai_doc_comparison" -> buildComparison(docs)
+            "ai_multi_pdf_analysis" -> buildMultiDocSynthesis(docs)
+            "ai_qa_pdf", "ai_doc_search" -> answerQuestionLocally(primary, userPrompt.ifBlank { "main topic summary key dates numbers" })
+            "ai_grammar_checker" -> buildGrammarAudit(primary)
+            "ai_doc_rewriting" -> buildRewrittenText(primary)
+            "ai_doc_explainer" -> buildPlainExplainer(primary)
+            "ai_pdf_to_audio" -> buildAudioScript(primary)
+            "ai_study_assistant" -> buildStudyAssistant(primary)
+            "ai_doc_insights" -> buildStrategicInsights(primary)
+            "ai_pdf_translator" -> buildLocalTranslationPrep(primary, targetLanguage)
+            "ocr_pdf", "image_to_text", "extract_text", "searchable_pdf", "handwriting_recognition" ->
+                buildLocalOcrReport(primary, toolId)
+            else -> buildSummary(primary, userPrompt)
+        }
     }
 
     fun streamDocumentAnalysis(
@@ -50,34 +216,38 @@ class AiPdfEngine {
     ): Flow<String> = flow {
         require(uris.isNotEmpty()) { "Please select at least one document first." }
         try {
-            emit("Inspecting document locally on-device (zero cloud uploads)…")
+            emit("Reading document text locally…")
             val docs = uris.take(4).map { uri -> loadDocumentLocally(context, uri) }
-            val primary = docs.first()
+            val hasSelectableText = docs.any { it.text.isNotBlank() }
 
-            val report = when (toolId) {
-                "ai_pdf_summarizer" -> buildSummary(primary, userPrompt)
-                "ai_key_points" -> buildKeyPoints(primary)
-                "ai_notes_generator" -> buildStudyNotes(primary)
-                "ai_flashcards" -> buildFlashcards(primary)
-                "ai_quiz_generator" -> buildQuiz(primary)
-                "ai_table_extractor", "table_extraction" -> buildTableExtraction(primary)
-                "ai_data_extraction" -> buildDataExtraction(primary)
-                "ai_doc_classification" -> buildClassification(primary)
-                "ai_doc_comparison" -> buildComparison(docs)
-                "ai_multi_pdf_analysis" -> buildMultiDocSynthesis(docs)
-                "ai_qa_pdf", "ai_doc_search" -> answerQuestionLocally(primary, userPrompt.ifBlank { "main topic summary key dates numbers" })
-                "ai_grammar_checker" -> buildGrammarAudit(primary)
-                "ai_doc_rewriting" -> buildRewrittenText(primary)
-                "ai_doc_explainer" -> buildPlainExplainer(primary)
-                "ai_pdf_to_audio" -> buildAudioScript(primary)
-                "ai_study_assistant" -> buildStudyAssistant(primary)
-                "ai_doc_insights" -> buildStrategicInsights(primary)
-                "ai_pdf_translator" -> buildLocalTranslationPrep(primary, targetLanguage)
-                "ocr_pdf", "image_to_text", "extract_text", "searchable_pdf", "handwriting_recognition" ->
-                    buildLocalOcrReport(primary, toolId)
-                else -> buildSummary(primary, userPrompt)
+            if (!hasSelectableText || toolId in LOCAL_ONLY_OCR_IDS) {
+                emit(runDeterministicFallback(toolId, docs, userPrompt, targetLanguage))
+                return@flow
             }
-            emit(report)
+
+            val prompt = buildAiPrompt(toolId, toolName, docs, userPrompt, targetLanguage)
+            val streamed = runCatching {
+                runWithFallback { model ->
+                    val acc = StringBuilder()
+                    model.generateContentStream(prompt).collect { chunk ->
+                        val delta = chunk.text
+                        if (!delta.isNullOrEmpty()) {
+                            acc.append(delta)
+                            emit(acc.toString())
+                        }
+                    }
+                    acc.toString()
+                }
+            }.onFailure { err ->
+                if (err is CancellationException) throw err
+                Log.w(TAG, "Firebase AI unavailable for $toolId; using local fallback", err)
+            }.getOrNull().orEmpty()
+
+            if (streamed.isNotBlank()) {
+                emit(streamed)
+            } else {
+                emit(runDeterministicFallback(toolId, docs, userPrompt, targetLanguage))
+            }
         } catch (e: CancellationException) {
             throw e
         }
@@ -93,15 +263,47 @@ class AiPdfEngine {
         val doc = if (!isFirstTurn && cachedChatUri == uri && cachedChatDoc != null) {
             cachedChatDoc!!
         } else {
+            chatHistory.clear()
             loadDocumentLocally(context, uri).also {
                 cachedChatUri = uri
                 cachedChatDoc = it
             }
         }
-        answerQuestionLocally(doc, message)
+        if (doc.text.isBlank()) {
+            return@withContext scannedFallbackNotice(doc, "Document Chat")
+        }
+
+        val recentHistoryText = chatHistory.takeLast(4).joinToString("\n") { (q, a) ->
+            "User: $q\nAssistant: $a"
+        }
+        val prompt = buildString {
+            appendLine("Document: ${doc.name} (${doc.pageCount} pages)")
+            appendLine("Document Content:")
+            appendLine(doc.text.take(20_000))
+            if (recentHistoryText.isNotBlank()) {
+                appendLine()
+                appendLine("Recent Conversation:")
+                appendLine(recentHistoryText)
+            }
+            appendLine()
+            appendLine("User Question: ${message.trim()}")
+        }
+
+        val aiReply = runCatching {
+            runWithFallback { model ->
+                model.generateContent(prompt).text.orEmpty().trim()
+            }
+        }.onFailure { err ->
+            if (err is CancellationException) throw err
+            Log.w(TAG, "Chat Firebase AI unavailable; using local Q&A fallback", err)
+        }.getOrNull().orEmpty()
+
+        val finalReply = if (aiReply.isNotBlank()) aiReply else answerQuestionLocally(doc, message)
+        chatHistory.add(message.trim() to finalReply.take(500))
+        finalReply
     }
 
-    // ---- On-Device Document Loader (Zero Cloud Upload, Immediate Temp Cleanup) ----
+    // ---- On-Device Document Loader (Zero Whole-File Cloud Storage) ----
 
     private suspend fun loadDocumentLocally(context: Context, uri: Uri): LoadedDoc {
         val displayName = FileExportHelper.getDisplayName(context, uri)
@@ -127,7 +329,7 @@ class AiPdfEngine {
             val bytes = tempFile.readBytes()
             val pageCount = countPagesSafe(tempFile)
             val metadata = PdfTextAndFormatCodec.extractMetadata(bytes)
-            val text = PdfTextAndFormatCodec.extractTextFromPdfBytes(bytes)
+            val (text, _) = PdfProcessingEngine.extractReadableTextWithOcrFallback(context, tempFile, maxOcrPages = 8)
             val sentences = splitIntoSentences(text)
             LoadedDoc(
                 name = displayName,
@@ -632,6 +834,29 @@ class AiPdfEngine {
         text.trim().split(Regex("\\s+")).count { it.isNotBlank() }
 
     companion object {
+        private const val TAG = "AiPdfEngine"
+        private const val PRIMARY_TIMEOUT_MS = 25_000L
+        private const val FALLBACK_TIMEOUT_MS = 35_000L
+        private val LOCAL_ONLY_OCR_IDS = setOf(
+            "ocr_pdf",
+            "image_to_text",
+            "extract_text",
+            "searchable_pdf",
+            "handwriting_recognition",
+        )
+        private val TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:429|503|504)\\b")
+        private val NON_TRANSIENT_HTTP_STATUS_REGEX = Regex("\\b(?:400|401|403)\\b")
+        private val TRANSIENT_SERVER_PHRASES = listOf(
+            "unavailable",
+            "overloaded",
+            "high demand",
+            "resource exhausted",
+            "resource_exhausted",
+            "quota",
+            "rate limit",
+            "too many requests",
+            "deadline exceeded",
+        )
         private val STOP_WORDS = setOf(
             "the", "and", "for", "that", "this", "with", "from", "have", "were", "been",
             "are", "was", "will", "would", "could", "should", "into", "about", "there",

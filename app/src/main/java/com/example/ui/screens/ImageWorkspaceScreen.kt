@@ -24,8 +24,10 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items as gridItems
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.Fullscreen
 import androidx.compose.material.icons.rounded.SearchOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -63,6 +65,8 @@ import com.example.engine.ImageProcessingEngine
 import com.example.ui.components.FasynqAdaptiveBannerSlot
 import com.example.ui.components.FasynqInlineNativeSlot
 import com.example.ui.components.FasynqSearchBar
+import com.example.ui.components.FullPreviewActionPill
+import com.example.ui.components.FullScreenImagePreviewModal
 import com.example.ui.components.GlassmorphicTopBar
 import com.example.ui.components.HomeToolGridCard
 import com.example.ui.components.LuminousVectorIcon
@@ -117,7 +121,7 @@ fun ImageWorkspaceScreen(
         ) {
             GlassmorphicTopBar(
                 title = if (isHindi) "Image वर्कस्पेस" else "Image Workspace",
-                subtitle = "PG Remover Studio & Expandable On-Device Image Toolkit",
+                subtitle = "BG Remover Studio & Expandable On-Device Image Toolkit",
                 subtitleAccentColor = true,
                 useSecondaryAccent = true,
                 leadingIcon = Icons.Rounded.AutoFixHigh,
@@ -158,7 +162,7 @@ fun ImageWorkspaceScreen(
                     ) {
                         Image(
                             painter = painterResource(id = R.drawable.img_pg_onboarding_cutout_1795492265192),
-                            contentDescription = "PG Remover studio cutout preview",
+                            contentDescription = "BG Remover studio cutout preview",
                             modifier = Modifier.fillMaxSize(),
                             contentScale = ContentScale.Crop,
                         )
@@ -192,7 +196,7 @@ fun ImageWorkspaceScreen(
                             verticalArrangement = Arrangement.spacedBy(StudioGrid.Space4),
                         ) {
                             Text(
-                                text = "PG Remover",
+                                text = "BG Remover",
                                 style = MaterialTheme.typography.headlineMedium,
                                 color = MaterialTheme.colorScheme.onSurface,
                             )
@@ -237,7 +241,7 @@ fun ImageWorkspaceScreen(
                                 tintOverride = MaterialTheme.colorScheme.onPrimary,
                             )
                             Spacer(modifier = Modifier.width(StudioGrid.Space8))
-                            Text(if (isHindi) "PG Remover खोलें" else "Open PG Studio")
+                            Text(if (isHindi) "BG Remover खोलें" else "Open BG Studio")
                         }
                     }
                 }
@@ -250,35 +254,80 @@ fun ImageWorkspaceScreen(
                 key = "recent_pg_cutouts",
                 span = { GridItemSpan(maxLineSpan) },
             ) {
-                Column(verticalArrangement = Arrangement.spacedBy(StudioGrid.Space12)) {
-                    SectionHeaderRow(
-                        title = "Recent Processed Images",
-                        subtitle = "Stored locally on device",
+                var fullPreviewCutoutIdx by remember { mutableStateOf<Int?>(null) }
+                val decodedCutouts = remember(recentCutouts) {
+                    recentCutouts.mapNotNull { file ->
+                        runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()?.let { file to it }
+                    }
+                }
+                val activePreview = fullPreviewCutoutIdx?.let { decodedCutouts.getOrNull(it) }
+                if (activePreview != null) {
+                    FullScreenImagePreviewModal(
+                        title = activePreview.first.name,
+                        primaryBitmap = activePreview.second,
+                        subtitleMeta = "${activePreview.second.width} × ${activePreview.second.height} px · Local Cutout",
+                        onDismiss = { fullPreviewCutoutIdx = null },
                     )
+                }
+
+                Column(verticalArrangement = Arrangement.spacedBy(StudioGrid.Space12)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            SectionHeaderRow(
+                                title = "Recent Processed Images",
+                                subtitle = "Stored locally on device",
+                            )
+                        }
+                        if (decodedCutouts.isNotEmpty()) {
+                            FullPreviewActionPill(
+                                onClick = { fullPreviewCutoutIdx = 0 },
+                                testTag = "image_workspace_recent_full_preview_btn",
+                            )
+                        }
+                    }
                     LazyRow(horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space12)) {
-                        items(recentCutouts, key = { it.name }) { file ->
-                            val bmp = remember(file.absolutePath) {
-                                runCatching { BitmapFactory.decodeFile(file.absolutePath) }.getOrNull()
-                            }
-                            if (bmp != null) {
-                                Surface(
-                                    shape = StudioGrid.ShapeMd,
-                                    border = StudioGlass.cardBorder(),
-                                    color = MaterialTheme.colorScheme.surfaceVariant,
-                                    modifier = Modifier
-                                        .size(80.dp)
-                                        .clip(StudioGrid.ShapeMd)
-                                        .clickable {
-                                            haptics.performButtonPress()
-                                            onLaunchPgRemover()
-                                        },
-                                ) {
+                        items(decodedCutouts.size, key = { idx -> decodedCutouts[idx].first.name }) { idx ->
+                            val bmp = decodedCutouts[idx].second
+                            Surface(
+                                shape = StudioGrid.ShapeMd,
+                                border = StudioGlass.cardBorder(),
+                                color = MaterialTheme.colorScheme.surfaceVariant,
+                                modifier = Modifier
+                                    .size(84.dp)
+                                    .clip(StudioGrid.ShapeMd)
+                                    .clickable {
+                                        haptics.performButtonPress()
+                                        fullPreviewCutoutIdx = idx
+                                    }
+                                    .testTag("image_workspace_recent_thumb_$idx"),
+                            ) {
+                                Box(modifier = Modifier.fillMaxSize()) {
                                     Image(
                                         bitmap = bmp.asImageBitmap(),
-                                        contentDescription = "Recent PG Remover export",
+                                        contentDescription = "Recent BG Remover export",
                                         contentScale = ContentScale.Crop,
                                         modifier = Modifier.fillMaxSize(),
                                     )
+                                    Box(
+                                        modifier = Modifier
+                                            .align(Alignment.BottomEnd)
+                                            .padding(4.dp)
+                                            .size(22.dp)
+                                            .clip(CircleShape)
+                                            .background(Color.Black.copy(alpha = 0.6f)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.Fullscreen,
+                                            contentDescription = "Full Preview cutout",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                    }
                                 }
                             }
                         }
@@ -367,6 +416,7 @@ fun ImageWorkspaceScreen(
                 HomeToolGridCard(
                     item = remember(tool.id) { tool.toHomeImageToolCardItem() },
                     isFavorite = tool.id in prefs.favoriteToolIds,
+                    isHindi = isHindi,
                     searchQuery = searchQuery,
                     onToggleFavorite = {
                         haptics.performLightTick()

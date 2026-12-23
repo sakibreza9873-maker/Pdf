@@ -180,7 +180,12 @@ fun PdfWatermarkScreen(
                             onClick = {
                                 haptics.performButtonPress()
                                 rewardedGate.runGatedSelection {
-                                    pdfPicker.launch(arrayOf("application/pdf"))
+                                    com.example.core.SafePickerLaunchers.launch(
+                                        launcher = pdfPicker,
+                                        input = arrayOf("application/pdf"),
+                                        context = context,
+                                        fallbackErrorMessage = "No PDF picker available on this device.",
+                                    )
                                 }
                             },
                             shape = StudioGrid.ShapeSm,
@@ -202,7 +207,12 @@ fun PdfWatermarkScreen(
                         onSelectPdf = {
                             haptics.performButtonPress()
                             rewardedGate.runGatedSelection {
-                                pdfPicker.launch(arrayOf("application/pdf"))
+                                com.example.core.SafePickerLaunchers.launch(
+                                    launcher = pdfPicker,
+                                    input = arrayOf("application/pdf"),
+                                    context = context,
+                                    fallbackErrorMessage = "No PDF picker available on this device.",
+                                )
                             }
                         },
                         onLoadSample = {
@@ -244,9 +254,11 @@ fun PdfWatermarkScreen(
                         },
                         onPickImage = {
                             haptics.performButtonPress()
-                            FasynqAdManager.markExternalPickerLaunched()
-                            imagePicker.launch(
-                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                            com.example.core.SafePickerLaunchers.launch(
+                                launcher = imagePicker,
+                                input = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                context = context,
+                                fallbackErrorMessage = "No image picker available on this device.",
                             )
                         },
                         onUpdateImageScale = watermarkViewModel::updateImageScale,

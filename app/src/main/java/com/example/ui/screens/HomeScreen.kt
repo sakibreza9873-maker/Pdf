@@ -1,12 +1,22 @@
 package com.example.ui.screens
 
+import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -17,73 +27,133 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.TrendingUp
-import androidx.compose.material.icons.rounded.AutoFixHigh
-import androidx.compose.material.icons.rounded.DocumentScanner
-import androidx.compose.material.icons.rounded.History
-import androidx.compose.material.icons.rounded.Image
-import androidx.compose.material.icons.rounded.IosShare
-import androidx.compose.material.icons.rounded.NewReleases
-import androidx.compose.material.icons.rounded.Notifications
-import androidx.compose.material.icons.rounded.PictureAsPdf
-import androidx.compose.material.icons.rounded.SearchOff
-import androidx.compose.material.icons.rounded.Settings
-import androidx.compose.material.icons.rounded.Shield
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
+import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.filled.AutoAwesome
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.BookmarkBorder
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Clear
+import androidx.compose.material.icons.filled.Close
+import androidx.compose.material.icons.filled.Contrast
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.DocumentScanner
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.Palette
+import androidx.compose.material.icons.filled.PictureAsPdf
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Share
+import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.WorkspacePremium
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.AssistChipDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CheckboxDefaults
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
-import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.pulltorefresh.PullToRefreshBox
-import androidx.compose.material3.pulltorefresh.rememberPullToRefreshState
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.BuildConfig
+import com.example.R
+import com.example.data.billing.BillingConfig
+import com.example.data.local.OfflineActivityQueueRepository
+import com.example.data.model.AppColorTheme
 import com.example.data.model.AppLocalPreferences
-import com.example.data.model.ProcessingPrivacy
 import com.example.data.model.ToolDefinition
+import com.example.data.model.ToolWorkspace
+import com.example.data.registry.DevAndUtilityToolRegistry
 import com.example.data.registry.ImageToolRegistry
 import com.example.data.registry.PdfToolRegistry
 import com.example.data.registry.ToolCatalog
-import com.example.ui.components.EveryToolBrandLogo
-import com.example.ui.components.FasynqAdaptiveBannerSlot
-import com.example.ui.components.FasynqInlineNativeSlot
-import com.example.ui.components.FasynqSearchBar
-import com.example.ui.components.GlassCard
-import com.example.ui.components.GlassPullToRefreshIndicator
-import com.example.ui.components.GlassTopBarActionIconButton
-import com.example.ui.components.GlassmorphicTopBar
-import com.example.ui.components.LuminousGlassIconBadge
-import com.example.ui.components.LuminousVectorIcon
+import com.example.ui.components.FasynqEmptyStateVectorIllustration
+import com.example.ui.components.FasynqProPassVectorIllustration
+import com.example.ui.components.FestivalPromoOfferCard
+import com.example.ui.components.PinnedWorkflowsAndWidgetStrip
+import com.example.ui.components.PromoOccasionTheme
+import com.example.ui.components.RenewalAndGraceBanner
 import com.example.ui.components.SearchMatchIndicatorChip
-import com.example.ui.components.SectionHeaderRow
-import com.example.ui.components.StudioEmptyState
-import com.example.ui.components.ToolCompactTile
-import com.example.ui.components.ToolListRowCard
-import com.example.ui.components.ToolPrivacyChip
+import com.example.ui.components.ToolEditorialArtworkBadge
+import com.example.ui.components.ToolIcons
+import com.example.ui.components.ToolVisualCatalog
+import com.example.ui.components.ToolVisualPreviewStage
+import com.example.ui.components.VoiceToTextMicButton
+import com.example.ui.components.rememberHighlightedSearchText
+import com.example.ui.components.resolveEditorialStagePalette
+import com.example.ui.theme.BitterFamily
+import com.example.ui.theme.FasynqMotion
 import com.example.ui.theme.LuminousCyan
 import com.example.ui.theme.StudioGlass
 import com.example.ui.theme.StudioGrid
+import com.example.ui.theme.fasynqBouncyLaunch
+import com.example.ui.theme.fasynqCardEntrance
+import com.example.ui.theme.fasynqPressScale
 import java.util.Calendar
+import java.util.Locale
 
-@OptIn(ExperimentalMaterial3Api::class)
+private data class HomePromoOfferEntry(
+    val code: String,
+    val fullOfferText: String,
+    val subtitleText: String,
+    val occasionTheme: PromoOccasionTheme,
+    val bannerTitle: String,
+    val promoPurpose: String,
+    val bannerImageUrl: String,
+)
+
+@Suppress("UNUSED_PARAMETER")
 @Composable
 fun HomeScreen(
     displayName: String,
@@ -91,710 +161,2807 @@ fun HomeScreen(
     prefs: AppLocalPreferences,
     searchQuery: String,
     searchResults: List<ToolDefinition>,
-    isRefreshing: Boolean = false,
-    refreshTick: Int = 0,
-    onRefresh: () -> Unit = {},
+    isRefreshing: Boolean,
+    refreshTick: Int,
+    billingConfig: BillingConfig = BillingConfig(),
+    isAdFreeActive: Boolean = false,
+    subscriptionExpiresAtMs: Long = 0L,
+    activePlanName: String = "Pro",
+    onClaimFlashSale: (String) -> Unit = {},
+    onPinHomeWidget: () -> Unit = {},
+    onRefresh: () -> Unit,
     onSearchQueryChange: (String) -> Unit,
     onCommitSearch: (String) -> Unit,
     onClearSearchHistory: () -> Unit,
-    onClearRecentHistory: () -> Unit = {},
+    onClearRecentHistory: () -> Unit,
     onOpenPdfWorkspace: () -> Unit,
     onOpenImageWorkspace: () -> Unit,
+    onOpenToolsHub: () -> Unit = onOpenPdfWorkspace,
     onOpenAccountTab: () -> Unit,
+    onOpenSubscriptionTab: () -> Unit = {},
     onOpenTool: (ToolDefinition) -> Unit,
     onQuickAction: (String) -> Unit,
     onToggleFavorite: (String) -> Unit,
+    onToggleCustomHomeTool: (String) -> Unit = {},
+    onResetCustomHomeTools: () -> Unit = {},
     onOpenPrivacyCenter: () -> Unit,
     onOpenWhatsNew: () -> Unit,
+    onOpenVisitorGuide: () -> Unit = {},
+    onUpdateColorTheme: (String) -> Unit,
+    onUpdateThemeMode: (String) -> Unit,
+    listState: LazyListState = rememberLazyListState(),
     modifier: Modifier = Modifier,
 ) {
-    val isHindi = prefs.language == "HI"
-    val pullToRefreshState = rememberPullToRefreshState()
-    val greeting = remember(isHindi, refreshTick) {
+    val context = LocalContext.current
+    val isHindi = prefs.language.equals("HI", ignoreCase = true)
+    val isDark = StudioGlass.isDarkThemeSurface()
+    val palette = SplashAuthColors.current
+
+    var selectedHomeFilter by remember { mutableStateOf<ToolWorkspace?>(null) }
+    var showCustomizeHomeDialog by remember { mutableStateOf(false) }
+    var isSearchFocused by remember { mutableStateOf(false) }
+    var appliedHomePromoCode by remember { mutableStateOf("") }
+
+    val pendingOfflineActivities by remember(context) {
+        OfflineActivityQueueRepository.observePendingQueue(context)
+    }.collectAsStateWithLifecycle(initialValue = emptyList())
+    val totalToolLaunches = remember(prefs.toolUsageCounts) {
+        prefs.toolUsageCounts.values.sum()
+    }
+
+    val contextualGreeting = remember(isHindi, isSignedIn, displayName) {
         val hour = Calendar.getInstance().get(Calendar.HOUR_OF_DAY)
-        if (isHindi) {
-            when (hour) {
-                in 5..11 -> "शुभ प्रभात"
-                in 12..16 -> "नमस्ते"
+        val timeGreeting = if (isHindi) {
+            when {
+                hour < 12 -> "सुप्रभात"
+                hour < 17 -> "नमस्ते"
                 else -> "शुभ संध्या"
             }
         } else {
-            when (hour) {
-                in 5..11 -> "Good morning"
-                in 12..16 -> "Good afternoon"
+            when {
+                hour < 12 -> "Good morning"
+                hour < 17 -> "Good afternoon"
                 else -> "Good evening"
             }
         }
+        if (isSignedIn && displayName.isNotBlank()) {
+            "$timeGreeting, $displayName"
+        } else {
+            timeGreeting
+        }
     }
 
-    val popularTools = remember(prefs.toolUsageCounts, refreshTick) {
-        ToolCatalog.popularToolsRanked(prefs.toolUsageCounts)
+    val filteredCatalog = remember(searchQuery, searchResults, selectedHomeFilter) {
+        val base = if (searchQuery.isBlank()) {
+            ToolCatalog.allTools
+        } else {
+            searchResults
+        }
+        if (selectedHomeFilter == null) base else base.filter { it.workspace == selectedHomeFilter }
     }
-    val favoriteTools = remember(prefs.favoriteToolIds, refreshTick) {
+
+    val savedTools = remember(prefs.favoriteToolIds, refreshTick) {
         prefs.favoriteToolIds.mapNotNull { ToolCatalog.getById(it) }
     }
     val recentTools = remember(prefs.recentToolIds, refreshTick) {
-        prefs.recentToolIds.mapNotNull { ToolCatalog.getById(it) }.take(8)
+        prefs.recentToolIds.mapNotNull { ToolCatalog.getById(it) }
     }
-    val smartSuggestions = remember(prefs.recentToolIds, prefs.favoriteToolIds, refreshTick) {
-        ToolCatalog.smartSuggestions(prefs.recentToolIds, prefs.favoriteToolIds)
+    val customHomeTools = remember(prefs.customHomeToolIds, refreshTick) {
+        val list = prefs.customHomeToolIds.mapNotNull { ToolCatalog.getById(it) }
+        list.ifEmpty { ToolCatalog.allTools.take(6) }
     }
-
-    PullToRefreshBox(
-        isRefreshing = isRefreshing,
-        onRefresh = onRefresh,
-        state = pullToRefreshState,
-        modifier = modifier
-            .fillMaxSize()
-            .testTag("home_pull_to_refresh"),
-        indicator = {
-            GlassPullToRefreshIndicator(
-                state = pullToRefreshState,
-                isRefreshing = isRefreshing,
-                isHindi = isHindi,
-                modifier = Modifier.align(Alignment.TopCenter),
-            )
-        },
-    ) {
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .testTag("home_dashboard_list"),
-            contentPadding = PaddingValues(
-                horizontal = StudioGrid.ScreenHorizontal,
-                vertical = StudioGrid.ScreenVertical,
-            ),
-            verticalArrangement = Arrangement.spacedBy(StudioGrid.SectionGap),
-        ) {
-        // 3.1 Welcome Header with Unified GlassmorphicTopBar
-        item(key = "welcome_header") {
-            GlassmorphicTopBar(
-                title = "$greeting, ${displayName.substringBefore(" ")}",
-                subtitle = "Fasynq • A Minesaf.in Product",
-                leadingContent = {
-                    EveryToolBrandLogo(
-                        size = StudioGrid.IconBoxMd,
-                        cornerRadius = StudioGrid.RadiusSm,
-                        modifier = Modifier
-                            .clickable(onClick = onOpenAccountTab)
-                            .testTag("profile_shortcut_avatar"),
-                    )
-                },
-                actions = {
-                    GlassTopBarActionIconButton(
-                        imageVector = Icons.Rounded.Notifications,
-                        contentDescription = "Updates & Notifications",
-                        onClick = onOpenWhatsNew,
-                        showIndicatorDot = prefs.notificationsEnabled,
-                        testTag = "notification_indicator_btn",
-                    )
-                    GlassTopBarActionIconButton(
-                        imageVector = Icons.Rounded.Settings,
-                        contentDescription = "Settings",
-                        onClick = onOpenAccountTab,
-                        testTag = "settings_shortcut_btn",
-                    )
-                },
-            )
+    val suggestedTools = remember(prefs.recentToolIds, prefs.favoriteToolIds, prefs.toolUsageCounts, refreshTick) {
+        val topUsed = prefs.toolUsageCounts.entries
+            .filter { it.value > 0 }
+            .sortedByDescending { it.value }
+            .mapNotNull { ToolCatalog.getById(it.key) }
+        val defaults = listOf(
+            "merge_pdf",
+            "split_pdf",
+            "compress_pdf",
+            "pg_remover",
+            "pdf_to_word",
+            "jpg_to_pdf",
+            "exam_photo_resizer",
+            "instant_copy_ocr",
+        ).mapNotNull { ToolCatalog.getById(it) }
+        (topUsed + defaults).distinctBy { it.id }.take(10).ifEmpty {
+            ToolCatalog.highDemandUtilities()
         }
+    }
+    val quickSlotTools = remember(prefs.toolUsageCounts, refreshTick) {
+        val topUsed = prefs.toolUsageCounts.entries
+            .filter { it.value > 0 }
+            .sortedByDescending { it.value }
+            .mapNotNull { ToolCatalog.getById(it.key) }
+        val highFreqDefaults = listOf(
+            "pg_remover",
+            "compress_pdf",
+            "merge_pdf",
+            "jpg_to_pdf",
+            "ocr_scanner",
+            "qr_barcode_studio",
+            "exam_photo_resizer",
+            "image_compressor",
+            "split_pdf",
+            "passport_backdrop_studio",
+        ).mapNotNull { ToolCatalog.getById(it) }
+        (topUsed + highFreqDefaults).distinctBy { it.id }.take(10)
+    }
+    val trendingTools = remember(refreshTick) {
+        listOf(
+            "viral_nocrop_blur_dp",
+            "viral_upi_collect_poster",
+            "viral_signature_extractor",
+            "viral_id_privacy_masker",
+            "pg_remover",
+            "doc_scanner_pro",
+            "ai_doc_assistant",
+            "viral_quote_card_maker",
+            "viral_carousel_slicer",
+            "viral_trip_bill_splitter",
+            "exam_photo_resizer",
+            "merge_pdf",
+            "qr_barcode_studio",
+        ).mapNotNull { ToolCatalog.getById(it) }
+    }
+    val activeHomePromos = remember(billingConfig.promoCodes, billingConfig.flashSale, billingConfig.subscriptionEnabled) {
+        if (!billingConfig.subscriptionEnabled) {
+            emptyList()
+        } else {
+            val now = System.currentTimeMillis()
+            val merged = linkedMapOf<String, HomePromoOfferEntry>()
 
-        // 3.2 Universal Single-Line Search Bar (Instant Keyboard Focus + Recent & Trending)
-        item(key = "universal_search") {
-            Column(verticalArrangement = Arrangement.spacedBy(StudioGrid.Space12)) {
-                FasynqSearchBar(
-                    query = searchQuery,
-                    onQueryChange = onSearchQueryChange,
-                    placeholder = if (isHindi) {
-                        "PDF और Image टूल्स खोजें (जैसे image, compress, merge)…"
-                    } else {
-                        "Search tools (e.g. image, compress, merge, scan)…"
-                    },
-                    testTag = "universal_search_input",
-                    matchCount = if (searchQuery.isNotBlank()) searchResults.size else null,
-                    onSearchSubmit = {
-                        if (searchQuery.isNotBlank()) onCommitSearch(searchQuery)
-                    },
-                )
+            billingConfig.promoCodes
+                .filter { promo -> promo.isEnabled && (promo.expiresAtMs == 0L || promo.expiresAtMs > now) }
+                .forEach { promo ->
+                    val normCode = promo.code.trim().uppercase(Locale.ROOT)
+                    if (normCode.isNotEmpty() && !merged.containsKey(normCode)) {
+                        merged[normCode] = HomePromoOfferEntry(
+                            code = normCode,
+                            fullOfferText = promo.formatFullOfferLabel(),
+                            subtitleText = promo.label.ifBlank { "Tap Apply to claim discount on Plans" },
+                            occasionTheme = PromoOccasionTheme.fromWire(
+                                promo.occasionTheme,
+                                "$normCode ${promo.bannerTitle} ${promo.promoPurpose} ${promo.label}",
+                            ),
+                            bannerTitle = promo.bannerTitle,
+                            promoPurpose = promo.promoPurpose,
+                            bannerImageUrl = promo.bannerImageUrl,
+                        )
+                    }
+                }
 
-                if (searchQuery.isBlank()) {
-                    if (prefs.recentSearches.isNotEmpty()) {
-                        Column(verticalArrangement = Arrangement.spacedBy(StudioGrid.Space4)) {
+            val fs = billingConfig.flashSale
+            val flashLive = fs.enabled && (fs.endsAtMs == 0L || fs.endsAtMs > now)
+            if (flashLive) {
+                val fsCode = fs.promoCode.trim().uppercase(Locale.ROOT).ifBlank { "FLASH" }
+                val existing = merged[fsCode]
+                if (existing != null) {
+                    merged[fsCode] = existing.copy(
+                        bannerTitle = existing.bannerTitle.ifBlank { fs.title },
+                        promoPurpose = existing.promoPurpose.ifBlank { fs.promoPurpose.ifBlank { fs.badgeText } },
+                        bannerImageUrl = existing.bannerImageUrl.ifBlank { fs.bannerImageUrl },
+                        subtitleText = if (existing.subtitleText == "Tap Apply to claim discount on Plans" && fs.subtitle.isNotBlank()) {
+                            fs.subtitle
+                        } else {
+                            existing.subtitleText
+                        },
+                    )
+                } else {
+                    val offerTitle = fs.title.trim().takeIf { it.isNotEmpty() && it.any(Char::isLetter) }
+                        ?: "Limited-Time Offer on Pro Plans"
+                    merged[fsCode] = HomePromoOfferEntry(
+                        code = fsCode,
+                        fullOfferText = offerTitle,
+                        subtitleText = fs.subtitle.ifBlank { "Tap Apply to claim limited-time savings on Plans" },
+                        occasionTheme = PromoOccasionTheme.fromWire(
+                            fs.occasionTheme,
+                            "${fs.badgeText} ${fs.title} $fsCode",
+                        ),
+                        bannerTitle = fs.title,
+                        promoPurpose = fs.promoPurpose.ifBlank { fs.badgeText },
+                        bannerImageUrl = fs.bannerImageUrl,
+                    )
+                }
+            }
+
+            merged.values.toList()
+        }
+    }
+
+    val currentColorTheme = remember(prefs.colorTheme) {
+        AppColorTheme.fromId(prefs.colorTheme)
+    }
+
+    Surface(
+        modifier = modifier.fillMaxSize(),
+        color = palette.surface,
+    ) {
+        Box(
+            modifier = StudioGlass.ambientBackdropModifier(Modifier.fillMaxSize()),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .widthIn(max = 760.dp)
+                    .testTag("home_lazy_column"),
+                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 104.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
+            ) {
+                // 0. 2027 Bento Editorial Glass Masthead (Personal ic_fasynq_logo + Tier Badge + Quick Theme Controls)
+                item(key = "home_top_header") {
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fasynqCardEntrance(delayMillis = 0),
+                        shape = StudioGrid.ShapeBentoHero,
+                        color = palette.cardSurface.copy(alpha = if (isDark) 0.90f else 0.96f),
+                        border = StudioGlass.cardBorder(highlighted = true),
+                        shadowElevation = if (isDark) 0.dp else 1.5.dp,
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(StudioGlass.heroDualAccentBrush())
+                                .padding(horizontal = 14.dp, vertical = 10.dp),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
                             Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
                                 verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                modifier = Modifier.weight(1f),
                             ) {
-                                Text(
-                                    text = if (isHindi) "हाल की खोजें" else "Recent Searches",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                )
-                                TextButton(
-                                    onClick = onClearSearchHistory,
-                                    modifier = Modifier.heightIn(min = StudioGrid.MinTapTarget),
+                                Surface(
+                                    modifier = Modifier.size(40.dp),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = palette.cardSurface,
+                                    border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.28f)),
                                 ) {
-                                    Text("Clear", style = MaterialTheme.typography.labelSmall)
+                                    Image(
+                                        painter = painterResource(id = R.drawable.ic_fasynq_logo),
+                                        contentDescription = "Fasynq logo",
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .padding(3.dp)
+                                            .testTag("everytool_brand_logo"),
+                                        contentScale = ContentScale.Fit,
+                                    )
+                                }
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    ) {
+                                        Text(
+                                            text = "Fasynq",
+                                            style = TextStyle(
+                                                fontFamily = BitterFamily,
+                                                fontWeight = FontWeight.Bold,
+                                                fontSize = 22.sp,
+                                                lineHeight = 26.sp,
+                                                letterSpacing = (-0.2).sp,
+                                            ),
+                                            color = palette.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = if (isAdFreeActive) palette.primary else palette.secondaryContainer,
+                                            border = BorderStroke(
+                                                width = 0.75.dp,
+                                                color = palette.primary.copy(alpha = 0.28f),
+                                            ),
+                                        ) {
+                                            Text(
+                                                text = if (isAdFreeActive) "PRO" else "STUDIO",
+                                                style = AccountType.LabelSm.copy(fontSize = 10.sp),
+                                                fontWeight = FontWeight.Bold,
+                                                color = if (isAdFreeActive) palette.onPrimary else palette.onSecondaryContainer,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                            )
+                                        }
+                                    }
+                                    Text(
+                                        text = if (isHindi) "बेंटो स्टूडियो · Minesaf.in" else "Minesaf.in · Bento Privacy Studio",
+                                        style = AccountType.BodySm,
+                                        color = palette.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
                                 }
                             }
-                            LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space8),
+
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = palette.cardSurface,
+                                    border = BorderStroke(1.dp, palette.outlineVariant),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .heightIn(min = 36.dp)
+                                        .fasynqBouncyLaunch(targetScale = 0.93f)
+                                        .clip(CircleShape)
+                                        .clickable {
+                                            val all = AppColorTheme.entries
+                                            val nextIdx = (all.indexOf(currentColorTheme) + 1) % all.size
+                                            onUpdateColorTheme(all[nextIdx].id)
+                                        }
+                                        .testTag("home_color_theme_cycle_btn"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Palette,
+                                            contentDescription = "Switch Color Theme",
+                                            tint = palette.primary,
+                                            modifier = Modifier.size(14.dp),
+                                        )
+                                        Text(
+                                            text = currentColorTheme.label.split(" ").firstOrNull() ?: "Theme",
+                                            style = AccountType.LabelMd,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = palette.onSurface,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    }
+                                }
+
+                                IconButton(
+                                    onClick = onOpenVisitorGuide,
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("home_visitor_guide_btn"),
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = palette.cardSurface,
+                                        border = BorderStroke(1.dp, palette.outlineVariant),
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .fasynqBouncyLaunch(targetScale = 0.92f),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.HelpOutline,
+                                                contentDescription = "Open Visitor Walkthrough Guide",
+                                                tint = palette.primary,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
+                                }
+
+                                IconButton(
+                                    onClick = {
+                                        val nextMode = when (prefs.themeMode.uppercase()) {
+                                            "LIGHT" -> "DARK"
+                                            "DARK" -> "AMOLED"
+                                            "AMOLED" -> "SYSTEM"
+                                            else -> "LIGHT"
+                                        }
+                                        onUpdateThemeMode(nextMode)
+                                    },
+                                    modifier = Modifier
+                                        .size(48.dp)
+                                        .testTag("home_theme_toggle_btn"),
+                                ) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = palette.cardSurface,
+                                        border = BorderStroke(1.dp, palette.outlineVariant),
+                                        modifier = Modifier
+                                            .size(36.dp)
+                                            .fasynqBouncyLaunch(targetScale = 0.92f),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            val icon = when (prefs.themeMode.uppercase()) {
+                                                "DARK" -> Icons.Default.DarkMode
+                                                "AMOLED" -> Icons.Default.Bedtime
+                                                "LIGHT" -> Icons.Default.LightMode
+                                                else -> Icons.Default.Contrast
+                                            }
+                                            Icon(
+                                                imageVector = icon,
+                                                contentDescription = "Cycle Light, Dark, AMOLED, and System theme",
+                                                tint = if (prefs.themeMode.equals("AMOLED", ignoreCase = true)) palette.primary else palette.onSurface,
+                                                modifier = Modifier.size(18.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 1. BENTO EDITORIAL GLASS COMMAND DECK & UNIVERSAL SEARCH
+                item(key = "home_hero_search") {
+                    val heroBorderColor by animateColorAsState(
+                        targetValue = if (isSearchFocused || searchQuery.isNotBlank()) palette.primary else palette.outlineVariant,
+                        animationSpec = tween(durationMillis = FasynqMotion.SearchFocusMs),
+                        label = "home_search_focus_border",
+                    )
+                    Surface(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .fasynqCardEntrance(delayMillis = 40)
+                            .testTag("home_hero_masthead"),
+                        shape = StudioGrid.ShapeBentoHero,
+                        color = palette.cardSurface,
+                        border = BorderStroke(StudioGrid.HairlineBorder, heroBorderColor),
+                        shadowElevation = if (isDark) 0.dp else 1.5.dp,
+                    ) {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .background(StudioGlass.cardBrush(accentHighlight = isSearchFocused || searchQuery.isNotBlank()))
+                                .padding(horizontal = 14.dp, vertical = 14.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                items(prefs.recentSearches.take(5), key = { "recent_search_$it" }) { recentTerm ->
-                                    AssistChip(
-                                        onClick = { onSearchQueryChange(recentTerm) },
-                                        modifier = Modifier.heightIn(min = StudioGrid.MinTapTarget),
-                                        label = { Text(recentTerm, style = MaterialTheme.typography.labelMedium) },
-                                        leadingIcon = {
-                                            LuminousVectorIcon(
-                                                imageVector = Icons.Rounded.History,
-                                                contentDescription = null,
-                                                size = 16.dp,
-                                                active = false,
+                                Row(
+                                    modifier = Modifier.weight(1f),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(8.dp)
+                                            .clip(CircleShape)
+                                            .background(palette.primary),
+                                    )
+                                    Text(
+                                        text = contextualGreeting,
+                                        style = AccountType.TitleMd,
+                                        color = palette.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false),
+                                    )
+                                    Surface(
+                                        shape = RoundedCornerShape(6.dp),
+                                        color = palette.secondaryContainer,
+                                        border = BorderStroke(0.75.dp, palette.primary.copy(alpha = 0.25f)),
+                                    ) {
+                                        Text(
+                                            text = "v${BuildConfig.VERSION_NAME}",
+                                            style = AccountType.LabelSm,
+                                            color = palette.onSecondaryContainer,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                }
+
+                                Surface(
+                                    shape = CircleShape,
+                                    color = palette.secondaryContainer.copy(alpha = 0.72f),
+                                    border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.30f)),
+                                    modifier = Modifier
+                                        .minimumInteractiveComponentSize()
+                                        .fasynqBouncyLaunch(targetScale = 0.93f)
+                                        .clip(CircleShape)
+                                        .clickable(onClick = onRefresh)
+                                        .testTag("home_refresh_btn"),
+                                ) {
+                                    Row(
+                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Refresh,
+                                            contentDescription = "Refresh Workspace",
+                                            modifier = Modifier.size(13.dp),
+                                            tint = palette.primary,
+                                        )
+                                        Text(
+                                            text = if (isRefreshing) {
+                                                if (isHindi) "सिंक..." else "Syncing..."
+                                            } else {
+                                                if (isHindi) "रीफ़्रेश" else "Refresh"
+                                            },
+                                            style = AccountType.LabelSm,
+                                            fontWeight = FontWeight.Bold,
+                                            color = palette.onSecondaryContainer,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    }
+                                }
+                            }
+
+                            Spacer(modifier = Modifier.height(6.dp))
+
+                            Text(
+                                text = if (isHindi) {
+                                    "सभी PDF, इमेज, डेव और यूटिलिटी टूल्स — तेज़ और 100% प्राइवेट।"
+                                } else {
+                                    "Fast PDF, Image, Dev & Utility tools — private on your device."
+                                },
+                                style = AccountType.BodySm,
+                                color = palette.supportingText,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            // Universal Search Bar with Focus Animation & Voice Mic Search
+                            val searchBorderColor by animateColorAsState(
+                                targetValue = if (isSearchFocused || searchQuery.isNotBlank()) palette.primary else palette.outlineVariant,
+                                animationSpec = tween(durationMillis = FasynqMotion.SearchFocusMs),
+                                label = "universal_search_border",
+                            )
+                            OutlinedTextField(
+                                value = searchQuery,
+                                onValueChange = onSearchQueryChange,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .onFocusChanged { state -> isSearchFocused = state.isFocused }
+                                    .testTag("universal_search_input"),
+                                placeholder = {
+                                    Text(
+                                        text = if (isHindi) {
+                                            "Fasynq में कुछ भी खोजें..."
+                                        } else {
+                                            "Search anything in Fasynq..."
+                                        },
+                                        style = AccountType.BodyMd,
+                                        color = palette.supportingText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Default.Search,
+                                        contentDescription = "Search tools",
+                                        tint = if (isSearchFocused || searchQuery.isNotBlank()) palette.primary else palette.iconAccent,
+                                    )
+                                },
+                                trailingIcon = {
+                                    Row(verticalAlignment = Alignment.CenterVertically) {
+                                        if (searchQuery.isNotBlank()) {
+                                            SearchMatchIndicatorChip(
+                                                label = "${filteredCatalog.size}",
+                                                compact = true,
+                                            )
+                                        }
+                                        VoiceToTextMicButton(
+                                            onResult = { spoken ->
+                                                onSearchQueryChange(spoken)
+                                                onCommitSearch(spoken)
+                                            },
+                                            tint = palette.primary,
+                                            testTag = "universal_search_voice_mic_btn",
+                                            prompt = if (isHindi) "टूल का नाम बोलें..." else "Speak tool name to search...",
+                                        )
+                                        if (searchQuery.isNotEmpty()) {
+                                            IconButton(
+                                                onClick = { onSearchQueryChange("") },
+                                                modifier = Modifier
+                                                    .size(48.dp)
+                                                    .testTag("clear_search_btn"),
+                                            ) {
+                                                Icon(
+                                                    imageVector = Icons.Default.Clear,
+                                                    contentDescription = "Clear search",
+                                                    tint = palette.supportingText,
+                                                )
+                                            }
+                                        }
+                                    }
+                                },
+                                singleLine = true,
+                                textStyle = AccountType.BodyMd.copy(color = palette.onSurface),
+                                shape = RoundedCornerShape(14.dp),
+                                colors = OutlinedTextFieldDefaults.colors(
+                                    focusedContainerColor = palette.surfaceContainerLow,
+                                    unfocusedContainerColor = palette.surfaceContainerLow,
+                                    focusedBorderColor = searchBorderColor,
+                                    unfocusedBorderColor = searchBorderColor,
+                                    cursorColor = palette.primary,
+                                ),
+                            )
+
+                            Spacer(modifier = Modifier.height(10.dp))
+
+                            // Quick Filter Chips
+                            val quickFilterItems = remember {
+                                listOf(
+                                    Triple("AI Assistant", "AI Assistant", Icons.Default.AutoAwesome),
+                                    Triple("Doc Scanner", "Doc Scanner", Icons.Default.DocumentScanner),
+                                    Triple("BG Remover", "BG Remover", Icons.Default.AutoAwesome),
+                                    Triple("Image", "Image", Icons.Default.Image),
+                                    Triple("PDF Tools", "PDF", Icons.Default.PictureAsPdf),
+                                    Triple("OCR", "OCR", Icons.Default.DocumentScanner),
+                                )
+                            }
+                            LazyRow(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("home_quick_filter_chips_row"),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                items(quickFilterItems, key = { it.first }) { (chipLabel, queryValue, chipIcon) ->
+                                    val isSelectedChip = searchQuery.equals(queryValue, ignoreCase = true)
+                                    FilterChip(
+                                        selected = isSelectedChip,
+                                        onClick = {
+                                            when (chipLabel) {
+                                                "AI Assistant" -> ToolCatalog.getById("ai_doc_assistant")?.let(onOpenTool)
+                                                "Doc Scanner" -> ToolCatalog.getById("doc_scanner_pro")?.let(onOpenTool)
+                                                "BG Remover" -> ToolCatalog.getById("pg_remover")?.let(onOpenTool)
+                                                else -> if (isSelectedChip) {
+                                                    onSearchQueryChange("")
+                                                } else {
+                                                    onSearchQueryChange(queryValue)
+                                                    onCommitSearch(queryValue)
+                                                }
+                                            }
+                                        },
+                                        label = {
+                                            Text(
+                                                text = chipLabel,
+                                                style = AccountType.LabelMd,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                softWrap = false,
                                             )
                                         },
-                                        shape = StudioGrid.ShapeSm,
-                                        border = BorderStroke(StudioGrid.HairlineBorder, MaterialTheme.colorScheme.outlineVariant),
-                                        colors = AssistChipDefaults.assistChipColors(
-                                            containerColor = StudioGlass.glassContainerColor(),
+                                        leadingIcon = {
+                                            Icon(
+                                                imageVector = chipIcon,
+                                                contentDescription = null,
+                                                modifier = Modifier.size(15.dp),
+                                            )
+                                        },
+                                        colors = FilterChipDefaults.filterChipColors(
+                                            containerColor = palette.surfaceContainerLow,
+                                            labelColor = palette.onSurface,
+                                            iconColor = palette.primary,
+                                            selectedContainerColor = palette.primary,
+                                            selectedLabelColor = palette.onPrimary,
+                                            selectedLeadingIconColor = palette.onPrimary,
                                         ),
+                                        border = FilterChipDefaults.filterChipBorder(
+                                            enabled = true,
+                                            selected = isSelectedChip,
+                                            borderColor = palette.outlineVariant,
+                                            selectedBorderColor = palette.primary,
+                                        ),
+                                        modifier = Modifier.testTag("home_quick_chip_${chipLabel.lowercase().replace(" ", "_")}"),
+                                    )
+                                }
+                            }
+
+                            // Interactive Universal Search Results & Suggestions Panel
+                            AnimatedVisibility(
+                                visible = isSearchFocused || searchQuery.isNotBlank(),
+                                enter = expandVertically(tween(FasynqMotion.SearchFocusMs)) + fadeIn(tween(FasynqMotion.SearchFocusMs)),
+                                exit = shrinkVertically(tween(180)) + fadeOut(tween(150)),
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(top = 12.dp)
+                                        .testTag("home_interactive_search_panel"),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    HorizontalDivider(color = palette.outlineVariant)
+                                    if (searchQuery.isBlank()) {
+                                        Text(
+                                            text = if (isHindi) "त्वरित सुझाव" else "TRY NATURAL SEARCHES",
+                                            style = AccountType.LabelSm,
+                                            color = palette.primary,
+                                        )
+                                        val naturalPrompts = remember {
+                                            listOf(
+                                                "reduce file size",
+                                                "combine documents",
+                                                "remove background",
+                                                "passport photo",
+                                                "scan notes",
+                                            )
+                                        }
+                                        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                            items(naturalPrompts, key = { "nl_prompt_$it" }) { promptText ->
+                                                AssistChip(
+                                                    onClick = {
+                                                        onSearchQueryChange(promptText)
+                                                        onCommitSearch(promptText)
+                                                    },
+                                                    label = {
+                                                        Text(
+                                                            text = promptText,
+                                                            style = AccountType.LabelMd,
+                                                            color = palette.onSurface,
+                                                            maxLines = 1,
+                                                            softWrap = false,
+                                                        )
+                                                    },
+                                                    leadingIcon = {
+                                                        Icon(
+                                                            imageVector = Icons.Default.Search,
+                                                            contentDescription = null,
+                                                            modifier = Modifier.size(14.dp),
+                                                            tint = palette.primary,
+                                                        )
+                                                    },
+                                                    colors = AssistChipDefaults.assistChipColors(
+                                                        containerColor = palette.surfaceContainerLow,
+                                                    ),
+                                                    border = AssistChipDefaults.assistChipBorder(
+                                                        enabled = true,
+                                                        borderColor = palette.outlineVariant,
+                                                    ),
+                                                )
+                                            }
+                                        }
+                                    } else if (filteredCatalog.isEmpty()) {
+                                        Column(
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .padding(vertical = 8.dp)
+                                                .testTag("home_search_empty_state"),
+                                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                                        ) {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                            ) {
+                                                FasynqEmptyStateVectorIllustration(
+                                                    modifier = Modifier
+                                                        .width(86.dp)
+                                                        .height(54.dp),
+                                                )
+                                                Column(
+                                                    modifier = Modifier.weight(1f),
+                                                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                                                ) {
+                                                    Text(
+                                                        text = if (isHindi) "\"$searchQuery\" के लिए कोई टूल नहीं मिला" else "No exact tools for \"$searchQuery\"",
+                                                        style = AccountType.TitleMd,
+                                                        color = palette.onSurface,
+                                                    )
+                                                    Text(
+                                                        text = if (isHindi) "इन सुझावों में से चुनें:" else "Try these smart suggestions instead:",
+                                                        style = AccountType.BodySm,
+                                                        color = palette.supportingText,
+                                                    )
+                                                }
+                                            }
+                                            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                                items(listOf("compress pdf", "merge pdf", "remove background", "ocr"), key = { "empty_rec_$it" }) { rec ->
+                                                    AssistChip(
+                                                        onClick = {
+                                                            onSearchQueryChange(rec)
+                                                            onCommitSearch(rec)
+                                                        },
+                                                        label = { Text(rec, style = AccountType.LabelMd, color = palette.primary) },
+                                                        colors = AssistChipDefaults.assistChipColors(containerColor = palette.secondaryContainer),
+                                                        border = AssistChipDefaults.assistChipBorder(enabled = true, borderColor = palette.primary.copy(alpha = 0.35f)),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    } else {
+                                        Text(
+                                            text = if (isHindi) "शीर्ष मिलान (${filteredCatalog.size})" else "TOP MATCHES (${filteredCatalog.size})",
+                                            style = AccountType.LabelSm,
+                                            color = palette.primary,
+                                        )
+                                        filteredCatalog.take(5).forEach { matchedTool ->
+                                            val toolIcon = remember(matchedTool.id) { ToolIcons.forTool(matchedTool) }
+                                            val matchLabel = remember(matchedTool.id, searchQuery) {
+                                                ToolCatalog.matchedAliasLabel(matchedTool, searchQuery)
+                                            }
+                                            Surface(
+                                                modifier = Modifier
+                                                    .fillMaxWidth()
+                                                    .fasynqPressScale(targetScale = 0.98f)
+                                                    .clip(RoundedCornerShape(12.dp))
+                                                    .clickable {
+                                                        onCommitSearch(searchQuery)
+                                                        onOpenTool(matchedTool)
+                                                    }
+                                                    .testTag("home_search_result_${matchedTool.id}"),
+                                                shape = RoundedCornerShape(12.dp),
+                                                color = palette.surfaceContainerLow,
+                                                border = BorderStroke(1.dp, palette.outlineVariant),
+                                            ) {
+                                                Row(
+                                                    modifier = Modifier
+                                                        .fillMaxWidth()
+                                                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                                                    verticalAlignment = Alignment.CenterVertically,
+                                                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = toolIcon,
+                                                        contentDescription = null,
+                                                        tint = palette.primary,
+                                                        modifier = Modifier.size(20.dp),
+                                                    )
+                                                    Column(modifier = Modifier.weight(1f)) {
+                                                        Text(
+                                                            text = rememberHighlightedSearchText(matchedTool.name, searchQuery),
+                                                            style = AccountType.LabelLg,
+                                                            color = palette.onSurface,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                        Text(
+                                                            text = rememberHighlightedSearchText(matchedTool.description, searchQuery),
+                                                            style = AccountType.BodySm,
+                                                            color = palette.supportingText,
+                                                            maxLines = 1,
+                                                            overflow = TextOverflow.Ellipsis,
+                                                        )
+                                                    }
+                                                    if (matchLabel.isNotBlank()) {
+                                                        SearchMatchIndicatorChip(label = matchLabel, compact = true)
+                                                    }
+                                                    Icon(
+                                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                                        contentDescription = "Open ${matchedTool.name}",
+                                                        tint = palette.primary,
+                                                        modifier = Modifier.size(16.dp),
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Recent Search Tags
+                            AnimatedVisibility(visible = prefs.recentSearches.isNotEmpty()) {
+                                Column(modifier = Modifier.padding(top = 8.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically,
+                                    ) {
+                                        Text(
+                                            text = if (isHindi) "हाल की खोजें" else "RECENT SEARCHES",
+                                            style = AccountType.LabelSm,
+                                            color = palette.supportingText,
+                                        )
+                                        Text(
+                                            text = if (isHindi) "साफ़ करें" else "Clear",
+                                            style = AccountType.LabelSm,
+                                            color = palette.primary,
+                                            modifier = Modifier
+                                                .clickable(onClick = onClearSearchHistory)
+                                                .padding(horizontal = 6.dp, vertical = 4.dp),
+                                        )
+                                    }
+                                    Spacer(modifier = Modifier.height(4.dp))
+                                    LazyRow(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    ) {
+                                        items(prefs.recentSearches.take(5)) { suggestion ->
+                                            AssistChip(
+                                                onClick = {
+                                                    onSearchQueryChange(suggestion)
+                                                    onCommitSearch(suggestion)
+                                                },
+                                                label = {
+                                                    Text(
+                                                        text = suggestion,
+                                                        style = AccountType.LabelMd,
+                                                        color = palette.onSurface,
+                                                        maxLines = 1,
+                                                        softWrap = false,
+                                                    )
+                                                },
+                                                leadingIcon = {
+                                                    Icon(
+                                                        imageVector = Icons.Default.History,
+                                                        contentDescription = null,
+                                                        modifier = Modifier.size(14.dp),
+                                                        tint = palette.primary,
+                                                    )
+                                                },
+                                                colors = AssistChipDefaults.assistChipColors(
+                                                    containerColor = palette.surfaceContainerLow,
+                                                ),
+                                                border = AssistChipDefaults.assistChipBorder(
+                                                    enabled = true,
+                                                    borderColor = palette.outlineVariant,
+                                                ),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 1A. QUICK SLOTS · MOST USED (1-Tap Instant Launch Strip)
+                if (searchQuery.isBlank() && quickSlotTools.isNotEmpty()) {
+                    item(key = "home_quick_slots") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("home_quick_slots_section"),
+                        ) {
+                            EditorialSectionHeader(
+                                eyebrow = "QUICK SLOTS · 1-TAP",
+                                title = if (isHindi) "त्वरित शॉर्टकट्स (Quick Slots)" else "Quick Slots · Most Used",
+                                subtitle = if (isHindi) "रोज़ाना के सबसे ज़रूरी टूल्स को एक टैप में खोलें" else "Launch high-frequency tools in one tap without browsing",
+                                actionLabel = if (isHindi) "सभी टूल्स →" else "All Tools →",
+                                palette = palette,
+                                onAction = onOpenToolsHub,
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                items(quickSlotTools, key = { "quick_slot_${it.id}" }) { tool ->
+                                    HomeQuickSlotTile(
+                                        tool = tool,
+                                        usageCount = prefs.toolUsageCounts[tool.id] ?: 0,
+                                        isDark = isDark,
+                                        palette = palette,
+                                        onClick = { onOpenTool(tool) },
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 1B. RENEWAL / GRACE BANNER, SINGLE PROMO OFFER SECTION & WORKFLOWS STRIP
+                if (searchQuery.isBlank()) {
+                    item(key = "home_renewal_and_flash_sale") {
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            RenewalAndGraceBanner(
+                                expiresAtMs = subscriptionExpiresAtMs,
+                                activePlanName = activePlanName,
+                                isAdFreeActive = isAdFreeActive,
+                                subscriptionEnabled = billingConfig.subscriptionEnabled,
+                                onRenewClick = onOpenSubscriptionTab,
+                            )
+                            if (activeHomePromos.isNotEmpty()) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("home_festival_promos_section"),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    EditorialSectionHeader(
+                                        eyebrow = "FESTIVE & PROMO OFFERS",
+                                        title = if (isHindi) "सक्रिय ऑफ़र और कूपन (${activeHomePromos.size})" else "Active Offers & Promo Codes (${activeHomePromos.size})",
+                                        subtitle = if (isHindi) "प्लान्स पर तुरंत छूट पाने के लिए Apply दबाएं" else "Tap Apply to unlock instant savings on Plans",
+                                        actionLabel = if (isHindi) "प्लान्स देखें" else "View Plans",
+                                        palette = palette,
+                                        onAction = onOpenSubscriptionTab,
+                                    )
+                                    if (activeHomePromos.size == 1) {
+                                        val promo = activeHomePromos.first()
+                                        FestivalPromoOfferCard(
+                                            code = promo.code,
+                                            fullOfferText = promo.fullOfferText,
+                                            subtitleText = promo.subtitleText,
+                                            occasionTheme = promo.occasionTheme,
+                                            bannerTitle = promo.bannerTitle,
+                                            promoPurpose = promo.promoPurpose,
+                                            bannerImageUrl = promo.bannerImageUrl,
+                                            isApplied = appliedHomePromoCode.equals(promo.code, ignoreCase = true),
+                                            onApplyClick = {
+                                                appliedHomePromoCode = promo.code
+                                                onClaimFlashSale(promo.code)
+                                            },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .testTag("home_promo_card_${promo.code}"),
+                                        )
+                                    } else {
+                                        LazyRow(
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            items(activeHomePromos, key = { "home_promo_${it.code}" }) { promo ->
+                                                FestivalPromoOfferCard(
+                                                    code = promo.code,
+                                                    fullOfferText = promo.fullOfferText,
+                                                    subtitleText = promo.subtitleText,
+                                                    occasionTheme = promo.occasionTheme,
+                                                    bannerTitle = promo.bannerTitle,
+                                                    promoPurpose = promo.promoPurpose,
+                                                    bannerImageUrl = promo.bannerImageUrl,
+                                                    isApplied = appliedHomePromoCode.equals(promo.code, ignoreCase = true),
+                                                    onApplyClick = {
+                                                        appliedHomePromoCode = promo.code
+                                                        onClaimFlashSale(promo.code)
+                                                    },
+                                                    modifier = Modifier
+                                                        .width(276.dp)
+                                                        .testTag("home_promo_card_${promo.code}"),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            PinnedWorkflowsAndWidgetStrip(
+                                workflows = prefs.customWorkflows,
+                                onOpenWorkflowStudio = {
+                                    ToolCatalog.getById("workflow_studio")?.let(onOpenTool)
+                                },
+                                onPinHomeWidget = onPinHomeWidget,
+                            )
+
+                            // Smart Activity Card backed strictly by real local launches & offline queue
+                            Surface(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("home_smart_activity_card"),
+                                shape = RoundedCornerShape(14.dp),
+                                color = palette.cardSurface,
+                                border = BorderStroke(1.dp, palette.outlineVariant),
+                            ) {
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Surface(
+                                        shape = RoundedCornerShape(10.dp),
+                                        color = palette.secondaryContainer,
+                                        modifier = Modifier.size(40.dp),
+                                    ) {
+                                        Box(contentAlignment = Alignment.Center) {
+                                            Icon(
+                                                imageVector = Icons.Default.History,
+                                                contentDescription = "Workspace Activity",
+                                                tint = palette.primary,
+                                                modifier = Modifier.size(20.dp),
+                                            )
+                                        }
+                                    }
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = if (isHindi) "स्मार्ट एक्टिविटी" else "Smart Activity",
+                                            style = AccountType.LabelLg,
+                                            color = palette.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = buildString {
+                                                append(if (isHindi) "$totalToolLaunches टूल उपयोग" else "$totalToolLaunches local tool runs")
+                                                recentTools.firstOrNull()?.let { latest ->
+                                                    append(" · ${latest.shortName}")
+                                                }
+                                                if (pendingOfflineActivities.isNotEmpty()) {
+                                                    append(" · ${pendingOfflineActivities.size} queued sync")
+                                                }
+                                            },
+                                            style = AccountType.BodySm,
+                                            color = palette.supportingText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    recentTools.firstOrNull()?.let { latest ->
+                                        Surface(
+                                            shape = RoundedCornerShape(10.dp),
+                                            color = palette.primary,
+                                            modifier = Modifier
+                                                .fasynqPressScale(targetScale = 0.95f)
+                                                .clip(RoundedCornerShape(10.dp))
+                                                .clickable { onOpenTool(latest) }
+                                                .testTag("smart_activity_resume_btn"),
+                                        ) {
+                                            Text(
+                                                text = if (isHindi) "जारी रखें" else "Resume",
+                                                style = AccountType.LabelSm,
+                                                fontWeight = FontWeight.Bold,
+                                                color = palette.onPrimary,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 2. NEO-MINT AD-FREE SUBSCRIPTION BANNER (Admin Kill-Switch Controlled)
+                if (billingConfig.subscriptionEnabled) {
+                    item(key = "home_ad_free_banner") {
+                        NeoMintAdFreeSubscriptionBanner(
+                            isAdFreeActive = isAdFreeActive,
+                            headline = if (isHindi) "100% विज्ञापन-मुक्त अनुभव और रेफरल रिवॉर्ड पाएं" else "Go 100% Ad-Free & Earn Referral Rewards",
+                            subtext = if (isHindi) "इंस्टेंट Razorpay चेकआउट • एक्सटेंडेबल वैधता" else "Instant Razorpay checkout • Extendable validity & recurring rewards",
+                            isHindi = isHindi,
+                            palette = palette,
+                            onOpenSubscriptionTab = onOpenSubscriptionTab,
+                        )
+                    }
+                }
+
+                // 3. CUSTOMIZABLE WORKSPACE (Pinned Home Tools)
+                if (searchQuery.isBlank()) {
+                    item(key = "home_customizable_workspace") {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("home_customizable_tools_section"),
+                            shape = RoundedCornerShape(16.dp),
+                            color = palette.cardSurface,
+                            border = BorderStroke(1.dp, palette.outlineVariant),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(16.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "CUSTOMIZABLE WORKSPACE",
+                                            style = AccountType.LabelSm,
+                                            color = palette.primary,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                        Text(
+                                            text = if (isHindi) "मेरे होम टूल्स (${customHomeTools.size})" else "Pinned Home Tools (${customHomeTools.size})",
+                                            style = AccountType.TitleMd,
+                                            color = palette.onSurface,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+
+                                    OutlinedButton(
+                                        onClick = { showCustomizeHomeDialog = true },
+                                        shape = RoundedCornerShape(10.dp),
+                                        border = BorderStroke(1.dp, palette.outlineVariant),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                        modifier = Modifier
+                                            .heightIn(min = 48.dp)
+                                            .testTag("customize_home_tools_btn"),
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Default.Tune,
+                                            contentDescription = null,
+                                            modifier = Modifier.size(15.dp),
+                                            tint = palette.primary,
+                                        )
+                                        Spacer(modifier = Modifier.width(6.dp))
+                                        Text(
+                                            text = if (isHindi) "कस्टमाइज़" else "Customize",
+                                            style = AccountType.LabelMd,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = palette.onSurface,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                        )
+                                    }
+                                }
+
+                                Spacer(modifier = Modifier.height(12.dp))
+
+                                val rows = customHomeTools.chunked(2)
+                                Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                                    rows.forEach { rowTools ->
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                                        ) {
+                                            rowTools.forEach { tool ->
+                                                EditorialCompactToolTile(
+                                                    tool = tool,
+                                                    isDark = isDark,
+                                                    palette = palette,
+                                                    onClick = { onOpenTool(tool) },
+                                                    modifier = Modifier
+                                                        .weight(1f)
+                                                        .testTag("custom_home_tool_${tool.id}"),
+                                                )
+                                            }
+                                            if (rowTools.size == 1) {
+                                                Spacer(modifier = Modifier.weight(1f))
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 4. TRENDING, SUGGESTED, RECENT & SAVED TOOLS
+                if (searchQuery.isBlank()) {
+                    if (trendingTools.isNotEmpty()) {
+                        item(key = "home_trending_tools") {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .testTag("home_trending_tools_section"),
+                            ) {
+                                EditorialSectionHeader(
+                                    eyebrow = "TRENDING STUDIO",
+                                    title = if (isHindi) "ट्रेंडिंग और वायरल टूल्स" else "Trending & Viral Tools",
+                                    subtitle = if (isHindi) "सबसे लोकप्रिय BG रिमूवर, AI असिस्टेंट, OCR और एग्ज़ाम फोटो टूल्स" else "Most-used BG Remover, AI Assistant, OCR & Exam Photo utilities",
+                                    actionLabel = if (isHindi) "देखें" else "Explore",
+                                    palette = palette,
+                                    onAction = onOpenPdfWorkspace,
+                                )
+                                Spacer(modifier = Modifier.height(10.dp))
+                                LazyRow(
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    items(trendingTools, key = { "trending_${it.id}" }) { tool ->
+                                        EditorialHorizontalToolCard(
+                                            tool = tool,
+                                            badgeText = "TRENDING",
+                                            isSaved = prefs.favoriteToolIds.contains(tool.id),
+                                            isDark = isDark,
+                                            palette = palette,
+                                            onClick = { onOpenTool(tool) },
+                                            onToggleSave = { onToggleFavorite(tool.id) },
+                                            testTag = "trending_tool_${tool.id}",
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Suggested Tools
+                    item(key = "home_suggested_tools") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("home_suggested_tools_section"),
+                        ) {
+                            EditorialSectionHeader(
+                                eyebrow = "EDITORIAL PICKS",
+                                title = if (isHindi) "सुझाए गए टूल्स (Suggested)" else "Suggested Tools",
+                                subtitle = if (isHindi) "तुरंत उपयोग के लिए चुनिंदा PDF और इमेज टूल्स" else "High-frequency PDF & Image utilities ready for 1-tap launch",
+                                actionLabel = if (isHindi) "सभी टूल्स →" else "All Tools →",
+                                palette = palette,
+                                onAction = onOpenToolsHub,
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            LazyRow(
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                items(suggestedTools, key = { "suggested_${it.id}" }) { tool ->
+                                    EditorialHorizontalToolCard(
+                                        tool = tool,
+                                        badgeText = "SUGGESTED",
+                                        isSaved = prefs.favoriteToolIds.contains(tool.id),
+                                        isDark = isDark,
+                                        palette = palette,
+                                        onClick = { onOpenTool(tool) },
+                                        onToggleSave = { onToggleFavorite(tool.id) },
+                                        testTag = "suggested_tool_${tool.id}",
                                     )
                                 }
                             }
                         }
                     }
 
-                    Column(verticalArrangement = Arrangement.spacedBy(StudioGrid.Space4)) {
-                        Text(
-                            text = if (isHindi) "लोकप्रिय और ट्रेंडिंग" else "Popular & Trending",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                        LazyRow(
-                            horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space8),
+                    // Recent Tools
+                    item(key = "home_recent_tools") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("home_recent_tools_section"),
+                        ) {
+                            EditorialSectionHeader(
+                                eyebrow = "WORKFLOW CONTINUITY",
+                                title = if (isHindi) "हाल के टूल्स (Recent Tools)" else "Recent Tools",
+                                subtitle = if (recentTools.isEmpty()) {
+                                    if (isHindi) "खोले गए टूल्स यहाँ स्वतः दिखेंगे" else "Tools you launch appear here automatically"
+                                } else {
+                                    if (isHindi) "जहाँ छोड़ा था वहाँ से जारी रखें" else "Continue where you left off"
+                                },
+                                actionLabel = if (recentTools.isNotEmpty()) (if (isHindi) "साफ़ करें" else "Clear") else null,
+                                palette = palette,
+                                onAction = if (recentTools.isNotEmpty()) onClearRecentHistory else null,
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Crossfade(
+                                targetState = recentTools.isEmpty(),
+                                animationSpec = tween(durationMillis = 220),
+                                label = "home_recent_crossfade",
+                            ) { emptyRecent ->
+                                if (emptyRecent) {
+                                    EditorialEmptyHintRow(
+                                        icon = Icons.Default.History,
+                                        title = if (isHindi) "अभी कोई हालिया टूल नहीं है" else "No recent tools used yet",
+                                        subtitle = if (isHindi) "कोई भी PDF या इमेज टूल खोलें ताकि वह यहाँ जुड़ जाए।" else "Open any PDF or Image tool below to populate your recent strip.",
+                                        palette = palette,
+                                    )
+                                } else {
+                                    LazyRow(
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                    ) {
+                                        items(recentTools, key = { "recent_${it.id}" }) { tool ->
+                                            EditorialHorizontalToolCard(
+                                                tool = tool,
+                                                badgeText = "RECENT",
+                                                isSaved = prefs.favoriteToolIds.contains(tool.id),
+                                                isDark = isDark,
+                                                palette = palette,
+                                                onClick = { onOpenTool(tool) },
+                                                onToggleSave = { onToggleFavorite(tool.id) },
+                                                testTag = "recent_tool_${tool.id}",
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    // Saved Tools
+                    item(key = "home_saved_tools") {
+                        Column(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("home_saved_tools_section"),
+                        ) {
+                            EditorialSectionHeader(
+                                eyebrow = "BOOKMARKED",
+                                title = if (isHindi) "सेव किए गए टूल्स (Saved Tools)" else "Saved Tools",
+                                subtitle = if (isHindi) "तुरंत एक्सेस के लिए सेव टूल्स (${savedTools.size})" else "Starred tools for instant access (${savedTools.size})",
+                                palette = palette,
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            if (savedTools.isEmpty()) {
+                                EditorialEmptyHintRow(
+                                    icon = Icons.Default.BookmarkBorder,
+                                    title = if (isHindi) "कोई सेव किया गया टूल नहीं" else "No bookmarked tools yet",
+                                    subtitle = if (isHindi) "किसी भी टूल कार्ड के बुकमार्क आइकन पर टैप करें।" else "Tap the bookmark icon on any tool card to pin it to Saved Tools.",
+                                    palette = palette,
+                                )
+                            } else {
+                                LazyRow(
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    items(savedTools, key = { "saved_${it.id}" }) { tool ->
+                                        EditorialHorizontalToolCard(
+                                            tool = tool,
+                                            badgeText = "SAVED",
+                                            isSaved = true,
+                                            isDark = isDark,
+                                            palette = palette,
+                                            onClick = { onOpenTool(tool) },
+                                            onToggleSave = { onToggleFavorite(tool.id) },
+                                            testTag = "saved_tool_${tool.id}",
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                // 5. QUICK FILE ACTIONS BAR (4 Instant Utility Buttons)
+                if (searchQuery.isBlank()) {
+                    item(key = "home_quick_file_actions") {
+                        Column(modifier = Modifier.fillMaxWidth()) {
+                            EditorialSectionHeader(
+                                eyebrow = "DIRECT INPUT",
+                                title = if (isHindi) "त्वरित फ़ाइल एक्शन" else "Quick File Actions",
+                                subtitle = if (isHindi) "फ़ाइल चुनें या सीधे स्कैन करके टूल खोलें" else "Open files or scan directly into the appropriate tool",
+                                palette = palette,
+                            )
+                            Spacer(modifier = Modifier.height(10.dp))
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                QuickActionTile(
+                                    title = if (isHindi) "PDF खोलें" else "Open PDF",
+                                    icon = Icons.Default.PictureAsPdf,
+                                    accentColor = palette.tertiary,
+                                    palette = palette,
+                                    onClick = { onQuickAction("OPEN_PDF") },
+                                    testTag = "quick_action_open_pdf",
+                                    modifier = Modifier.weight(1f),
+                                )
+                                QuickActionTile(
+                                    title = if (isHindi) "कटआउट फ़ोटो" else "Cutout Photo",
+                                    icon = Icons.Default.Image,
+                                    accentColor = palette.primary,
+                                    palette = palette,
+                                    onClick = { onQuickAction("SELECT_IMAGE") },
+                                    testTag = "quick_action_select_image",
+                                    modifier = Modifier.weight(1f),
+                                )
+                                QuickActionTile(
+                                    title = if (isHindi) "स्कैन डॉक" else "Scan Doc",
+                                    icon = Icons.Default.DocumentScanner,
+                                    accentColor = palette.secondary,
+                                    palette = palette,
+                                    onClick = { onQuickAction("SCAN_DOC") },
+                                    testTag = "quick_action_scan_doc",
+                                    modifier = Modifier.weight(1f),
+                                )
+                                QuickActionTile(
+                                    title = if (isHindi) "शेयर करें" else "Easy Share",
+                                    icon = Icons.Default.Share,
+                                    accentColor = Color(0xFFB45309),
+                                    palette = palette,
+                                    onClick = { onQuickAction("EASY_SHARE") },
+                                    testTag = "quick_action_easy_share",
+                                    modifier = Modifier.weight(1f),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 6. ASYMMETRICAL BENTO SUITE CARDS (PDF Suite & Image Studio)
+                if (searchQuery.isBlank()) {
+                    item(key = "home_dedicated_suites") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            DedicatedCategoryBannerCard(
+                                title = "PDF Suite",
+                                subtitle = if (isHindi) "मर्ज, स्प्लिट, कम्प्रेस, साइन और OCR" else "Merge, Split, Compress, Sign & OCR",
+                                toolCount = if (isHindi) "सभी PDF टूल्स" else "All PDF Tools",
+                                icon = Icons.Default.PictureAsPdf,
+                                accentColor = palette.tertiary,
+                                palette = palette,
+                                onClick = onOpenPdfWorkspace,
+                                testTag = "home_pdf_category_card",
+                                modifier = Modifier.weight(1.15f),
+                            )
+                            DedicatedCategoryBannerCard(
+                                title = "Image Studio",
+                                subtitle = if (isHindi) "BG रिमूवर, कम्प्रेस, रिसाइज़ और एग्ज़ाम फ़ोटो" else "BG Remover, Compress, Resize & Exam Photo",
+                                toolCount = if (isHindi) "सभी इमेज टूल्स" else "All Image Tools",
+                                icon = Icons.Default.Image,
+                                accentColor = palette.primary,
+                                palette = palette,
+                                onClick = onOpenImageWorkspace,
+                                testTag = "home_image_category_card",
+                                modifier = Modifier.weight(1f),
+                            )
+                        }
+                    }
+                }
+
+                // 7. COMPLETE TOOL DIRECTORY ON HOME (Uncounted "All Tools" Directory)
+                item(key = "home_complete_index_header") {
+                    Column(modifier = Modifier.fillMaxWidth()) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            items(ToolCatalog.searchSuggestions.take(7), key = { "trending_$it" }) { suggestion ->
-                                AssistChip(
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = "BENTO TOOL INDEX",
+                                    style = AccountType.LabelSm,
+                                    color = palette.primary,
+                                )
+                                Text(
+                                    text = if (searchQuery.isBlank()) {
+                                        if (isHindi) "सभी टूल्स" else "All Tools"
+                                    } else {
+                                        if (isHindi) "खोज परिणाम (${filteredCatalog.size})" else "Search Results (${filteredCatalog.size})"
+                                    },
+                                    style = AccountType.TitleLg,
+                                    color = palette.onSurface,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (searchQuery.isBlank()) {
+                                    Text(
+                                        text = if (isHindi) "PDF, इमेज, डेव और स्टूडियो" else "PDF, Image, Dev & Studio",
+                                        style = AccountType.BodySm,
+                                        color = palette.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                shape = CircleShape,
+                                color = palette.secondaryContainer.copy(alpha = 0.78f),
+                                border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.30f)),
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .fasynqBouncyLaunch(targetScale = 0.94f)
+                                    .clip(CircleShape)
+                                    .clickable(onClick = onOpenToolsHub)
+                                    .testTag("home_view_all_tools_btn"),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Text(
+                                        text = if (isHindi) "टूल्स हब" else "All Tools Hub",
+                                        style = AccountType.LabelMd,
+                                        fontWeight = FontWeight.Bold,
+                                        color = palette.primary,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                    Icon(
+                                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(15.dp),
+                                        tint = palette.primary,
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(modifier = Modifier.height(10.dp))
+
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState())
+                                .testTag("home_bento_filter_strip"),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            HomeFilterPill(
+                                label = if (isHindi) "सभी टूल्स" else "All Tools",
+                                selected = selectedHomeFilter == null,
+                                palette = palette,
+                                onClick = { selectedHomeFilter = null },
+                            )
+                            HomeFilterPill(
+                                label = if (isHindi) "PDF टूल्स" else "PDF Tools",
+                                selected = selectedHomeFilter == ToolWorkspace.PDF,
+                                palette = palette,
+                                onClick = { selectedHomeFilter = ToolWorkspace.PDF },
+                            )
+                            HomeFilterPill(
+                                label = if (isHindi) "इमेज टूल्स" else "Image Tools",
+                                selected = selectedHomeFilter == ToolWorkspace.IMAGE,
+                                palette = palette,
+                                onClick = { selectedHomeFilter = ToolWorkspace.IMAGE },
+                            )
+                            HomeFilterPill(
+                                label = if (isHindi) "डेव और वेब" else "Dev & Web",
+                                selected = selectedHomeFilter == ToolWorkspace.DEV_WEB,
+                                palette = palette,
+                                onClick = { selectedHomeFilter = ToolWorkspace.DEV_WEB },
+                            )
+                            HomeFilterPill(
+                                label = if (isHindi) "ऑडियो और डेली" else "Audio & Daily",
+                                selected = selectedHomeFilter == ToolWorkspace.AV_UTILITY,
+                                palette = palette,
+                                onClick = { selectedHomeFilter = ToolWorkspace.AV_UTILITY },
+                            )
+                        }
+                    }
+                }
+
+                item(key = "home_bento_tool_grid") {
+                    if (filteredCatalog.isEmpty()) {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("home_grid_empty_state"),
+                            shape = RoundedCornerShape(16.dp),
+                            color = palette.cardSurface,
+                            border = BorderStroke(1.dp, palette.outlineVariant),
+                        ) {
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(20.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Default.Search,
+                                    contentDescription = null,
+                                    tint = palette.primary,
+                                    modifier = Modifier.size(28.dp),
+                                )
+                                Text(
+                                    text = if (isHindi) "कोई टूल नहीं मिला" else "No matching tools found",
+                                    style = AccountType.TitleMd,
+                                    color = palette.onSurface,
+                                )
+                                Text(
+                                    text = if (isHindi) "फ़िल्टर रीसेट करें या दूसरा कीवर्ड खोजें।" else "Try a different keyword or reset the active workspace filter.",
+                                    style = AccountType.BodySm,
+                                    color = palette.supportingText,
+                                )
+                                Button(
                                     onClick = {
-                                        onSearchQueryChange(suggestion)
-                                        onCommitSearch(suggestion)
+                                        onSearchQueryChange("")
+                                        selectedHomeFilter = null
                                     },
-                                    modifier = Modifier.heightIn(min = StudioGrid.MinTapTarget),
-                                    label = { Text(suggestion, style = MaterialTheme.typography.labelMedium) },
-                                    leadingIcon = {
-                                        LuminousVectorIcon(
-                                            imageVector = Icons.AutoMirrored.Rounded.TrendingUp,
-                                            contentDescription = null,
-                                            size = 16.dp,
-                                            active = true,
+                                    shape = RoundedCornerShape(10.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = palette.primary,
+                                        contentColor = palette.onPrimary,
+                                    ),
+                                ) {
+                                    Text(
+                                        text = if (isHindi) "फ़िल्टर साफ़ करें" else "Reset Search",
+                                        style = AccountType.LabelMd,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+                        }
+                    } else {
+                        val chunkedTools = filteredCatalog.take(32).chunked(2)
+                        Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                            chunkedTools.forEach { rowTools ->
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                                ) {
+                                    rowTools.forEach { tool ->
+                                        HomeBentoToolCard(
+                                            tool = tool,
+                                            searchQuery = searchQuery,
+                                            isSaved = prefs.favoriteToolIds.contains(tool.id),
+                                            isDark = isDark,
+                                            palette = palette,
+                                            onClick = { onOpenTool(tool) },
+                                            onToggleSave = { onToggleFavorite(tool.id) },
+                                            modifier = Modifier.weight(1f),
                                         )
-                                    },
-                                    shape = StudioGrid.ShapeSm,
-                                    border = BorderStroke(StudioGrid.HairlineBorder, MaterialTheme.colorScheme.outlineVariant),
-                                    colors = AssistChipDefaults.assistChipColors(
-                                        containerColor = StudioGlass.glassContainerColor(),
+                                    }
+                                    if (rowTools.size == 1) {
+                                        Spacer(modifier = Modifier.weight(1f))
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+
+                if (filteredCatalog.isNotEmpty()) {
+                    item(key = "home_browse_all_tools_footer") {
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .fasynqBouncyLaunch(targetScale = 0.97f)
+                                .clip(StudioGrid.ShapeBentoTile)
+                                .clickable(onClick = onOpenToolsHub)
+                                .testTag("home_browse_all_tools_footer_btn"),
+                            shape = StudioGrid.ShapeBentoTile,
+                            color = palette.secondaryContainer.copy(alpha = 0.65f),
+                            border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.35f)),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Surface(
+                                    shape = RoundedCornerShape(10.dp),
+                                    color = palette.primary,
+                                    modifier = Modifier.size(38.dp),
+                                ) {
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.Default.GridView,
+                                            contentDescription = null,
+                                            tint = palette.onPrimary,
+                                            modifier = Modifier.size(20.dp),
+                                        )
+                                    }
+                                }
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = if (isHindi) "सभी टूल्स हब में देखें" else "Browse All Tools in Tools Hub",
+                                        style = AccountType.TitleMd,
+                                        color = palette.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = if (isHindi) {
+                                            "PDF, इमेज, वायरल, डेव और ऑडियो के सभी टूल्स एक साथ खोलें"
+                                        } else {
+                                            "Open the full PDF, Image, Viral, Dev & Audio directory"
+                                        },
+                                        style = AccountType.BodySm,
+                                        color = palette.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Icon(
+                                    imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                                    contentDescription = "Open All Tools",
+                                    tint = palette.primary,
+                                    modifier = Modifier.size(20.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // 8. PRIVACY ASSURANCE & RELEASE NOTES FOOTER CARDS
+                if (searchQuery.isBlank()) {
+                    item(key = "home_footer_cards") {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fasynqPressScale(targetScale = 0.98f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable(onClick = onOpenPrivacyCenter)
+                                    .testTag("home_privacy_center_card"),
+                                shape = RoundedCornerShape(14.dp),
+                                color = palette.cardSurface,
+                                border = BorderStroke(1.dp, palette.outlineVariant),
+                            ) {
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    Icon(
+                                        imageVector = Icons.Default.Shield,
+                                        contentDescription = null,
+                                        tint = palette.primary,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Text(
+                                        text = if (isHindi) "प्राइवेसी और सुरक्षा" else "Privacy & Security",
+                                        style = AccountType.TitleMd,
+                                        color = palette.onSurface,
+                                    )
+                                    Text(
+                                        text = if (isHindi) "100% ऑन-डिवाइस फ़ाइल प्रोसेसिंग, शून्य बैकग्राउंड अपलोड।" else "100% on-device file processing with zero background uploads.",
+                                        style = AccountType.BodySm,
+                                        color = palette.supportingText,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .fasynqPressScale(targetScale = 0.98f)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable(onClick = onOpenWhatsNew)
+                                    .testTag("home_whats_new_card"),
+                                shape = RoundedCornerShape(14.dp),
+                                color = palette.cardSurface,
+                                border = BorderStroke(1.dp, palette.outlineVariant),
+                            ) {
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    Icon(
+                                        imageVector = Icons.Default.AutoAwesome,
+                                        contentDescription = null,
+                                        tint = palette.primary,
+                                        modifier = Modifier.size(22.dp),
+                                    )
+                                    Spacer(modifier = Modifier.height(8.dp))
+                                    Text(
+                                        text = "What's New in v${BuildConfig.VERSION_NAME}",
+                                        style = AccountType.TitleMd,
+                                        color = palette.onSurface,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = if (isHindi) "नियो-मिंट UI, कस्टम आर्टवर्क और तेज़ Razorpay चेकआउट।" else "Neo-Mint Editorial UI, bespoke tool artwork & instant Razorpay checkout.",
+                                        style = AccountType.BodySm,
+                                        color = palette.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    if (showCustomizeHomeDialog) {
+        CustomizeHomeWorkspaceDialog(
+            selectedToolIds = prefs.customHomeToolIds,
+            isDark = isDark,
+            palette = palette,
+            onToggleTool = onToggleCustomHomeTool,
+            onResetDefaults = onResetCustomHomeTools,
+            onDismiss = { showCustomizeHomeDialog = false },
+        )
+    }
+}
+
+@Composable
+private fun NeoMintAdFreeSubscriptionBanner(
+    isAdFreeActive: Boolean,
+    headline: String,
+    subtext: String,
+    isHindi: Boolean,
+    palette: SplashAuthPalette,
+    onOpenSubscriptionTab: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .fasynqPressScale(targetScale = 0.98f)
+            .clip(RoundedCornerShape(16.dp))
+            .clickable(onClick = onOpenSubscriptionTab)
+            .testTag("home_editorial_subscription_banner"),
+        shape = RoundedCornerShape(16.dp),
+        color = Color(0xFF0B1220),
+        border = BorderStroke(1.dp, Color(0xFF14B8A6).copy(alpha = 0.55f)),
+    ) {
+        Box(
+            modifier = Modifier.fillMaxWidth(),
+        ) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                FasynqProPassVectorIllustration(
+                    modifier = Modifier
+                        .width(64.dp)
+                        .height(48.dp),
+                    animated = true,
+                )
+
+                Spacer(modifier = Modifier.width(12.dp))
+
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isAdFreeActive) "PRO AD-FREE ACTIVE" else "FASYNQ AD-FREE PASS",
+                        style = AccountType.LabelSm,
+                        color = Color(0xFF22D3EE),
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = if (isAdFreeActive) {
+                            if (isHindi) "शून्य विज्ञापन • प्राथमिकता बैच क्यू चालू" else "Zero Ads • Priority Batch Queue Enabled"
+                        } else {
+                            headline.ifBlank { "Go 100% Ad-Free & Earn Referral Rewards" }
+                        },
+                        style = AccountType.TitleMd,
+                        color = Color.White,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                    Text(
+                        text = if (isAdFreeActive) {
+                            if (isHindi) "सक्रिय प्लान, एक्सटेंशन और रेफरल कमाई प्रबंधित करें" else "Manage active plans, queue extensions & referral commissions"
+                        } else {
+                            subtext.ifBlank { "Instant Razorpay checkout • Extendable validity & recurring rewards" }
+                        },
+                        style = AccountType.BodySm,
+                        color = Color(0xFFB2DBD4),
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                    )
+                }
+
+                Spacer(modifier = Modifier.width(10.dp))
+
+                Surface(
+                    shape = RoundedCornerShape(10.dp),
+                    color = Color(0xFF14B8A6),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = if (isAdFreeActive) (if (isHindi) "प्रबंधित" else "Manage") else (if (isHindi) "प्लान्स" else "Plans"),
+                            style = AccountType.LabelMd,
+                            fontWeight = FontWeight.Bold,
+                            color = Color(0xFF041311),
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                        Spacer(modifier = Modifier.width(4.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            tint = Color(0xFF041311),
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditorialCompactToolTile(
+    tool: ToolDefinition,
+    isDark: Boolean,
+    palette: SplashAuthPalette,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val toolPalette = remember(tool.id) { ToolIcons.paletteForTool(tool) }
+
+    Surface(
+        modifier = modifier
+            .heightIn(min = 56.dp)
+            .fasynqBouncyLaunch(targetScale = 0.95f)
+            .clip(StudioGrid.ShapeBentoTile)
+            .clickable(onClick = onClick),
+        shape = StudioGrid.ShapeBentoTile,
+        color = palette.surfaceContainerLow,
+        border = BorderStroke(1.dp, palette.outlineVariant),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            ToolEditorialArtworkBadge(
+                tool = tool,
+                palette = toolPalette,
+                isDark = isDark,
+                boxSize = 38.dp,
+                iconSize = 18.dp,
+            )
+            Spacer(modifier = Modifier.width(10.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = tool.shortName,
+                    style = AccountType.LabelMd,
+                    fontWeight = FontWeight.SemiBold,
+                    color = palette.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = toolPalette.badgeTag,
+                    style = AccountType.LabelSm,
+                    color = toolPalette.primaryColor,
+                    maxLines = 1,
+                    softWrap = false,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditorialHorizontalToolCard(
+    tool: ToolDefinition,
+    badgeText: String,
+    isSaved: Boolean,
+    isDark: Boolean,
+    palette: SplashAuthPalette,
+    onClick: () -> Unit,
+    onToggleSave: () -> Unit,
+    testTag: String,
+) {
+    val toolPalette = remember(tool.id) { ToolIcons.paletteForTool(tool) }
+    val visualSpec = remember(tool.id) { ToolVisualCatalog.specForTool(tool) }
+    val stagePalette = remember(visualSpec.overlayStyle, visualSpec.useSecondaryAccent, isDark) {
+        resolveEditorialStagePalette(
+            style = visualSpec.overlayStyle,
+            useSecondaryAccent = visualSpec.useSecondaryAccent,
+            isDark = isDark,
+        )
+    }
+    val toolIcon = remember(tool.id) { ToolIcons.forTool(tool) }
+    val accent = stagePalette.accent
+
+    Surface(
+        modifier = Modifier
+            .width(206.dp)
+            .fasynqBouncyLaunch(targetScale = 0.95f)
+            .clip(StudioGrid.ShapeBentoTile)
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+        shape = StudioGrid.ShapeBentoTile,
+        color = palette.cardSurface,
+        border = BorderStroke(1.dp, if (isSaved) accent.copy(alpha = 0.65f) else palette.outlineVariant),
+        shadowElevation = if (isDark) 0.dp else 1.dp,
+    ) {
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(88.dp),
+            ) {
+                ToolVisualPreviewStage(
+                    spec = visualSpec,
+                    icon = toolIcon,
+                    contentDescription = tool.name,
+                    showTransformPill = true,
+                    showCornerIcon = true,
+                    modifier = Modifier.fillMaxSize(),
+                )
+                Row(
+                    modifier = Modifier.align(Alignment.TopEnd),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(6.dp),
+                        color = stagePalette.chromeSurface,
+                        border = BorderStroke(1.dp, stagePalette.chromeBorder),
+                        shadowElevation = if (isDark) 0.dp else 1.dp,
+                    ) {
+                        Text(
+                            text = badgeText,
+                            style = AccountType.LabelSm.copy(fontSize = 9.sp),
+                            color = stagePalette.accent,
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                        )
+                    }
+                    IconButton(onClick = onToggleSave) {
+                        Surface(
+                            shape = CircleShape,
+                            color = stagePalette.chromeSurface,
+                            border = BorderStroke(
+                                1.dp,
+                                if (isSaved) accent.copy(alpha = 0.85f) else stagePalette.chromeBorder,
+                            ),
+                            shadowElevation = if (isDark) 0.dp else 1.dp,
+                            modifier = Modifier.size(30.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                    contentDescription = "Save tool",
+                                    tint = if (isSaved) accent else stagePalette.onChromeTint,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 10.dp),
+            ) {
+                Text(
+                    text = tool.name,
+                    style = AccountType.TitleMd,
+                    color = palette.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                Text(
+                    text = tool.description,
+                    style = AccountType.BodySm,
+                    color = palette.onSurfaceVariant,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditorialEmptyHintRow(
+    icon: ImageVector,
+    title: String,
+    subtitle: String,
+    palette: SplashAuthPalette,
+) {
+    Surface(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(14.dp),
+        color = palette.cardSurface,
+        border = BorderStroke(1.dp, palette.outlineVariant),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 14.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Icon(
+                imageVector = icon,
+                contentDescription = null,
+                tint = palette.primary,
+                modifier = Modifier.size(20.dp),
+            )
+            Spacer(modifier = Modifier.width(12.dp))
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = title,
+                    style = AccountType.LabelLg,
+                    color = palette.onSurface,
+                )
+                Text(
+                    text = subtitle,
+                    style = AccountType.BodySm,
+                    color = palette.onSurfaceVariant,
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun CustomizeHomeWorkspaceDialog(
+    selectedToolIds: List<String>,
+    isDark: Boolean,
+    palette: SplashAuthPalette,
+    onToggleTool: (String) -> Unit,
+    onResetDefaults: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    BackHandler(onBack = onDismiss)
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.94f)
+                .fillMaxHeight(0.84f)
+                .testTag("customize_home_workspace_dialog"),
+            shape = RoundedCornerShape(20.dp),
+            color = palette.surface,
+            border = BorderStroke(1.dp, palette.outlineVariant),
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(20.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "NEO-MINT WORKSPACE",
+                            style = AccountType.LabelSm,
+                            color = palette.primary,
+                        )
+                        Text(
+                            text = "Customize Pinned Home Tools",
+                            style = AccountType.HeadlineMd,
+                            color = palette.onSurface,
+                        )
+                    }
+                    IconButton(
+                        onClick = onDismiss,
+                        modifier = Modifier.size(48.dp),
+                    ) {
+                        Icon(Icons.Default.Close, contentDescription = "Close", tint = palette.onSurface)
+                    }
+                }
+
+                Spacer(modifier = Modifier.height(4.dp))
+                Text(
+                    text = "Select the tools you want pinned to your Home Customizable Workspace (${selectedToolIds.size} selected).",
+                    style = AccountType.BodySm,
+                    color = palette.onSurfaceVariant,
+                )
+
+                Spacer(modifier = Modifier.height(14.dp))
+
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(ToolCatalog.allTools, key = { "custom_pick_${it.id}" }) { tool ->
+                        val isSelected = selectedToolIds.contains(tool.id)
+                        val toolPalette = remember(tool.id) { ToolIcons.paletteForTool(tool) }
+                        Surface(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable { onToggleTool(tool.id) }
+                                .testTag("toggle_custom_home_${tool.id}"),
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (isSelected) palette.secondaryContainer.copy(alpha = 0.45f) else palette.cardSurface,
+                            border = BorderStroke(
+                                1.dp,
+                                if (isSelected) palette.primary else palette.outlineVariant,
+                            ),
+                        ) {
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = 12.dp, vertical = 10.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                ToolEditorialArtworkBadge(
+                                    tool = tool,
+                                    palette = toolPalette,
+                                    isDark = isDark,
+                                    boxSize = 36.dp,
+                                    iconSize = 18.dp,
+                                )
+                                Spacer(modifier = Modifier.width(12.dp))
+                                Column(modifier = Modifier.weight(1f)) {
+                                    Text(
+                                        text = tool.name,
+                                        style = AccountType.TitleMd,
+                                        color = palette.onSurface,
+                                    )
+                                    Text(
+                                        text = tool.description,
+                                        style = AccountType.BodySm,
+                                        color = palette.onSurfaceVariant,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
+                                Checkbox(
+                                    checked = isSelected,
+                                    onCheckedChange = { onToggleTool(tool.id) },
+                                    colors = CheckboxDefaults.colors(
+                                        checkedColor = palette.primary,
+                                        checkmarkColor = palette.onPrimary,
                                     ),
                                 )
                             }
                         }
                     }
                 }
-            }
-        }
 
-        // Instant Search Results State with Live Yellow Highlight & Match Tick
-        if (searchQuery.isNotBlank()) {
-            if (searchResults.isEmpty()) {
-                item(key = "no_search_results") {
-                    StudioEmptyState(
-                        icon = Icons.Rounded.SearchOff,
-                        title = if (isHindi) "कोई टूल नहीं मिला" else "No matching tools found",
-                        subtitle = "Try typing \"image\", \"compress\", \"merge\", \"PG Remover\", or \"OCR\".",
-                    )
-                }
-            } else {
-                item(key = "search_count") {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically,
-                    ) {
-                        Text(
-                            text = "${searchResults.size} matching tool${if (searchResults.size == 1) "" else "s"} for \"${searchQuery.trim()}\"",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.weight(1f),
-                        )
-                        SearchMatchIndicatorChip(
-                            label = "Live Match",
-                            modifier = Modifier.testTag("home_live_match_badge"),
-                        )
-                    }
-                }
-                items(searchResults.take(24), key = { "search_${it.id}" }) { tool ->
-                    ToolListRowCard(
-                        tool = tool,
-                        isFavorite = tool.id in prefs.favoriteToolIds,
-                        isHindi = isHindi,
-                        searchQuery = searchQuery,
-                        onToggleFavorite = { onToggleFavorite(tool.id) },
-                        onClick = {
-                            onCommitSearch(searchQuery)
-                            onOpenTool(tool)
-                        },
-                    )
-                }
-            }
-        } else {
-            // 3.3 Main Categories (Two Symmetrical Hero Cards: PDF Tools & Image Tools)
-            item(key = "main_categories") {
-                Column(verticalArrangement = Arrangement.spacedBy(StudioGrid.Space12)) {
-                    SectionHeaderRow(
-                        title = if (isHindi) "मुख्य वर्कस्पेस" else "Workspaces",
-                        subtitle = if (isHindi) "सब कुछ एक शक्तिशाली टूलकिट में" else "Everything You Need. One Powerful ToolKit.",
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(IntrinsicSize.Max),
-                        horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space12),
-                    ) {
-                        WorkspaceHeroCard(
-                            title = if (isHindi) "PDF टूल्स" else "PDF Tools",
-                            badge = "${PdfToolRegistry.allPdfTools.size}+ TOOLS",
-                            highlights = "Convert, edit, compress & AI PDF",
-                            privacy = ProcessingPrivacy.ON_DEVICE,
-                            isHindi = isHindi,
-                            icon = Icons.Rounded.PictureAsPdf,
-                            isPrimaryHighlight = true,
-                            onClick = onOpenPdfWorkspace,
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .testTag("home_pdf_category_card"),
-                        )
-                        WorkspaceHeroCard(
-                            title = if (isHindi) "Image टूल्स" else "Image Tools",
-                            badge = "${ImageToolRegistry.allImageTools.size} TOOLS",
-                            highlights = "PG Remover, crop, resize & compress",
-                            privacy = ProcessingPrivacy.ON_DEVICE,
-                            isHindi = isHindi,
-                            icon = Icons.Rounded.AutoFixHigh,
-                            isPrimaryHighlight = false,
-                            onClick = onOpenImageWorkspace,
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .testTag("home_image_category_card"),
-                        )
-                    }
-                }
-            }
+                Spacer(modifier = Modifier.height(14.dp))
 
-            // 3.5 Quick Actions (Symmetrical 2x2 Grid including Easy Share)
-            item(key = "quick_actions") {
-                Column(verticalArrangement = Arrangement.spacedBy(StudioGrid.Space12)) {
-                    SectionHeaderRow(
-                        title = if (isHindi) "त्वरित कार्य" else "Quick Actions",
-                    )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(IntrinsicSize.Max),
-                        horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space12),
-                    ) {
-                        QuickActionButton(
-                            label = if (isHindi) "Open PDF" else "Open PDF",
-                            icon = Icons.Rounded.PictureAsPdf,
-                            useSecondaryAccent = false,
-                            onClick = { onQuickAction("OPEN_PDF") },
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .testTag("quick_action_open_pdf"),
-                        )
-                        QuickActionButton(
-                            label = if (isHindi) "Select Image" else "Select Image",
-                            icon = Icons.Rounded.Image,
-                            useSecondaryAccent = true,
-                            onClick = { onQuickAction("SELECT_IMAGE") },
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .testTag("quick_action_select_image"),
-                        )
-                    }
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(IntrinsicSize.Max),
-                        horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space12),
-                    ) {
-                        QuickActionButton(
-                            label = if (isHindi) "Scan Doc" else "Scan Document",
-                            icon = Icons.Rounded.DocumentScanner,
-                            useSecondaryAccent = false,
-                            onClick = { onQuickAction("SCAN_DOC") },
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .testTag("quick_action_scan_doc"),
-                        )
-                        QuickActionButton(
-                            label = if (isHindi) "Easy Share" else "Easy Share",
-                            icon = Icons.Rounded.IosShare,
-                            useSecondaryAccent = true,
-                            onClick = { onQuickAction("EASY_SHARE") },
-                            modifier = Modifier
-                                .weight(1f)
-                                .fillMaxHeight()
-                                .testTag("quick_action_easy_share"),
-                        )
-                    }
-                }
-            }
-
-            // 3.55 High-Demand Smart Utilities (In-Image Text, Exam Resizer, QR/Barcode, OCR Copy, Notes PDF, Calculator)
-            item(key = "smart_utilities") {
-                val smartUtilities = remember { ToolCatalog.highDemandUtilities() }
-                Column(verticalArrangement = Arrangement.spacedBy(StudioGrid.Space12)) {
-                    SectionHeaderRow(
-                        title = if (isHindi) "स्मार्ट यूटिलिटीज" else "Smart Utilities",
-                        subtitle = "Text edit, Exam KB resizer, QR/Barcode, OCR & Notes",
-                    )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space12)) {
-                        items(smartUtilities, key = { "util_${it.id}" }) { tool ->
-                            ToolCompactTile(
-                                tool = tool,
-                                isFavorite = tool.id in prefs.favoriteToolIds,
-                                onClick = { onOpenTool(tool) },
-                            )
-                        }
-                    }
-                }
-            }
-
-            item(key = "home_ad_banner_mid") {
-                FasynqAdaptiveBannerSlot(placementTag = "home_mid")
-            }
-
-            // 3.4 Popular & Trending Tools
-            item(key = "popular_tools") {
-                Column(verticalArrangement = Arrangement.spacedBy(StudioGrid.Space12)) {
-                    SectionHeaderRow(
-                        title = if (isHindi) "लोकप्रिय और ट्रेंडिंग टूल्स" else "Popular & Trending Tools",
-                        subtitle = if (isHindi) "सबसे अधिक उपयोग किए जाने वाले" else "Most used across PDF & Image",
-                        actionLabel = if (isHindi) "सभी PDF" else "All PDF",
-                        onAction = onOpenPdfWorkspace,
-                    )
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space12)) {
-                        items(popularTools, key = { "pop_${it.id}" }) { tool ->
-                            ToolCompactTile(
-                                tool = tool,
-                                isFavorite = tool.id in prefs.favoriteToolIds,
-                                onClick = { onOpenTool(tool) },
-                            )
-                        }
-                    }
-                }
-            }
-
-            // 3.6 Saved Tools (Pinned favorites with manage link in Account)
-            if (favoriteTools.isNotEmpty()) {
-                item(key = "favorites_section") {
-                    Column(verticalArrangement = Arrangement.spacedBy(StudioGrid.Space12)) {
-                        SectionHeaderRow(
-                            title = if (isHindi) "सेव किए गए टूल्स" else "Saved Tools",
-                            subtitle = "${favoriteTools.size} pinned tool(s)",
-                            actionLabel = if (isHindi) "मैनेज करें" else "Manage",
-                            onAction = onOpenAccountTab,
-                        )
-                        LazyRow(horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space12)) {
-                            items(favoriteTools, key = { "fav_${it.id}" }) { tool ->
-                                ToolCompactTile(
-                                    tool = tool,
-                                    isFavorite = true,
-                                    onClick = { onOpenTool(tool) },
-                                )
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 3.7 Recent Section (Searched terms & Recently Used Tools with Open & Clear History)
-            if (recentTools.isNotEmpty() || prefs.recentSearches.isNotEmpty()) {
-                item(key = "recent_tools") {
-                    Column(verticalArrangement = Arrangement.spacedBy(StudioGrid.Space12)) {
-                        SectionHeaderRow(
-                            title = if (isHindi) "हालिया (Recent)" else "Recent",
-                            subtitle = "Recently opened tools & searches · Local only",
-                            actionLabel = if (isHindi) "साफ़ करें" else "Clear",
-                            onAction = onClearRecentHistory,
-                        )
-                        if (recentTools.isNotEmpty()) {
-                            LazyRow(horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space12)) {
-                                items(recentTools, key = { "rec_${it.id}" }) { tool ->
-                                    ToolCompactTile(
-                                        tool = tool,
-                                        isFavorite = tool.id in prefs.favoriteToolIds,
-                                        onClick = { onOpenTool(tool) },
-                                    )
-                                }
-                            }
-                        }
-                        if (prefs.recentSearches.isNotEmpty()) {
-                            LazyRow(
-                                horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space8),
-                                verticalAlignment = Alignment.CenterVertically,
-                            ) {
-                                items(prefs.recentSearches.take(6), key = { "rec_q_$it" }) { term ->
-                                    AssistChip(
-                                        onClick = { onSearchQueryChange(term) },
-                                        modifier = Modifier.heightIn(min = StudioGrid.MinTapTarget),
-                                        label = { Text(term, style = MaterialTheme.typography.labelMedium) },
-                                        leadingIcon = {
-                                            LuminousVectorIcon(
-                                                imageVector = Icons.Rounded.History,
-                                                contentDescription = null,
-                                                size = 16.dp,
-                                                active = false,
-                                            )
-                                        },
-                                        shape = StudioGrid.ShapeSm,
-                                        border = BorderStroke(StudioGrid.HairlineBorder, MaterialTheme.colorScheme.outlineVariant),
-                                        colors = AssistChipDefaults.assistChipColors(
-                                            containerColor = StudioGlass.glassContainerColor(),
-                                        ),
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // 3.8 Smart Suggestions
-            item(key = "smart_suggestions") {
-                Column(verticalArrangement = Arrangement.spacedBy(StudioGrid.Space12)) {
-                    SectionHeaderRow(
-                        title = if (isHindi) "स्मार्ट सुझाव" else "Smart Suggestions",
-                        subtitle = "Tailored locally from your workflow",
-                    )
-                    Column(verticalArrangement = Arrangement.spacedBy(StudioGrid.Space8)) {
-                        smartSuggestions.take(3).forEach { tool ->
-                            ToolListRowCard(
-                                tool = tool,
-                                isFavorite = tool.id in prefs.favoriteToolIds,
-                                isHindi = isHindi,
-                                onToggleFavorite = { onToggleFavorite(tool.id) },
-                                onClick = { onOpenTool(tool) },
-                            )
-                        }
-                    }
-                }
-            }
-
-            item(key = "home_ad_inline_native") {
-                FasynqInlineNativeSlot(placementTag = "home_feed", highDensityOnly = false)
-            }
-
-            // 3.9 Privacy Center & 3.10 What's New (Exact Height Symmetry)
-            item(key = "privacy_and_whats_new") {
                 Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(IntrinsicSize.Max),
-                    horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space12),
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    InfoBannerCard(
-                        icon = Icons.Rounded.Shield,
-                        title = if (isHindi) "प्राइवेसी सेंटर" else "Privacy Center",
-                        subtitle = "100% On-Device PDF & Image processing",
-                        useSecondaryAccent = false,
-                        onClick = onOpenPrivacyCenter,
+                    OutlinedButton(
+                        onClick = onResetDefaults,
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxHeight()
-                            .testTag("home_privacy_center_card"),
-                    )
-                    InfoBannerCard(
-                        icon = Icons.Rounded.NewReleases,
-                        title = if (isHindi) "क्या नया है" else "What's New",
-                        subtitle = "v${BuildConfig.VERSION_NAME} • PG Remover & AI PDF Studio",
-                        useSecondaryAccent = true,
-                        onClick = onOpenWhatsNew,
+                            .heightIn(min = 48.dp)
+                            .testTag("reset_custom_home_btn"),
+                        shape = RoundedCornerShape(12.dp),
+                        border = BorderStroke(1.dp, palette.outlineVariant),
+                    ) {
+                        Icon(Icons.Default.Refresh, contentDescription = null, tint = palette.onSurface, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Reset Defaults",
+                            style = AccountType.LabelMd,
+                            fontWeight = FontWeight.Bold,
+                            color = palette.onSurface,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
+                    Button(
+                        onClick = onDismiss,
                         modifier = Modifier
                             .weight(1f)
-                            .fillMaxHeight()
-                            .testTag("home_whats_new_card"),
-                    )
+                            .heightIn(min = 48.dp)
+                            .testTag("done_custom_home_btn"),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = palette.primary,
+                            contentColor = palette.onPrimary,
+                        ),
+                    ) {
+                        Icon(Icons.Default.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(modifier = Modifier.width(6.dp))
+                        Text(
+                            text = "Done",
+                            style = AccountType.LabelMd,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                    }
                 }
             }
-
-            item(key = "home_bottom_spacer") { Spacer(modifier = Modifier.height(StudioGrid.Space16)) }
-        }
         }
     }
 }
 
 @Composable
-private fun WorkspaceHeroCard(
-    title: String,
-    badge: String,
-    highlights: String,
-    privacy: ProcessingPrivacy,
-    isHindi: Boolean,
-    icon: ImageVector,
-    isPrimaryHighlight: Boolean,
+private fun HomeFilterPill(
+    label: String,
+    selected: Boolean,
+    palette: SplashAuthPalette,
     onClick: () -> Unit,
+) {
+    Surface(
+        modifier = Modifier
+            .minimumInteractiveComponentSize()
+            .heightIn(min = 38.dp)
+            .clip(CircleShape)
+            .clickable(onClick = onClick),
+        shape = CircleShape,
+        color = if (selected) palette.primary else palette.cardSurface,
+        border = BorderStroke(
+            width = 1.dp,
+            color = if (selected) palette.primary else palette.outlineVariant,
+        ),
+    ) {
+        Box(contentAlignment = Alignment.Center) {
+            Text(
+                text = label,
+                style = AccountType.LabelMd,
+                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                color = if (selected) palette.onPrimary else palette.onSurface,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
+            )
+        }
+    }
+}
+
+@Composable
+private fun HomeBentoToolCard(
+    tool: ToolDefinition,
+    searchQuery: String = "",
+    isSaved: Boolean,
+    isDark: Boolean,
+    palette: SplashAuthPalette,
+    onClick: () -> Unit,
+    onToggleSave: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val useSecondary = !isPrimaryHighlight
-    val accent = if (useSecondary) MaterialTheme.colorScheme.secondary else MaterialTheme.colorScheme.primary
+    val toolPalette = remember(tool.id) { ToolIcons.paletteForTool(tool) }
+    val visualSpec = remember(tool.id) { ToolVisualCatalog.specForTool(tool) }
+    val stagePalette = remember(visualSpec.overlayStyle, visualSpec.useSecondaryAccent, isDark) {
+        resolveEditorialStagePalette(
+            style = visualSpec.overlayStyle,
+            useSecondaryAccent = visualSpec.useSecondaryAccent,
+            isDark = isDark,
+        )
+    }
+    val toolIcon = remember(tool.id) { ToolIcons.forTool(tool) }
+    val accent = stagePalette.accent
 
-    GlassCard(
-        modifier = modifier,
-        shape = StudioGrid.ShapeLg,
-        highlighted = true,
-        useSecondaryAccent = useSecondary,
-        shadowElevation = 4.dp,
-        contentPadding = PaddingValues(StudioGrid.CardPadding),
-        verticalArrangement = Arrangement.spacedBy(StudioGrid.Space12),
-        onClick = onClick,
+    Surface(
+        modifier = modifier
+            .fasynqBouncyLaunch(targetScale = 0.95f)
+            .clip(StudioGrid.ShapeBentoTile)
+            .clickable(onClick = onClick)
+            .testTag("tool_card_${tool.id}"),
+        shape = StudioGrid.ShapeBentoTile,
+        color = palette.cardSurface,
+        border = BorderStroke(1.dp, if (isSaved) accent.copy(alpha = 0.65f) else palette.outlineVariant),
+        shadowElevation = if (isDark) 0.dp else 1.dp,
     ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.SpaceBetween,
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            LuminousGlassIconBadge(
-                imageVector = icon,
-                contentDescription = title,
-                boxSize = StudioGrid.IconBoxMd,
-                iconSize = 22.dp,
-                shape = StudioGrid.ShapeSm,
-                active = true,
-                useSecondaryAccent = useSecondary,
-            )
-            Surface(
-                shape = CircleShape,
-                color = StudioGlass.glassContainerColor(),
-                border = StudioGlass.cardBorder(highlighted = true, useSecondaryAccent = useSecondary),
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(96.dp),
+            ) {
+                ToolVisualPreviewStage(
+                    spec = visualSpec,
+                    icon = toolIcon,
+                    contentDescription = tool.name,
+                    showTransformPill = true,
+                    showCornerIcon = true,
+                    modifier = Modifier.fillMaxSize(),
+                )
+
+                IconButton(
+                    onClick = onToggleSave,
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .testTag("save_tool_btn_${tool.id}"),
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = stagePalette.chromeSurface,
+                        border = BorderStroke(
+                            1.dp,
+                            if (isSaved) accent.copy(alpha = 0.85f) else stagePalette.chromeBorder,
+                        ),
+                        shadowElevation = if (isDark) 0.dp else 1.dp,
+                        modifier = Modifier.size(30.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = if (isSaved) Icons.Default.Bookmark else Icons.Default.BookmarkBorder,
+                                contentDescription = "Bookmark Tool",
+                                tint = if (isSaved) accent else stagePalette.onChromeTint,
+                                modifier = Modifier.size(16.dp),
+                            )
+                        }
+                    }
+                }
+            }
+
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(12.dp),
             ) {
                 Text(
-                    text = badge,
-                    style = MaterialTheme.typography.labelSmall,
-                    fontWeight = FontWeight.SemiBold,
-                    color = accent,
-                    modifier = Modifier.padding(horizontal = StudioGrid.Space8, vertical = StudioGrid.Space4),
+                    text = if (searchQuery.isNotBlank()) rememberHighlightedSearchText(tool.name, searchQuery) else AnnotatedString(tool.name),
+                    style = AccountType.TitleMd,
+                    color = palette.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+
+                Spacer(modifier = Modifier.height(3.dp))
+
+                Text(
+                    text = if (searchQuery.isNotBlank()) rememberHighlightedSearchText(tool.description, searchQuery) else AnnotatedString(tool.description),
+                    style = AccountType.BodySm,
+                    color = palette.supportingText,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    minLines = 2,
+                )
+
+                Spacer(modifier = Modifier.height(10.dp))
+
+                HorizontalDivider(color = palette.outlineVariant.copy(alpha = 0.7f), thickness = 1.dp)
+
+                Spacer(modifier = Modifier.height(8.dp))
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(
+                        text = toolPalette.badgeTag,
+                        style = AccountType.LabelSm,
+                        color = if (isDark) toolPalette.secondaryColor else accent,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f),
+                    )
+
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(
+                            text = "Open",
+                            style = AccountType.LabelMd,
+                            fontWeight = FontWeight.SemiBold,
+                            color = palette.onSurface,
+                            maxLines = 1,
+                            softWrap = false,
+                        )
+                        Spacer(modifier = Modifier.width(3.dp))
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            tint = if (isDark) toolPalette.secondaryColor else accent,
+                            modifier = Modifier.size(13.dp),
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun EditorialSectionHeader(
+    eyebrow: String,
+    title: String,
+    subtitle: String,
+    palette: SplashAuthPalette,
+    actionLabel: String? = null,
+    onAction: (() -> Unit)? = null,
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.Bottom,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = eyebrow,
+                style = AccountType.LabelSm,
+                color = palette.primary,
+            )
+            Text(
+                text = title,
+                style = AccountType.TitleLg,
+                color = palette.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Text(
+                text = subtitle,
+                style = AccountType.BodySm,
+                color = palette.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+        if (actionLabel != null && onAction != null) {
+            TextButton(onClick = onAction) {
+                Text(
+                    text = actionLabel,
+                    style = AccountType.LabelMd,
+                    fontWeight = FontWeight.Bold,
+                    color = palette.primary,
+                    maxLines = 1,
+                    softWrap = false,
                 )
             }
         }
-        Column(verticalArrangement = Arrangement.spacedBy(StudioGrid.Space4)) {
+    }
+}
+
+@Composable
+private fun HomeQuickSlotTile(
+    tool: ToolDefinition,
+    usageCount: Int,
+    isDark: Boolean,
+    palette: SplashAuthPalette,
+    onClick: () -> Unit,
+) {
+    val toolPalette = remember(tool.id) { ToolIcons.paletteForTool(tool) }
+    val accent = if (isDark) toolPalette.secondaryColor else toolPalette.primaryColor
+
+    Surface(
+        modifier = Modifier
+            .width(118.dp)
+            .heightIn(min = 104.dp)
+            .fasynqBouncyLaunch(targetScale = 0.94f)
+            .clip(StudioGrid.ShapeBentoTile)
+            .clickable(onClick = onClick)
+            .testTag("home_quick_slot_${tool.id}"),
+        shape = StudioGrid.ShapeBentoTile,
+        color = palette.cardSurface,
+        border = BorderStroke(1.dp, palette.outlineVariant),
+        shadowElevation = if (isDark) 0.dp else 1.dp,
+    ) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(StudioGlass.cardBrush())
+                .padding(horizontal = 10.dp, vertical = 10.dp),
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                ToolEditorialArtworkBadge(
+                    tool = tool,
+                    palette = toolPalette,
+                    isDark = isDark,
+                    boxSize = 36.dp,
+                    iconSize = 18.dp,
+                )
+                Surface(
+                    shape = CircleShape,
+                    color = accent.copy(alpha = 0.12f),
+                    border = BorderStroke(1.dp, accent.copy(alpha = 0.25f)),
+                ) {
+                    Text(
+                        text = if (usageCount > 0) "${usageCount}×" else toolPalette.badgeTag,
+                        style = AccountType.LabelSm.copy(fontSize = 9.sp),
+                        fontWeight = FontWeight.Bold,
+                        color = accent,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
+            }
             Text(
-                text = title,
-                style = MaterialTheme.typography.titleLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
+                text = tool.shortName,
+                style = AccountType.LabelMd,
+                fontWeight = FontWeight.SemiBold,
+                color = palette.onSurface,
+                maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
-            )
-            Text(
-                text = highlights,
-                style = MaterialTheme.typography.bodySmall,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
+                minLines = 2,
             )
         }
-        ToolPrivacyChip(
-            privacy = privacy,
-            isHindi = isHindi,
-        )
     }
 }
 
 @Composable
-private fun QuickActionButton(
-    label: String,
+private fun QuickActionTile(
+    title: String,
     icon: ImageVector,
-    useSecondaryAccent: Boolean = false,
+    accentColor: Color,
+    palette: SplashAuthPalette,
     onClick: () -> Unit,
+    testTag: String,
     modifier: Modifier = Modifier,
 ) {
-    GlassCard(
-        modifier = modifier.heightIn(min = 84.dp),
-        shape = StudioGrid.ShapeMd,
-        useSecondaryAccent = useSecondaryAccent,
-        contentPadding = PaddingValues(vertical = StudioGrid.Space12, horizontal = StudioGrid.Space8),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(StudioGrid.Space8, Alignment.CenterVertically),
-        onClick = onClick,
+    Surface(
+        modifier = modifier
+            .heightIn(min = 78.dp)
+            .fasynqBouncyLaunch(targetScale = 0.93f)
+            .clip(StudioGrid.ShapeBentoTile)
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+        shape = StudioGrid.ShapeBentoTile,
+        color = palette.cardSurface,
+        border = BorderStroke(1.dp, palette.outlineVariant),
     ) {
-        LuminousGlassIconBadge(
-            imageVector = icon,
-            contentDescription = label,
-            boxSize = StudioGrid.IconBoxSm,
-            iconSize = 18.dp,
-            shape = StudioGrid.ShapeXs,
-            active = true,
-            useSecondaryAccent = useSecondaryAccent,
-        )
-        Text(
-            text = label,
-            style = MaterialTheme.typography.labelSmall,
-            fontWeight = FontWeight.Medium,
-            color = MaterialTheme.colorScheme.onSurface,
-            textAlign = TextAlign.Center,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(StudioGlass.cardBrush())
+                .padding(vertical = 12.dp, horizontal = 6.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Surface(
+                shape = RoundedCornerShape(12.dp),
+                color = accentColor.copy(alpha = 0.14f),
+                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.30f)),
+                modifier = Modifier.size(38.dp),
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = icon,
+                        contentDescription = title,
+                        tint = accentColor,
+                        modifier = Modifier.size(20.dp),
+                    )
+                }
+            }
+            Spacer(modifier = Modifier.height(7.dp))
+            Text(
+                text = title,
+                style = AccountType.LabelSm.copy(letterSpacing = 0.1.sp),
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                color = palette.onSurface,
+            )
+        }
     }
 }
 
 @Composable
-private fun InfoBannerCard(
-    icon: ImageVector,
+private fun DedicatedCategoryBannerCard(
     title: String,
     subtitle: String,
-    useSecondaryAccent: Boolean = false,
+    toolCount: String,
+    icon: ImageVector,
+    accentColor: Color,
+    palette: SplashAuthPalette,
     onClick: () -> Unit,
+    testTag: String,
     modifier: Modifier = Modifier,
 ) {
-    GlassCard(
-        modifier = modifier,
-        shape = StudioGrid.ShapeMd,
-        useSecondaryAccent = useSecondaryAccent,
-        contentPadding = PaddingValues(StudioGrid.CardPadding),
-        verticalArrangement = Arrangement.spacedBy(StudioGrid.Space8),
-        onClick = onClick,
+    Surface(
+        modifier = modifier
+            .fasynqBouncyLaunch(targetScale = 0.95f)
+            .clip(StudioGrid.ShapeBentoHero)
+            .clickable(onClick = onClick)
+            .testTag(testTag),
+        shape = StudioGrid.ShapeBentoHero,
+        color = palette.cardSurface,
+        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.32f)),
     ) {
-        LuminousGlassIconBadge(
-            imageVector = icon,
-            contentDescription = title,
-            boxSize = StudioGrid.IconBoxSm,
-            iconSize = 18.dp,
-            shape = StudioGrid.ShapeXs,
-            active = true,
-            useSecondaryAccent = useSecondaryAccent,
-        )
-        Text(
-            text = title,
-            style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.onSurface,
-            maxLines = 1,
-            overflow = TextOverflow.Ellipsis,
-        )
-        Text(
-            text = subtitle,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-            maxLines = 2,
-            minLines = 2,
-            overflow = TextOverflow.Ellipsis,
-        )
+        Column(modifier = Modifier.fillMaxWidth()) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(3.dp)
+                    .background(accentColor),
+            )
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(14.dp),
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(10.dp),
+                        color = accentColor.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.28f)),
+                        modifier = Modifier.size(38.dp),
+                    ) {
+                        Box(contentAlignment = Alignment.Center) {
+                            Icon(
+                                imageVector = icon,
+                                contentDescription = title,
+                                tint = accentColor,
+                                modifier = Modifier.size(20.dp),
+                            )
+                        }
+                    }
+
+                    Icon(
+                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                        contentDescription = null,
+                        tint = accentColor,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+                Spacer(modifier = Modifier.height(10.dp))
+                Text(
+                    text = title,
+                    style = AccountType.TitleMd,
+                    color = palette.onSurface,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Text(
+                    text = subtitle,
+                    style = AccountType.BodySm,
+                    color = palette.onSurfaceVariant,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                Spacer(modifier = Modifier.height(10.dp))
+                Surface(
+                    shape = CircleShape,
+                    color = accentColor.copy(alpha = 0.12f),
+                ) {
+                    Text(
+                        text = toolCount,
+                        style = AccountType.LabelSm,
+                        fontWeight = FontWeight.Bold,
+                        color = accentColor,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                    )
+                }
+            }
+        }
     }
 }

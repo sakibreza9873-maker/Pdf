@@ -13,12 +13,18 @@ import androidx.activity.compose.BackHandler
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -81,6 +87,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
@@ -91,40 +98,58 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.PathEffect
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
+import com.example.R
 import com.example.data.model.AppLocalPreferences
 import com.example.data.model.ProcessingPrivacy
 import com.example.data.model.ToolDefinition
 import com.example.data.model.ToolExecutionKind
 import com.example.data.model.ToolWorkspace
 import com.example.engine.AiPdfEngine
+import com.example.ui.theme.FasynqAnimatedSuccessCheck
+import com.example.ui.theme.FasynqConfettiBurstCheck
+import com.example.ui.theme.FasynqCuteProcessingOrbit
+import com.example.ui.theme.FasynqPlayfulFloatBadge
+import com.example.ui.theme.fasynqBouncyLaunch
+import com.example.ui.theme.fasynqCardEntrance
 import com.example.engine.FileExportHelper
 import com.example.engine.ImageProcessingEngine
 import com.example.engine.PdfProcessingEngine
+import com.example.engine.PhotoFilterEngine
+import com.example.engine.PhotoFilterPreset
 import com.example.ui.components.AdvancedOptionsPanel
 import com.example.ui.components.DiscardDraftDialog
 import com.example.ui.components.EasyShareActionButton
 import com.example.ui.components.EasyShareModalSheet
 import com.example.ui.components.EasySharePayload
+import com.example.ui.components.FasynqProcessingVectorIllustration
+import com.example.ui.components.FasynqUploadDropzoneVectorIllustration
 import com.example.ui.components.GlassmorphicTopBar
 import com.example.ui.components.LiveBeforeAfterComparisonCard
+import com.example.ui.components.LuminousGlassIconBadge
 import com.example.ui.components.RewardedWatchAdPill
 import com.example.ui.components.rememberRewardedInputGate
 import com.example.ui.components.NextActionChainSection
 import com.example.ui.components.NextChainAction
 import com.example.ui.components.PrivacyProcessingBadge
 import com.example.ui.components.StandardErrorCard
+import com.example.ui.components.ToolVisualGuideBanner
 import com.example.ui.components.UploadedDocumentsPreviewStrip
 import com.example.ui.components.rememberPdfDocumentPicker
 import com.example.ui.haptics.rememberHapticFeedbackManager
@@ -135,6 +160,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 import java.io.File
 import java.util.Locale
+import kotlin.math.roundToInt
 
 private data class ChatEntry(
     val isUser: Boolean,
@@ -230,6 +256,7 @@ fun ToolExecutionScreen(
     var brightness by remember(tool.id) { mutableFloatStateOf(0f) }
     var contrast by remember(tool.id) { mutableFloatStateOf(1f) }
     var saturation by remember(tool.id) { mutableFloatStateOf(1f) }
+    var photoFilter by remember(tool.id) { mutableStateOf(PhotoFilterPreset.ORIGINAL) }
     var flipH by remember(tool.id) { mutableStateOf(false) }
     var aiTargetLang by remember(tool.id) { mutableStateOf("Hindi") }
     var aiCustomPrompt by remember(tool.id) { mutableStateOf("") }
@@ -267,7 +294,84 @@ fun ToolExecutionScreen(
     var resultTextOutput by remember(tool.id) { mutableStateOf("") }
     var resultBeforeBytes by remember(tool.id) { mutableStateOf(0L) }
     var showEasyShareSheet by remember(tool.id) { mutableStateOf(false) }
-    var activeSmartPreset by remember(tool.id) { mutableStateOf("Balanced") }
+    var activeSmartPreset by remember(tool.id) { mutableStateOf("⚡ Turbo <0.1s") }
+    var lastExecutionMs by remember(tool.id) { mutableIntStateOf(0) }
+    var dopCandidateName by remember(tool.id) { mutableStateOf("CANDIDATE NAME") }
+    var dopDateText by remember(tool.id) {
+        mutableStateOf(java.text.SimpleDateFormat("dd/MM/yyyy", Locale.US).format(java.util.Date()))
+    }
+    var extModeOption by remember(tool.id) {
+        mutableStateOf(
+            when (tool.id) {
+                "pdf_split_even_odd" -> "ODD"
+                "pdf_mirror_flip" -> "HORIZONTAL"
+                "pdf_grid_lined_paper_gen" -> "RULED"
+                "image_circle_avatar_crop" -> "RING"
+                "image_aspect_padding" -> "BLUR"
+                "image_grayscale_sepia" -> "BW"
+                "image_split_tiles_grid" -> "2X2"
+                else -> ""
+            },
+        )
+    }
+    var extMarginPts by remember(tool.id) { mutableIntStateOf(36) }
+    var extPagesGen by remember(tool.id) { mutableIntStateOf(2) }
+    var extStrengthPct by remember(tool.id) { mutableIntStateOf(55) }
+    var extFlipV by remember(tool.id) { mutableStateOf(false) }
+    var genField1 by remember(tool.id) {
+        mutableStateOf(
+            when (tool.id) {
+                "pdf_invoice_receipt_maker" -> "Minesaf.in Studio"
+                "pdf_certificate_maker" -> "Jay Gurjar"
+                "pdf_resume_layout_builder" -> "Aarav Sharma"
+                "image_meme_captioner" -> "WHEN PDF MERGES"
+                else -> ""
+            },
+        )
+    }
+    var genField2 by remember(tool.id) {
+        mutableStateOf(
+            when (tool.id) {
+                "pdf_invoice_receipt_maker" -> "Valued Client"
+                "pdf_certificate_maker" -> "Fasynq Pro Mastery"
+                "pdf_resume_layout_builder" -> "Senior Android Engineer"
+                "image_meme_captioner" -> "IN 0.08 SECONDS"
+                else -> ""
+            },
+        )
+    }
+    var genField3 by remember(tool.id) {
+        mutableStateOf(
+            when (tool.id) {
+                "pdf_invoice_receipt_maker" -> "Fasynq Pro Annual Suite"
+                "pdf_certificate_maker" -> "Minesaf.in Academy"
+                "pdf_resume_layout_builder" -> "aarav@minesaf.in • Bengaluru, IN"
+                else -> ""
+            },
+        )
+    }
+    var genField4 by remember(tool.id) {
+        mutableStateOf(
+            when (tool.id) {
+                "pdf_invoice_receipt_maker" -> "1"
+                "pdf_certificate_maker" -> java.text.SimpleDateFormat("dd MMM yyyy", Locale.US).format(java.util.Date())
+                "pdf_resume_layout_builder" -> "Kotlin, Jetpack Compose, PDF & On-Device ML, Firebase"
+                else -> ""
+            },
+        )
+    }
+    var genField5 by remember(tool.id) {
+        mutableStateOf(
+            when (tool.id) {
+                "pdf_invoice_receipt_maker" -> "499"
+                "pdf_resume_layout_builder" -> "4+ years crafting offline-first mobile utility & document suites."
+                else -> ""
+            },
+        )
+    }
+    var genField6 by remember(tool.id) {
+        mutableStateOf(if (tool.id == "pdf_invoice_receipt_maker") "18" else "")
+    }
 
     DisposableEffect(tool.id) {
         onDispose {
@@ -280,11 +384,21 @@ fun ToolExecutionScreen(
         }
     }
 
+    val isExtendedPdf = remember(tool.id) { com.example.engine.PdfExtendedToolsEngine.isExtendedPdfTool(tool.id) }
+    val isExpandedPdf = remember(tool.id) { com.example.engine.ExpandedPdfOpsEngine.isExpandedPdfTool(tool.id) }
+    val isNoInputPdfGen = remember(tool.id) {
+        com.example.engine.PdfExtendedToolsEngine.isNoInputGenerator(tool.id) ||
+            com.example.engine.ExpandedPdfOpsEngine.isNoInputGenerator(tool.id)
+    }
+    val isExtendedImg = remember(tool.id) { com.example.engine.ImageExtendedToolsEngine.isExtendedImageTool(tool.id) }
+    val isExpandedImg = remember(tool.id) { com.example.engine.ExpandedImageOpsEngine.isExpandedImageTool(tool.id) }
     val isTextOcrTool = tool.id in setOf("ocr_pdf", "image_to_text", "extract_text", "searchable_pdf", "handwriting_recognition", "table_extraction")
-    val expectsImages = (tool.executionKind in setOf(
-        ToolExecutionKind.IMAGE_TO_PDF,
-        ToolExecutionKind.IMAGE_UTILITY_OP,
-    ) || (tool.executionKind == ToolExecutionKind.PDF_SCANNER_OCR && !isTextOcrTool) || tool.id == "image_to_text") && tool.id != "combine_pdf_images"
+    val expectsImages = !isExtendedPdf && !isExpandedPdf && (
+        tool.executionKind in setOf(
+            ToolExecutionKind.IMAGE_TO_PDF,
+            ToolExecutionKind.IMAGE_UTILITY_OP,
+        ) || (tool.executionKind == ToolExecutionKind.PDF_SCANNER_OCR && !isTextOcrTool) || tool.id == "image_to_text"
+    ) && tool.id != "combine_pdf_images"
 
     val rewardedGate = rememberRewardedInputGate()
 
@@ -307,6 +421,12 @@ fun ToolExecutionScreen(
             errorMessage = null
         }
     }
+    val appendImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickMultipleVisualMedia(12)) { uris ->
+        if (uris.isNotEmpty()) {
+            selectedUris = (selectedUris + uris).distinct()
+            errorMessage = null
+        }
+    }
     val pdfGetContentPicker = rememberPdfDocumentPicker { uri ->
         selectedUris = if (tool.allowsMultiFile) {
             (selectedUris + uri).distinct()
@@ -314,6 +434,30 @@ fun ToolExecutionScreen(
             listOf(uri)
         }
         errorMessage = null
+    }
+    val fallbackSingleImageDocPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            selectedUris = listOf(uri)
+            errorMessage = null
+        }
+    }
+    val fallbackMultiImageDocPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            selectedUris = uris
+            errorMessage = null
+        }
+    }
+    val fallbackAppendImageDocPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+        if (uris.isNotEmpty()) {
+            selectedUris = (selectedUris + uris).distinct()
+            errorMessage = null
+        }
+    }
+    val fallbackOverlayImageDocPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) {
+            overlayImageUri = uri
+            errorMessage = null
+        }
     }
     val singleDocPicker = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
@@ -338,10 +482,18 @@ fun ToolExecutionScreen(
 
     val cameraPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
-            val f = FileExportHelper.createTempFile(context, "scan_cam", "jpg")
-            pendingCameraFile = f
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", f)
-            takePictureLauncher.launch(uri)
+            runCatching {
+                val f = FileExportHelper.createTempFile(context, "scan_cam", "jpg")
+                pendingCameraFile = f
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", f)
+                com.example.core.SafePickerLaunchers.launch(
+                    launcher = takePictureLauncher,
+                    input = uri,
+                    context = context,
+                    fallbackErrorMessage = "No camera app available. Choose images from Gallery instead.",
+                    onError = { errorMessage = it },
+                )
+            }.onFailure { errorMessage = it.localizedMessage ?: "Unable to start camera." }
         } else {
             errorMessage = "Camera permission denied. Choose images from Gallery instead."
         }
@@ -350,9 +502,23 @@ fun ToolExecutionScreen(
     fun launchFileSelection() {
         if (expectsImages && tool.id != "combine_pdf_images") {
             if (tool.allowsMultiFile) {
-                multiImagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                com.example.core.SafePickerLaunchers.launch(
+                    launcher = multiImagePicker,
+                    input = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                    context = context,
+                    fallbackErrorMessage = "No image picker available on this device.",
+                    onError = { errorMessage = it },
+                    onFallback = { fallbackMultiImageDocPicker.launch(arrayOf("image/*")) },
+                )
             } else {
-                singleImagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                com.example.core.SafePickerLaunchers.launch(
+                    launcher = singleImagePicker,
+                    input = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                    context = context,
+                    fallbackErrorMessage = "No image picker available on this device.",
+                    onError = { errorMessage = it },
+                    onFallback = { fallbackSingleImageDocPicker.launch(arrayOf("image/*")) },
+                )
             }
         } else {
             val usesPurePdfMime = tool.executionKind !in setOf(
@@ -372,9 +538,21 @@ fun ToolExecutionScreen(
                     else -> if (tool.id == "combine_pdf_images") arrayOf("application/pdf", "image/*") else arrayOf("application/pdf")
                 }
                 if (tool.allowsMultiFile) {
-                    multiDocPicker.launch(mimeTypes)
+                    com.example.core.SafePickerLaunchers.launch(
+                        launcher = multiDocPicker,
+                        input = mimeTypes,
+                        context = context,
+                        fallbackErrorMessage = "No document picker available on this device.",
+                        onError = { errorMessage = it },
+                    )
                 } else {
-                    singleDocPicker.launch(mimeTypes)
+                    com.example.core.SafePickerLaunchers.launch(
+                        launcher = singleDocPicker,
+                        input = mimeTypes,
+                        context = context,
+                        fallbackErrorMessage = "No document picker available on this device.",
+                        onError = { errorMessage = it },
+                    )
                 }
             }
         }
@@ -383,12 +561,25 @@ fun ToolExecutionScreen(
     fun launchCameraCapture() {
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
         if (granted) {
-            val f = FileExportHelper.createTempFile(context, "scan_cam", "jpg")
-            pendingCameraFile = f
-            val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", f)
-            takePictureLauncher.launch(uri)
+            runCatching {
+                val f = FileExportHelper.createTempFile(context, "scan_cam", "jpg")
+                pendingCameraFile = f
+                val uri = FileProvider.getUriForFile(context, "${context.packageName}.fileprovider", f)
+                com.example.core.SafePickerLaunchers.launch(
+                    launcher = takePictureLauncher,
+                    input = uri,
+                    context = context,
+                    fallbackErrorMessage = "No camera app available. Choose images from Gallery instead.",
+                    onError = { errorMessage = it },
+                )
+            }.onFailure { errorMessage = it.localizedMessage ?: "Unable to start camera." }
         } else {
-            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+            com.example.core.SafePickerLaunchers.launch(
+                launcher = cameraPermissionLauncher,
+                input = Manifest.permission.CAMERA,
+                context = context,
+                onError = { errorMessage = it },
+            )
         }
     }
 
@@ -414,8 +605,45 @@ fun ToolExecutionScreen(
         }
 
         activeJob = scope.launch {
+            val execStartNs = System.nanoTime()
             try {
-                when (tool.executionKind) {
+                if (isExtendedPdf) {
+                    val computedOverlay = when (tool.id) {
+                        "pdf_bates_numbering" -> overlayText.ifBlank { "EXH" }
+                        "pdf_invoice_receipt_maker" -> "${genField1.ifBlank { "Minesaf.in" }}|${genField2.ifBlank { "Customer" }}|${genField3.ifBlank { "Fasynq Pro" }}|${genField4.ifBlank { "1" }}|${genField5.ifBlank { "499" }}|${genField6.ifBlank { "18" }}|INV-${(System.currentTimeMillis() % 10000).toInt()}"
+                        "pdf_certificate_maker" -> "${genField1.ifBlank { "Recipient" }}|${genField2.ifBlank { "Course Completion" }}|${genField3.ifBlank { "Minesaf.in" }}|${genField4.ifBlank { "2026" }}"
+                        "pdf_resume_layout_builder" -> "${genField1.ifBlank { "Aarav Sharma" }}|${genField2.ifBlank { "Android Developer" }}|${genField3.ifBlank { "aarav@minesaf.in" }}|${genField4.ifBlank { "Kotlin, Compose" }}|${genField5.ifBlank { "Building offline tools." }}"
+                        else -> overlayText
+                    }
+                    val res = com.example.engine.PdfExtendedToolsEngine.execute(
+                        context = context,
+                        toolId = tool.id,
+                        uris = selectedUris,
+                        overlayText = computedOverlay,
+                        modeOption = extModeOption,
+                        marginPts = extMarginPts,
+                        pagesToGenerate = extPagesGen,
+                    ) { p, s -> progress = p; statusText = s }
+                    resultFile = res.outputFile
+                    resultAdditionalFiles = res.additionalFiles
+                    resultMime = res.mimeType
+                    resultPreviews = res.previewBitmaps
+                    resultSummary = res.summaryReport
+                    if (res.extractedText.isNotBlank()) resultTextOutput = res.extractedText
+                } else if (isExpandedPdf) {
+                    val res = com.example.engine.ExpandedPdfOpsEngine.execute(
+                        context = context,
+                        toolId = tool.id,
+                        uris = selectedUris,
+                        overlayText = overlayText,
+                    ) { p, s -> progress = p; statusText = s }
+                    resultFile = res.outputFile
+                    resultAdditionalFiles = res.additionalFiles
+                    resultMime = res.mimeType
+                    resultPreviews = res.previewBitmaps
+                    resultSummary = res.summaryReport
+                    if (res.extractedText.isNotBlank()) resultTextOutput = res.extractedText
+                } else when (tool.executionKind) {
                     ToolExecutionKind.IMAGE_TO_PDF -> {
                         val res = PdfProcessingEngine.imagesToPdf(
                             context = context,
@@ -702,9 +930,9 @@ fun ToolExecutionScreen(
                     }
 
                     ToolExecutionKind.AI_PDF_TOOL -> {
-                        require(selectedUris.isNotEmpty()) { "Select a PDF document to analyze locally." }
+                        require(selectedUris.isNotEmpty()) { "Select a PDF document to analyze." }
                         resultTextOutput = ""
-                        statusText = "Running on-device document intelligence…"
+                        statusText = "Running Firebase AI Logic document analysis…"
                         progress = 0.35f
                         aiEngineLazy.value.streamDocumentAnalysis(
                             context = context,
@@ -721,35 +949,79 @@ fun ToolExecutionScreen(
                         txtFile.writeText(resultTextOutput)
                         resultFile = txtFile
                         resultMime = "text/plain"
-                        resultSummary = "On-device analysis finished (${resultTextOutput.length} chars · zero uploads)."
+                        resultSummary = "AI analysis finished (${resultTextOutput.length} chars)."
                     }
 
                     ToolExecutionKind.IMAGE_UTILITY_OP -> {
-                        val res = ImageProcessingEngine.processImageUtility(
-                            context = context,
-                            uris = selectedUris,
-                            toolId = tool.id,
-                            quality = customQuality,
-                            targetFormat = targetFormat,
-                            resizePercent = resizePercent,
-                            aspectRatio = cropAspect,
-                            brightness = brightness,
-                            contrast = contrast,
-                            saturation = saturation,
-                            rotationDeg = rotationDegrees,
-                            flipHorizontal = flipH,
-                            overlayText = overlayText,
-                        ) { p, s -> progress = p; statusText = s }
-                        resultFile = res.outputFile
-                        resultMime = res.mimeType
-                        resultPreviews = listOfNotNull(res.previewBitmap)
-                        resultSummary = res.summary
+                        if (isExtendedImg) {
+                            val imgOverlay = if (tool.id == "image_meme_captioner") {
+                                "${genField1.ifBlank { "TOP CAPTION" }}|${genField2.ifBlank { "BOTTOM CAPTION" }}"
+                            } else {
+                                overlayText
+                            }
+                            val res = com.example.engine.ImageExtendedToolsEngine.execute(
+                                context = context,
+                                uris = selectedUris,
+                                toolId = tool.id,
+                                quality = customQuality,
+                                aspectRatio = cropAspect,
+                                rotationDeg = rotationDegrees,
+                                flipHorizontal = flipH,
+                                flipVertical = extFlipV,
+                                overlayText = imgOverlay,
+                                modeOption = extModeOption,
+                                strengthPct = extStrengthPct,
+                            ) { p, s -> progress = p; statusText = s }
+                            resultFile = res.outputFile
+                            resultMime = res.mimeType
+                            resultPreviews = listOfNotNull(res.previewBitmap)
+                            resultSummary = res.summary
+                        } else if (isExpandedImg) {
+                            val res = com.example.engine.ExpandedImageOpsEngine.execute(
+                                context = context,
+                                uris = selectedUris,
+                                toolId = tool.id,
+                                quality = customQuality,
+                                overlayText = overlayText,
+                                strengthPct = extStrengthPct,
+                            ) { p, s -> progress = p; statusText = s }
+                            resultFile = res.outputFile
+                            resultMime = res.mimeType
+                            resultPreviews = listOfNotNull(res.previewBitmap)
+                            resultSummary = res.summary
+                        } else {
+                            val res = ImageProcessingEngine.processImageUtility(
+                                context = context,
+                                uris = selectedUris,
+                                toolId = tool.id,
+                                quality = customQuality,
+                                targetFormat = targetFormat,
+                                resizePercent = resizePercent,
+                                aspectRatio = cropAspect,
+                                brightness = brightness,
+                                contrast = contrast,
+                                saturation = saturation,
+                                photoFilter = photoFilter,
+                                rotationDeg = rotationDegrees,
+                                flipHorizontal = flipH,
+                                overlayText = overlayText,
+                            ) { p, s -> progress = p; statusText = s }
+                            resultFile = res.outputFile
+                            resultMime = res.mimeType
+                            resultPreviews = listOfNotNull(res.previewBitmap)
+                            resultSummary = res.summary
+                        }
                     }
 
-                    ToolExecutionKind.PG_REMOVER_STUDIO -> Unit
+                    ToolExecutionKind.PG_REMOVER_STUDIO,
+                    ToolExecutionKind.DEV_WEB_TOOL,
+                    ToolExecutionKind.AV_DAILY_TOOL,
+                    ToolExecutionKind.VIRAL_STUDIO_TOOL,
+                    -> Unit
                 }
+                lastExecutionMs = ((System.nanoTime() - execStartNs) / 1_000_000L).toInt().coerceAtLeast(1)
                 progress = 1f
-                statusText = "Complete"
+                statusText = "Complete in ${lastExecutionMs}ms"
                 haptics.performProcessingComplete()
             } catch (e: CancellationException) {
                 throw e
@@ -758,6 +1030,89 @@ fun ToolExecutionScreen(
                 errorMessage = e.localizedMessage ?: "An unexpected error occurred while processing."
             } finally {
                 isProcessing = false
+            }
+        }
+    }
+
+    fun runInstantDemoSample() {
+        scope.launch {
+            try {
+                errorMessage = null
+                if (isNoInputPdfGen) {
+                    aiConsentGranted = true
+                    executeToolAction(bypassConsent = true)
+                    return@launch
+                }
+                if (tool.executionKind in setOf(ToolExecutionKind.DOC_TEXT_TO_PDF, ToolExecutionKind.WEB_URL_TO_PDF)) {
+                    if (docTitle.isBlank()) docTitle = "${tool.shortName} Studio Sample"
+                    if (textOrUrlInput.isBlank()) {
+                        textOrUrlInput = if (tool.id == "url_to_pdf") {
+                            "https://minesaf.in/fasynq"
+                        } else {
+                            "# Fasynq Turbo Studio Document\n\n- 100% On-Device Processing (<0.1s)\n- Zero Cloud Uploads\n- Print-Ready A4 Vector Layout\n- Verified by Fasynq Engine"
+                        }
+                    }
+                } else if (expectsImages) {
+                    val sampleImgFile = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+                        val bmp = Bitmap.createBitmap(640, 800, Bitmap.Config.ARGB_8888)
+                        val c = android.graphics.Canvas(bmp)
+                        c.drawColor(AndroidColor.parseColor("#E0F2FE"))
+                        val p = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                            color = AndroidColor.parseColor("#0284C7")
+                            style = android.graphics.Paint.Style.FILL
+                        }
+                        c.drawCircle(320f, 310f, 120f, p)
+                        c.drawRoundRect(android.graphics.RectF(160f, 460f, 480f, 700f), 40f, 40f, p)
+                        val txtP = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+                            color = AndroidColor.parseColor("#0F172A")
+                            textSize = 30f
+                            typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
+                            textAlign = android.graphics.Paint.Align.CENTER
+                        }
+                        c.drawText("FASYNQ STUDIO SAMPLE", 320f, 110f, txtP)
+                        val f = FileExportHelper.createTempFile(context, "instant_demo_img", "jpg")
+                        java.io.FileOutputStream(f).use { out ->
+                            bmp.compress(Bitmap.CompressFormat.JPEG, 92, out)
+                        }
+                        bmp.recycle()
+                        f
+                    }
+                    val uri = Uri.fromFile(sampleImgFile)
+                    selectedUris = if (tool.id in setOf("image_collage_maker", "id_card_a4_combiner")) {
+                        listOf(uri, uri)
+                    } else {
+                        listOf(uri)
+                    }
+                } else {
+                    val samplePdfRes = PdfProcessingEngine.textOrDocumentToPdf(
+                        context = context,
+                        toolId = "txt_to_pdf",
+                        title = "${tool.shortName} Sample PDF",
+                        rawText = "Fasynq Turbo Studio Sample PDF\n\nPage 1: High-speed on-device document processing verified in <0.1s.\n\nAll features 100% functional offline.",
+                        sourceUri = null,
+                    )
+                    val pdfUri = Uri.fromFile(samplePdfRes.outputFile)
+                    selectedUris = if (tool.allowsMultiFile && tool.id.contains("merge")) {
+                        listOf(pdfUri, pdfUri)
+                    } else {
+                        listOf(pdfUri)
+                    }
+                }
+                if (tool.id == "photo_name_date_stamper" && overlayText.isBlank()) {
+                    overlayText = "$dopCandidateName|$dopDateText"
+                }
+                if (passwordInput.isBlank() && tool.executionKind == ToolExecutionKind.PDF_SECURITY_OPS) {
+                    passwordInput = "Fasynq123"
+                    newPasswordInput = "FasynqPro2026"
+                }
+                if (findQuery.isBlank() && tool.id in setOf("pdf_find_replace", "pdf_search_text")) {
+                    findQuery = "Fasynq"
+                    replaceQuery = "Fasynq Pro"
+                }
+                aiConsentGranted = true
+                executeToolAction(bypassConsent = true)
+            } catch (e: Exception) {
+                errorMessage = e.localizedMessage ?: "Unable to prepare instant sample."
             }
         }
     }
@@ -1053,20 +1408,21 @@ fun ToolExecutionScreen(
                 favoriteButtonTestTag = "tool_favorite_btn",
             )
 
-            // Privacy Processing Transparency Label + Description
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                PrivacyProcessingBadge(privacy = tool.privacy, isHindi = isHindi)
-                Text(
-                    text = tool.description,
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
+            // Visual Guide Banner + Live 3-Step Visual Progress Strip
+            ToolVisualGuideBanner(
+                tool = tool,
+                hasInputSelected = selectedUris.isNotEmpty() || textOrUrlInput.isNotBlank() || isNoInputPdfGen,
+                hasResultReady = resultFile != null || resultTextOutput.isNotBlank(),
+                isHindi = isHindi,
+                modifier = Modifier.fasynqCardEntrance(delayMillis = 0),
+            )
 
-            // Step 3: File Selection Card
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = MaterialTheme.shapes.large,
+            // Step 3: File Selection Card (skipped for zero-input A4 generators)
+            if (!isNoInputPdfGen) Surface(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .fasynqCardEntrance(delayMillis = 40),
+                shape = StudioGrid.ShapeBentoHero,
                 color = MaterialTheme.colorScheme.surface,
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
             ) {
@@ -1106,61 +1462,233 @@ fun ToolExecutionScreen(
                             onRemoveUri = { removed ->
                                 selectedUris = selectedUris.filterNot { it == removed }
                             },
+                            onMoveLeft = if (tool.allowsMultiFile && selectedUris.size > 1) { idx ->
+                                if (idx > 0) {
+                                    val mutable = selectedUris.toMutableList()
+                                    val item = mutable.removeAt(idx)
+                                    mutable.add(idx - 1, item)
+                                    selectedUris = mutable
+                                }
+                            } else null,
+                            onMoveRight = if (tool.allowsMultiFile && selectedUris.size > 1) { idx ->
+                                if (idx < selectedUris.lastIndex) {
+                                    val mutable = selectedUris.toMutableList()
+                                    val item = mutable.removeAt(idx)
+                                    mutable.add(idx + 1, item)
+                                    selectedUris = mutable
+                                }
+                            } else null,
                         )
-                    }
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Button(
-                            onClick = { rewardedGate.runGatedSelection { launchFileSelection() } },
+                    } else {
+                        val dropzoneAccent = if (tool.workspace == ToolWorkspace.IMAGE) {
+                            MaterialTheme.colorScheme.secondary
+                        } else {
+                            MaterialTheme.colorScheme.primary
+                        }
+                        Box(
                             modifier = Modifier
-                                .weight(1f)
-                                .testTag("tool_pick_file_btn"),
-                            shape = MaterialTheme.shapes.medium,
+                                .fillMaxWidth()
+                                .fasynqBouncyLaunch(targetScale = 0.96f)
+                                .clip(StudioGrid.ShapeBentoTile)
+                                .background(dropzoneAccent.copy(alpha = 0.08f))
+                                .clickable { rewardedGate.runGatedSelection { launchFileSelection() } }
+                                .testTag("tool_visual_dropzone"),
                         ) {
-                            Icon(
-                                imageVector = if (expectsImages) Icons.Rounded.PhotoLibrary else Icons.Rounded.FolderOpen,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                when {
-                                    selectedUris.isEmpty() && expectsImages -> "Choose Photo(s)"
-                                    selectedUris.isEmpty() && !tool.allowsMultiFile -> "Select PDF"
-                                    selectedUris.isEmpty() -> "Browse File(s)"
-                                    else -> "Change File(s)"
-                                },
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                            if (rewardedGate.requiresAd) {
-                                Spacer(Modifier.width(8.dp))
-                                RewardedWatchAdPill(
-                                    visible = true,
-                                    isLoading = rewardedGate.isLoadingAd,
-                                    onPrimaryContainer = true,
+                            Canvas(modifier = Modifier.matchParentSize()) {
+                                drawRoundRect(
+                                    color = dropzoneAccent.copy(alpha = 0.55f),
+                                    cornerRadius = CornerRadius(16.dp.toPx(), 16.dp.toPx()),
+                                    style = Stroke(
+                                        width = 1.5.dp.toPx(),
+                                        pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f)),
+                                    ),
                                 )
                             }
-                        }
-                        if (!expectsImages && tool.allowsMultiFile) {
-                            OutlinedButton(
-                                onClick = { rewardedGate.runGatedSelection { pdfGetContentPicker() } },
-                                shape = MaterialTheme.shapes.medium,
-                                modifier = Modifier.testTag("tool_add_pdf_btn"),
+                            Column(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(horizontal = StudioGrid.Space16, vertical = 18.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(8.dp),
                             ) {
-                                Text("+ PDF")
+                                FasynqPlayfulFloatBadge(
+                                    isSelected = selectedUris.isNotEmpty(),
+                                ) {
+                                    FasynqUploadDropzoneVectorIllustration(
+                                        modifier = Modifier
+                                            .width(128.dp)
+                                            .height(74.dp),
+                                        animated = true,
+                                    )
+                                }
+                                Text(
+                                    text = when {
+                                        isHindi && expectsImages -> "यहाँ टैप कर गैलरी से फ़ोटो चुनें"
+                                        isHindi -> "यहाँ टैप कर PDF या फ़ाइल चुनें"
+                                        expectsImages -> "Tap here to pick Photo(s) from Gallery"
+                                        else -> "Tap here to pick PDF / Document"
+                                    },
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.SemiBold,
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    textAlign = TextAlign.Center,
+                                )
+                                Row(
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                ) {
+                                    tool.supportedFormats.take(3).forEach { fmt ->
+                                        Surface(
+                                            shape = CircleShape,
+                                            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.85f),
+                                            border = BorderStroke(
+                                                width = StudioGrid.HairlineBorder,
+                                                color = dropzoneAccent.copy(alpha = 0.35f),
+                                            ),
+                                        ) {
+                                            Text(
+                                                text = fmt,
+                                                style = MaterialTheme.typography.labelSmall,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                            )
+                                        }
+                                    }
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = dropzoneAccent.copy(alpha = 0.12f),
+                                        border = BorderStroke(StudioGrid.HairlineBorder, dropzoneAccent.copy(alpha = 0.35f)),
+                                    ) {
+                                        Text(
+                                            text = "100% On-Device",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = dropzoneAccent,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        )
+                                    }
+                                }
                             }
                         }
-                        if (expectsImages) {
-                            OutlinedButton(
-                                onClick = { rewardedGate.runGatedSelection { launchCameraCapture() } },
+                    }
+
+                    Column(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Button(
+                                onClick = { rewardedGate.runGatedSelection { launchFileSelection() } },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .fasynqBouncyLaunch(targetScale = 0.95f)
+                                    .testTag("tool_pick_file_btn"),
                                 shape = MaterialTheme.shapes.medium,
-                                modifier = Modifier.testTag("tool_camera_btn"),
                             ) {
-                                Icon(Icons.Rounded.CameraAlt, contentDescription = "Camera capture", modifier = Modifier.size(18.dp))
+                                Icon(
+                                    imageVector = if (expectsImages) Icons.Rounded.PhotoLibrary else Icons.Rounded.FolderOpen,
+                                    contentDescription = null,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                                Spacer(Modifier.width(8.dp))
+                                Text(
+                                    when {
+                                        selectedUris.isEmpty() && expectsImages -> "Choose Photo(s)"
+                                        selectedUris.isEmpty() && !tool.allowsMultiFile -> "Select PDF"
+                                        selectedUris.isEmpty() -> "Browse File(s)"
+                                        else -> "Change File(s)"
+                                    },
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                                if (rewardedGate.requiresAd) {
+                                    Spacer(Modifier.width(8.dp))
+                                    RewardedWatchAdPill(
+                                        visible = true,
+                                        isLoading = rewardedGate.isLoadingAd,
+                                        onPrimaryContainer = true,
+                                    )
+                                }
+                            }
+                            if (!expectsImages && tool.allowsMultiFile) {
+                                OutlinedButton(
+                                    onClick = { rewardedGate.runGatedSelection { pdfGetContentPicker() } },
+                                    shape = MaterialTheme.shapes.medium,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("tool_add_pdf_btn"),
+                                ) {
+                                    Text("+ PDF", maxLines = 1, softWrap = false)
+                                }
+                            }
+                            if (expectsImages && tool.allowsMultiFile && selectedUris.isNotEmpty()) {
+                                OutlinedButton(
+                                    onClick = {
+                                        rewardedGate.runGatedSelection {
+                                            com.example.core.SafePickerLaunchers.launch(
+                                                launcher = appendImagePicker,
+                                                input = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                                context = context,
+                                                fallbackErrorMessage = "No image picker available on this device.",
+                                                onError = { errorMessage = it },
+                                                onFallback = { fallbackAppendImageDocPicker.launch(arrayOf("image/*")) },
+                                            )
+                                        }
+                                    },
+                                    shape = MaterialTheme.shapes.medium,
+                                    modifier = Modifier
+                                        .heightIn(min = 48.dp)
+                                        .testTag("tool_add_photo_btn"),
+                                ) {
+                                    Text("+ Photo", maxLines = 1, softWrap = false)
+                                }
+                            }
+                        }
+
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            if (expectsImages) {
+                                OutlinedButton(
+                                    onClick = { rewardedGate.runGatedSelection { launchCameraCapture() } },
+                                    shape = MaterialTheme.shapes.medium,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
+                                        .testTag("tool_camera_btn"),
+                                ) {
+                                    Icon(Icons.Rounded.CameraAlt, contentDescription = "Camera capture", modifier = Modifier.size(18.dp))
+                                    Spacer(Modifier.width(6.dp))
+                                    Text(if (isHindi) "कैमरा" else "Camera", maxLines = 1, softWrap = false)
+                                }
+                            }
+                            OutlinedButton(
+                                onClick = {
+                                    haptics.performButtonPress()
+                                    runInstantDemoSample()
+                                },
+                                enabled = !isProcessing,
+                                shape = MaterialTheme.shapes.medium,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .heightIn(min = 48.dp)
+                                    .testTag("tool_instant_demo_btn"),
+                            ) {
+                                Icon(Icons.Rounded.AutoAwesome, contentDescription = "Instant Demo <0.1s", modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text(if (isHindi) "⚡ डेमो <0.1s" else "⚡ Instant <0.1s", maxLines = 1, softWrap = false)
                             }
                         }
                     }
@@ -1192,6 +1720,8 @@ fun ToolExecutionScreen(
                         LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(
                                 listOf(
+                                    "⚡ Turbo <0.1s" to Triple("MEDIUM", 80, "A4"),
+                                    "✨ Max Pro HD" to Triple("LOW", 98, "A4"),
                                     "Balanced" to Triple("MEDIUM", 78, "A4"),
                                     "Email Small" to Triple("HIGH", 52, "A4"),
                                     "Print HD" to Triple("LOW", 95, "A4"),
@@ -1218,7 +1748,92 @@ fun ToolExecutionScreen(
                         }
                     }
 
-                    when (tool.executionKind) {
+                    if (isExtendedPdf) {
+                        when (tool.id) {
+                            "pdf_split_even_odd" -> {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(selected = extModeOption != "EVEN", onClick = { extModeOption = "ODD" }, label = { Text("Odd Pages (1, 3, 5…)") })
+                                    FilterChip(selected = extModeOption == "EVEN", onClick = { extModeOption = "EVEN" }, label = { Text("Even Pages (2, 4, 6…)") })
+                                }
+                            }
+                            "pdf_mirror_flip" -> {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    FilterChip(selected = extModeOption != "VERTICAL", onClick = { extModeOption = "HORIZONTAL" }, label = { Text("Mirror Horizontal") })
+                                    FilterChip(selected = extModeOption == "VERTICAL", onClick = { extModeOption = "VERTICAL" }, label = { Text("Flip Vertical") })
+                                }
+                            }
+                            "pdf_margins_adder" -> {
+                                Text("Page Margin Padding: $extMarginPts pt", style = MaterialTheme.typography.labelMedium)
+                                Slider(value = extMarginPts.toFloat(), onValueChange = { extMarginPts = it.toInt() }, valueRange = 16f..72f)
+                            }
+                            "pdf_bates_numbering" -> {
+                                OutlinedTextField(
+                                    value = overlayText,
+                                    onValueChange = { overlayText = it },
+                                    label = { Text("Bates Prefix (e.g. EXH, LEGAL, DOC)") },
+                                    singleLine = true,
+                                    modifier = Modifier.fillMaxWidth(),
+                                )
+                            }
+                            "pdf_grid_lined_paper_gen" -> {
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    listOf("RULED" to "Ruled Lines", "GRID" to "Math Grid", "DOT" to "Dot Grid").forEach { (code, label) ->
+                                        FilterChip(selected = extModeOption == code, onClick = { extModeOption = code }, label = { Text(label) })
+                                    }
+                                }
+                                Text("Pages: $extPagesGen A4 Sheets", style = MaterialTheme.typography.labelMedium)
+                                Slider(value = extPagesGen.toFloat(), onValueChange = { extPagesGen = it.toInt().coerceIn(1, 10) }, valueRange = 1f..10f)
+                                OutlinedTextField(value = overlayText, onValueChange = { overlayText = it }, label = { Text("Optional Sheet Header Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            }
+                            "pdf_invoice_receipt_maker" -> {
+                                OutlinedTextField(value = genField1, onValueChange = { genField1 = it }, label = { Text("Seller / Business Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(value = genField2, onValueChange = { genField2 = it }, label = { Text("Client / Customer Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(value = genField3, onValueChange = { genField3 = it }, label = { Text("Item / Service Description") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                    OutlinedTextField(value = genField4, onValueChange = { genField4 = it.filter(Char::isDigit) }, label = { Text("Qty") }, singleLine = true, modifier = Modifier.weight(1f))
+                                    OutlinedTextField(value = genField5, onValueChange = { genField5 = it.filter { c -> c.isDigit() || c == '.' } }, label = { Text("Rate (₹)") }, singleLine = true, modifier = Modifier.weight(1.4f))
+                                    OutlinedTextField(value = genField6, onValueChange = { genField6 = it.filter { c -> c.isDigit() || c == '.' } }, label = { Text("GST %") }, singleLine = true, modifier = Modifier.weight(1f))
+                                }
+                            }
+                            "pdf_certificate_maker" -> {
+                                OutlinedTextField(value = genField1, onValueChange = { genField1 = it }, label = { Text("Recipient Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(value = genField2, onValueChange = { genField2 = it }, label = { Text("Course / Achievement Title") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(value = genField3, onValueChange = { genField3 = it }, label = { Text("Issuing Organization") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(value = genField4, onValueChange = { genField4 = it }, label = { Text("Award Date") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                            }
+                            "pdf_resume_layout_builder" -> {
+                                OutlinedTextField(value = genField1, onValueChange = { genField1 = it }, label = { Text("Full Name") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(value = genField2, onValueChange = { genField2 = it }, label = { Text("Target Job Role") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(value = genField3, onValueChange = { genField3 = it }, label = { Text("Email · Phone · City") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(value = genField4, onValueChange = { genField4 = it }, label = { Text("Core Skills (comma separated)") }, modifier = Modifier.fillMaxWidth())
+                                OutlinedTextField(value = genField5, onValueChange = { genField5 = it }, label = { Text("Professional Summary") }, minLines = 2, modifier = Modifier.fillMaxWidth())
+                            }
+                            else -> {
+                                Text("Ready to run locally on-device with zero uploads.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    } else if (isExpandedPdf) {
+                        if (isNoInputPdfGen) {
+                            OutlinedTextField(
+                                value = overlayText,
+                                onValueChange = { overlayText = it },
+                                label = { Text("Optional Sheet / Header Title") },
+                                singleLine = true,
+                                modifier = Modifier.fillMaxWidth(),
+                            )
+                            Text(
+                                text = "Generates a crisp printable A4 PDF template 100% locally on-device.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        } else {
+                            Text(
+                                text = "Applies real on-device PDF transformation across all pages with live preview.",
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    } else when (tool.executionKind) {
                         ToolExecutionKind.IMAGE_TO_PDF -> {
                             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                 listOf("A4", "LETTER", "FIT").forEach { size ->
@@ -1409,8 +2024,13 @@ fun ToolExecutionScreen(
                                 tool.id in setOf("add_image", "replace_pdf_image") -> {
                                     OutlinedButton(
                                         onClick = {
-                                            overlayImagePicker.launch(
-                                                PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                            com.example.core.SafePickerLaunchers.launch(
+                                                launcher = overlayImagePicker,
+                                                input = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+                                                context = context,
+                                                fallbackErrorMessage = "No image picker available on this device.",
+                                                onError = { errorMessage = it },
+                                                onFallback = { fallbackOverlayImageDocPicker.launch(arrayOf("image/*")) },
                                             )
                                         },
                                         modifier = Modifier
@@ -1612,12 +2232,12 @@ fun ToolExecutionScreen(
                                 OutlinedTextField(
                                     value = aiCustomPrompt,
                                     onValueChange = { aiCustomPrompt = it },
-                                    label = { Text("Focus Keyword or Question (Optional · Runs On-Device)") },
+                                    label = { Text("Focus Keyword or Instruction (Optional · Gemini AI)") },
                                     modifier = Modifier.fillMaxWidth(),
                                 )
                             } else {
                                 Text(
-                                    "Select a PDF above, then ask questions below. All analysis runs 100% on-device with zero uploads.",
+                                    "Select a PDF above, then ask questions below using Firebase AI Logic (with offline fallback).",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -1645,16 +2265,111 @@ fun ToolExecutionScreen(
                                     }
                                 }
                                 "image_editor" -> {
-                                    Text("Brightness: ${(brightness * 100).toInt()}%", style = MaterialTheme.typography.labelSmall)
-                                    Slider(value = brightness, onValueChange = { brightness = it }, valueRange = -0.5f..0.5f)
+                                    Text(
+                                        text = stringResource(R.string.editor_filter_label),
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        items(PhotoFilterPreset.entries, key = { it.name }) { preset ->
+                                            FilterChip(
+                                                selected = photoFilter == preset,
+                                                onClick = { photoFilter = preset },
+                                                label = { Text(preset.label) },
+                                                colors = FilterChipDefaults.filterChipColors(
+                                                    selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
+                                                    selectedLabelColor = MaterialTheme.colorScheme.primary,
+                                                ),
+                                                modifier = Modifier.testTag("editor_filter_${preset.name.lowercase()}"),
+                                            )
+                                        }
+                                    }
+                                    val brightnessPct = (brightness * 100f).roundToInt()
+                                    Text(
+                                        text = "Brightness: ${if (brightnessPct > 0) "+$brightnessPct%" else "$brightnessPct%"}",
+                                        style = MaterialTheme.typography.labelSmall,
+                                    )
+                                    Slider(
+                                        value = brightness,
+                                        onValueChange = { brightness = it },
+                                        valueRange = -0.5f..0.5f,
+                                        modifier = Modifier.testTag("editor_brightness_slider"),
+                                    )
                                     Text("Contrast: ${String.format(Locale.US, "%.1f", contrast)}x", style = MaterialTheme.typography.labelSmall)
-                                    Slider(value = contrast, onValueChange = { contrast = it }, valueRange = 0.5f..1.8f)
+                                    Slider(
+                                        value = contrast,
+                                        onValueChange = { contrast = it },
+                                        valueRange = 0.5f..1.8f,
+                                        modifier = Modifier.testTag("editor_contrast_slider"),
+                                    )
                                     Text("Saturation: ${String.format(Locale.US, "%.1f", saturation)}x", style = MaterialTheme.typography.labelSmall)
-                                    Slider(value = saturation, onValueChange = { saturation = it }, valueRange = 0f..2f)
+                                    Slider(
+                                        value = saturation,
+                                        onValueChange = { saturation = it },
+                                        valueRange = 0f..2f,
+                                        modifier = Modifier.testTag("editor_saturation_slider"),
+                                    )
+                                    val hasEdits = PhotoFilterEngine.hasAdjustments(photoFilter, brightness, contrast, saturation) ||
+                                        rotationDegrees != 0 ||
+                                        flipH
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                                         FilterChip(selected = rotationDegrees == 90, onClick = { rotationDegrees = if (rotationDegrees == 90) 0 else 90 }, label = { Text("Rotate 90°") })
                                         FilterChip(selected = flipH, onClick = { flipH = !flipH }, label = { Text("Flip H") })
+                                        if (hasEdits) {
+                                            FilterChip(
+                                                selected = false,
+                                                onClick = {
+                                                    photoFilter = PhotoFilterPreset.ORIGINAL
+                                                    brightness = 0f
+                                                    contrast = 1f
+                                                    saturation = 1f
+                                                    rotationDegrees = 0
+                                                    flipH = false
+                                                },
+                                                label = { Text(stringResource(R.string.compressor_reset_effects)) },
+                                                modifier = Modifier.testTag("editor_reset_effects_btn"),
+                                            )
+                                        }
                                     }
+                                }
+                                "photo_name_date_stamper" -> {
+                                    OutlinedTextField(
+                                        value = dopCandidateName,
+                                        onValueChange = {
+                                            dopCandidateName = it
+                                            overlayText = "${it.trim()}|${dopDateText.trim()}"
+                                        },
+                                        label = { Text("Candidate Full Name (Printed on White Slate)") },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                    OutlinedTextField(
+                                        value = dopDateText,
+                                        onValueChange = {
+                                            dopDateText = it
+                                            overlayText = "${dopCandidateName.trim()}|${it.trim()}"
+                                        },
+                                        label = { Text("Date of Photograph (DOP · DD/MM/YYYY)") },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                    LaunchedEffect(dopCandidateName, dopDateText) {
+                                        overlayText = "${dopCandidateName.trim()}|${dopDateText.trim()}"
+                                    }
+                                }
+                                "id_card_a4_combiner" -> {
+                                    OutlinedTextField(
+                                        value = overlayText,
+                                        onValueChange = { overlayText = it },
+                                        label = { Text("A4 Sheet Header Title (e.g., Aadhaar / PAN Verification)") },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                    Text(
+                                        text = "Pick 1 or 2 photos above (Front & Back of ID Card) to align them onto a 1-page A4 sheet.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
                                 }
                                 "add_text_to_image", "image_watermark" -> {
                                     OutlinedTextField(
@@ -1683,6 +2398,113 @@ fun ToolExecutionScreen(
                                         Slider(value = customQuality.toFloat(), onValueChange = { customQuality = it.toInt() }, valueRange = 25f..95f)
                                     }
                                 }
+                                "image_metadata_viewer" -> {
+                                    Text(
+                                        text = "Inspects resolution, file size, MIME type, color config, and alpha channel locally with live preview.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                "image_collage_maker" -> {
+                                    Text(
+                                        text = "Select 1 to 4 photos above to arrange them into a crisp 1200×1200 studio grid collage.",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                                "image_blur_pixelate" -> {
+                                    Text("Mosaic Block Intensity: $extStrengthPct%", style = MaterialTheme.typography.labelMedium)
+                                    Slider(value = extStrengthPct.toFloat(), onValueChange = { extStrengthPct = it.toInt() }, valueRange = 15f..100f)
+                                }
+                                "image_circle_avatar_crop" -> {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        FilterChip(selected = extModeOption != "NO_RING", onClick = { extModeOption = "RING" }, label = { Text("Teal Border Ring ON") })
+                                        FilterChip(selected = extModeOption == "NO_RING", onClick = { extModeOption = "NO_RING" }, label = { Text("Borderless PNG") })
+                                    }
+                                }
+                                "image_rounded_corner_frame", "image_vignette_enhancer" -> {
+                                    Text(
+                                        text = if (tool.id == "image_rounded_corner_frame") "Corner Radius: $extStrengthPct%" else "Vignette Intensity: $extStrengthPct%",
+                                        style = MaterialTheme.typography.labelMedium,
+                                    )
+                                    Slider(value = extStrengthPct.toFloat(), onValueChange = { extStrengthPct = it.toInt() }, valueRange = 15f..100f)
+                                }
+                                "image_polaroid_frame" -> {
+                                    OutlinedTextField(
+                                        value = overlayText,
+                                        onValueChange = { overlayText = it },
+                                        label = { Text("Polaroid Bottom Caption") },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
+                                "image_aspect_padding" -> {
+                                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        items(listOf("1:1", "4:5", "16:9", "9:16")) { ratio ->
+                                            FilterChip(selected = cropAspect == ratio, onClick = { cropAspect = ratio }, label = { Text(ratio) })
+                                        }
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        FilterChip(selected = extModeOption != "SOLID", onClick = { extModeOption = "BLUR" }, label = { Text("Blurred Fill") })
+                                        FilterChip(selected = extModeOption == "SOLID", onClick = { extModeOption = "SOLID" }, label = { Text("Clean White Pad") })
+                                    }
+                                }
+                                "image_flip_rotate_studio" -> {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        listOf(0, 90, 180, 270).forEach { deg ->
+                                            FilterChip(selected = rotationDegrees == deg, onClick = { rotationDegrees = deg }, label = { Text("${deg}°") })
+                                        }
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        FilterChip(selected = flipH, onClick = { flipH = !flipH }, label = { Text("Flip Horizontal") })
+                                        FilterChip(selected = extFlipV, onClick = { extFlipV = !extFlipV }, label = { Text("Flip Vertical") })
+                                    }
+                                }
+                                "image_grayscale_sepia" -> {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        listOf("BW" to "Black & White", "SEPIA" to "Vintage Sepia", "NEGATIVE" to "Negative").forEach { (code, label) ->
+                                            FilterChip(selected = extModeOption == code, onClick = { extModeOption = code }, label = { Text(label) })
+                                        }
+                                    }
+                                }
+                                "image_split_tiles_grid" -> {
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        FilterChip(selected = extModeOption != "3X1", onClick = { extModeOption = "2X2" }, label = { Text("2×2 Grid Sheet") })
+                                        FilterChip(selected = extModeOption == "3X1", onClick = { extModeOption = "3X1" }, label = { Text("3×1 Panorama Split") })
+                                    }
+                                }
+                                "image_meme_captioner" -> {
+                                    OutlinedTextField(value = genField1, onValueChange = { genField1 = it }, label = { Text("Top Meme Caption") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                    OutlinedTextField(value = genField2, onValueChange = { genField2 = it }, label = { Text("Bottom Meme Caption") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                                }
+                                "img_warmth_gold_tone",
+                                "img_cool_arctic_tint",
+                                "img_sharpen_crisp_boost",
+                                "img_soft_pastel_fade",
+                                "img_fade_matte_film",
+                                "img_high_key_bright",
+                                "img_low_key_moody",
+                                "img_solarize_art_fx",
+                                "img_posterize_layers",
+                                "img_emboss_relief_fx",
+                                "img_edge_sketch_pencil",
+                                -> {
+                                    Text("Effect Intensity: $extStrengthPct%", style = MaterialTheme.typography.labelMedium)
+                                    Slider(
+                                        value = extStrengthPct.toFloat(),
+                                        onValueChange = { extStrengthPct = it.toInt() },
+                                        valueRange = 10f..100f,
+                                    )
+                                }
+                                "img_watermark_tile_repeat" -> {
+                                    OutlinedTextField(
+                                        value = overlayText,
+                                        onValueChange = { overlayText = it },
+                                        label = { Text("Tiled Watermark Text (e.g. © Minesaf.in)") },
+                                        singleLine = true,
+                                        modifier = Modifier.fillMaxWidth(),
+                                    )
+                                }
                                 else -> {
                                     Text("Ready to inspect/process locally on-device.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                                 }
@@ -1705,6 +2527,7 @@ fun ToolExecutionScreen(
                             modifier = Modifier
                                 .fillMaxWidth()
                                 .height(52.dp)
+                                .fasynqBouncyLaunch(targetScale = 0.96f, enabled = !isProcessing)
                                 .testTag("tool_execute_btn"),
                             shape = MaterialTheme.shapes.medium,
                         ) {
@@ -1780,36 +2603,72 @@ fun ToolExecutionScreen(
                 }
             }
 
-            // Step 5: Processing Progress Indicator + Cancel
+            // Step 5: Cute 60fps Orbiting Processing Indicator + Cancel
             if (isProcessing) {
                 Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = MaterialTheme.shapes.large,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .fasynqCardEntrance(delayMillis = 0),
+                    shape = StudioGrid.ShapeBentoHero,
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.45f)),
                 ) {
                     Column(
                         modifier = Modifier.padding(16.dp),
-                        verticalArrangement = Arrangement.spacedBy(10.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
                         Row(
                             modifier = Modifier.fillMaxWidth(),
                             horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(statusText.ifBlank { "Processing…" }, style = MaterialTheme.typography.titleSmall)
+                            Row(
+                                modifier = Modifier.weight(1f),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                FasynqCuteProcessingOrbit(
+                                    primaryColor = MaterialTheme.colorScheme.primary,
+                                    secondaryColor = MaterialTheme.colorScheme.secondary,
+                                    size = 44.dp,
+                                )
+                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                    Crossfade(
+                                        targetState = statusText.ifBlank { "Working magic on your file…" },
+                                        animationSpec = tween(durationMillis = 180),
+                                        label = "processing_stage_crossfade",
+                                    ) { currentStage ->
+                                        Text(
+                                            text = currentStage,
+                                            style = MaterialTheme.typography.titleSmall,
+                                            fontWeight = FontWeight.SemiBold,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                        )
+                                    }
+                                    Text(
+                                        text = "${(progress.coerceIn(0.05f, 1f) * 100).toInt()}% • On-Device Engine",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    )
+                                }
+                            }
                             TextButton(
                                 onClick = {
                                     activeJob?.cancel()
                                     isProcessing = false
                                 },
+                                modifier = Modifier.heightIn(min = 48.dp),
                             ) {
-                                Text("Cancel")
+                                Text("Cancel", maxLines = 1, softWrap = false)
                             }
                         }
                         LinearProgressIndicator(
                             progress = { progress.coerceIn(0.05f, 1f) },
-                            modifier = Modifier.fillMaxWidth(),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(6.dp)
+                                .clip(CircleShape),
                         )
                     }
                 }
@@ -1830,8 +2689,9 @@ fun ToolExecutionScreen(
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .fasynqCardEntrance(delayMillis = 0)
                         .testTag("tool_result_card"),
-                    shape = MaterialTheme.shapes.large,
+                    shape = StudioGrid.ShapeBentoHero,
                     color = MaterialTheme.colorScheme.surface,
                     border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.5f)),
                 ) {
@@ -1839,12 +2699,69 @@ fun ToolExecutionScreen(
                         modifier = Modifier.padding(16.dp),
                         verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
+                        var inspectedFullPreviewBitmap by remember(resultPreviews) { mutableStateOf<Bitmap?>(null) }
+                        if (inspectedFullPreviewBitmap != null) {
+                            com.example.ui.components.FullScreenImagePreviewModal(
+                                title = "${tool.name} · Full Preview",
+                                primaryBitmap = inspectedFullPreviewBitmap!!,
+                                primaryLabel = "Processed Output",
+                                subtitleMeta = resultSummary.ifBlank { "${inspectedFullPreviewBitmap!!.width} × ${inspectedFullPreviewBitmap!!.height} px" },
+                                onDismiss = { inspectedFullPreviewBitmap = null },
+                            )
+                        }
+
                         Row(
+                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Icon(Icons.Rounded.CheckCircle, null, tint = MaterialTheme.colorScheme.tertiary)
-                            Text("Result Ready", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                            @OptIn(ExperimentalLayoutApi::class)
+                            FlowRow(
+                                modifier = Modifier.weight(1f),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                FasynqConfettiBurstCheck(
+                                    size = 32.dp,
+                                    accentColor = MaterialTheme.colorScheme.primary,
+                                    secondaryColor = MaterialTheme.colorScheme.secondary,
+                                )
+                                Text(
+                                    text = "Result Ready",
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    modifier = Modifier.align(Alignment.CenterVertically),
+                                )
+                                if (lastExecutionMs > 0) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = MaterialTheme.colorScheme.primaryContainer,
+                                        modifier = Modifier.align(Alignment.CenterVertically),
+                                    ) {
+                                        Text(
+                                            text = if (lastExecutionMs < 100) "⚡ ${lastExecutionMs}ms (<0.1s)" else "⚡ ${lastExecutionMs}ms",
+                                            style = MaterialTheme.typography.labelSmall,
+                                            fontWeight = FontWeight.Bold,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                        )
+                                    }
+                                }
+                            }
+                            if (resultPreviews.isNotEmpty()) {
+                                com.example.ui.components.FullPreviewActionPill(
+                                    onClick = {
+                                        val idx = readerCurrentPage.coerceIn(0, resultPreviews.lastIndex)
+                                        inspectedFullPreviewBitmap = resultPreviews[idx]
+                                    },
+                                    label = "Full Preview",
+                                    testTag = "tool_result_full_preview_btn",
+                                )
+                            }
                         }
 
                         if (resultSummary.isNotBlank()) {
@@ -1911,7 +2828,8 @@ fun ToolExecutionScreen(
                                                     modifier = Modifier
                                                         .weight(1f)
                                                         .heightIn(min = 180.dp, max = 320.dp)
-                                                        .clip(StudioGrid.ShapeSm),
+                                                        .clip(StudioGrid.ShapeSm)
+                                                        .clickable { inspectedFullPreviewBitmap = bmp },
                                                 )
                                             }
                                             if (spread.size == 1) Spacer(Modifier.weight(1f))
@@ -1927,6 +2845,7 @@ fun ToolExecutionScreen(
                                             .fillMaxWidth()
                                             .heightIn(min = 240.dp, max = 420.dp)
                                             .clip(StudioGrid.ShapeMd)
+                                            .clickable { inspectedFullPreviewBitmap = resultPreviews[idx] }
                                             .graphicsLayer(scaleX = readerZoom, scaleY = readerZoom),
                                     )
                                     Row(
@@ -1958,6 +2877,7 @@ fun ToolExecutionScreen(
                                             modifier = Modifier
                                                 .fillMaxWidth()
                                                 .clip(StudioGrid.ShapeSm)
+                                                .clickable { inspectedFullPreviewBitmap = bmp }
                                                 .graphicsLayer(scaleX = readerZoom, scaleY = readerZoom),
                                         )
                                     }
@@ -1967,14 +2887,43 @@ fun ToolExecutionScreen(
                                     items(resultPreviews) { bmp ->
                                         Surface(
                                             shape = StudioGrid.ShapeMd,
-                                            border = StudioGlass.cardBorder(),
-                                            modifier = Modifier.height(170.dp),
+                                            border = StudioGlass.cardBorder(highlighted = true),
+                                            modifier = Modifier
+                                                .height(176.dp)
+                                                .clickable { inspectedFullPreviewBitmap = bmp },
                                         ) {
-                                            Image(
-                                                bitmap = bmp.asImageBitmap(),
-                                                contentDescription = "Output preview",
-                                                contentScale = ContentScale.Fit,
-                                            )
+                                            Box {
+                                                Image(
+                                                    bitmap = bmp.asImageBitmap(),
+                                                    contentDescription = "Output preview (tap for full preview)",
+                                                    contentScale = ContentScale.Fit,
+                                                )
+                                                Surface(
+                                                    shape = CircleShape,
+                                                    color = Color.Black.copy(alpha = 0.65f),
+                                                    modifier = Modifier
+                                                        .align(Alignment.BottomEnd)
+                                                        .padding(6.dp),
+                                                ) {
+                                                    Row(
+                                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                                        verticalAlignment = Alignment.CenterVertically,
+                                                        horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                                    ) {
+                                                        Icon(
+                                                            imageVector = Icons.Rounded.Fullscreen,
+                                                            contentDescription = null,
+                                                            tint = Color.White,
+                                                            modifier = Modifier.size(13.dp),
+                                                        )
+                                                        Text(
+                                                            text = "Zoom",
+                                                            style = MaterialTheme.typography.labelSmall,
+                                                            color = Color.White,
+                                                        )
+                                                    }
+                                                }
+                                            }
                                         }
                                     }
                                 }
@@ -2002,20 +2951,26 @@ fun ToolExecutionScreen(
                                         cm.setPrimaryClip(ClipData.newPlainText("Fasynq Result", resultTextOutput))
                                         successBanner = "Copied text to clipboard."
                                     },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp),
                                 ) {
                                     Icon(Icons.Rounded.ContentCopy, null, Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text("Copy")
+                                    Text("Copy", maxLines = 1, softWrap = false)
                                 }
                                 OutlinedButton(
                                     onClick = {
                                         haptics.performButtonPress()
                                         toggleReadAloud(resultTextOutput)
                                     },
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp),
                                 ) {
                                     Icon(if (isSpeaking) Icons.Rounded.Stop else Icons.Rounded.RecordVoiceOver, null, Modifier.size(16.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text(if (isSpeaking) "Stop Audio" else "Read Aloud")
+                                    Text(if (isSpeaking) "Stop Audio" else "Read Aloud", maxLines = 1, softWrap = false)
                                 }
                             }
                         }
@@ -2071,21 +3026,27 @@ fun ToolExecutionScreen(
                                         }
                                     },
                                     modifier = Modifier
-                                        .weight(1.1f)
-                                        .height(StudioGrid.PrimaryButtonHeight)
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp)
                                         .testTag("tool_save_btn"),
-                                    shape = StudioGrid.ShapeSm,
+                                    shape = RoundedCornerShape(14.dp),
                                 ) {
                                     Icon(Icons.Rounded.Download, null, Modifier.size(18.dp))
                                     Spacer(Modifier.width(6.dp))
-                                    Text(if (allOutputs.size > 1) "Save All (${allOutputs.size})" else "Save")
+                                    Text(
+                                        text = if (allOutputs.size > 1) "Save All (${allOutputs.size})" else "Save",
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
                                 }
                                 EasyShareActionButton(
                                     onClick = {
                                         haptics.performButtonPress()
                                         showEasyShareSheet = true
                                     },
-                                    modifier = Modifier.weight(1f),
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .heightIn(min = 48.dp),
                                     testTag = "tool_easy_share_btn",
                                 )
                             }
@@ -2112,7 +3073,7 @@ fun ToolExecutionScreen(
                             if (resultMime == "application/pdf") {
                                 listOf(
                                     NextChainAction("compress_pdf", "Compress PDF", "Shrink file size", Icons.Rounded.Compress),
-                                    NextChainAction("protect_pdf", "Protect PDF", "Add password", Icons.Rounded.Lock),
+                                    NextChainAction("password_protect_pdf", "Protect PDF", "Add password", Icons.Rounded.Lock),
                                     NextChainAction("split_pdf", "Split PDF", "Extract pages", Icons.Rounded.Layers),
                                     NextChainAction("add_watermark", "Watermark", "Brand pages", Icons.Rounded.WaterDrop),
                                 ).filter { it.toolId != tool.id }

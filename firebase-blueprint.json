@@ -226,6 +226,203 @@
         "createdAt": { "type": "string", "format": "date-time" }
       },
       "required": ["userId", "category", "subject", "message", "appVersion", "status", "createdAt"]
+    },
+    "StoreCategory": {
+      "title": "StoreCategory",
+      "description": "Admin-managed shopping categories for the Fasynq Store.",
+      "type": "object",
+      "properties": {
+        "categoryId": { "type": "string" },
+        "name": { "type": "string" },
+        "slug": { "type": "string" },
+        "iconKey": { "type": "string" },
+        "sortOrder": { "type": "number" },
+        "active": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["categoryId", "name", "active", "updatedAt"]
+    },
+    "StoreItem": {
+      "title": "StoreItem",
+      "description": "Shopping affiliate product, E-book, or Course listing in the Fasynq Store.",
+      "type": "object",
+      "properties": {
+        "itemId": { "type": "string" },
+        "itemType": { "type": "string", "enum": ["SHOPPING", "EBOOK", "COURSE"] },
+        "title": { "type": "string" },
+        "category": { "type": "string" },
+        "description": { "type": "string" },
+        "keywords": { "type": "array", "items": { "type": "string" } },
+        "thumbnailUrl": { "type": "string" },
+        "priceInr": { "type": "number" },
+        "mrpInr": { "type": "number" },
+        "discountPercent": { "type": "integer", "minimum": 0, "maximum": 99 },
+        "isFree": { "type": "boolean" },
+        "active": { "type": "boolean" },
+        "featured": { "type": "boolean" },
+        "clickCount": { "type": "number" },
+        "detailViewCount": { "type": "number" },
+        "buttonClickCount": { "type": "number" },
+        "redirectCount": { "type": "number" },
+        "marketRating": { "type": "number" },
+        "ebookReaderType": { "type": "string", "enum": ["RICH_TEXT", "IN_APP_PDF", "PDF_IN_APP"] },
+        "pdfChunkCount": { "type": "number" },
+        "pdfFileName": { "type": "string" },
+        "pdfSizeBytes": { "type": "number" },
+        "pageCount": { "type": "integer" },
+        "audioUrl": { "type": "string" },
+        "audioChunkCount": { "type": "number" },
+        "audioFileName": { "type": "string" },
+        "audioSizeBytes": { "type": "number" },
+        "audioMimeType": { "type": "string" },
+        "enableReadAloud": { "type": "boolean" },
+        "protectScreenshots": { "type": "boolean" },
+        "externalButtons": { "type": "array", "items": { "type": "object" } },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["itemId", "itemType", "title", "priceInr", "active", "updatedAt"]
+    },
+    "StoreReview": {
+      "title": "StoreReview",
+      "description": "Verified purchaser star rating (1-5) and comment for an E-book or Course.",
+      "type": "object",
+      "properties": {
+        "reviewId": { "type": "string" },
+        "itemId": { "type": "string" },
+        "itemType": { "type": "string", "enum": ["EBOOK", "COURSE"] },
+        "itemTitle": { "type": "string" },
+        "userId": { "type": "string" },
+        "fsqId": { "type": "string" },
+        "userName": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "rating": { "type": "integer", "minimum": 1, "maximum": 5 },
+        "comment": { "type": "string" },
+        "likeCount": { "type": "integer", "minimum": 0 },
+        "likedByUids": { "type": "array", "items": { "type": "string" } },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reviewId", "itemId", "itemType", "userId", "userName", "rating", "comment", "createdAt", "updatedAt"]
+    },
+    "StoreComment": {
+      "title": "StoreComment",
+      "description": "User comments on Shopping products with Admin pin/unpin, bulk delete, and per-user comment blocking.",
+      "type": "object",
+      "properties": {
+        "commentId": { "type": "string" },
+        "itemId": { "type": "string" },
+        "itemTitle": { "type": "string" },
+        "userId": { "type": "string" },
+        "fsqId": { "type": "string" },
+        "userName": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "comment": { "type": "string" },
+        "isPinned": { "type": "boolean" },
+        "pinnedAtMs": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["commentId", "itemId", "userId", "userName", "comment", "isPinned", "createdAt", "updatedAt"]
+    },
+    "StoreFileChunk": {
+      "title": "StoreFileChunk",
+      "description": "Chunked base64 file storage under /store_items/{itemId}/fileChunks/{chunkId} supporting 3–6 MB+ E-book PDFs.",
+      "type": "object",
+      "properties": {
+        "chunkIndex": { "type": "number" },
+        "totalChunks": { "type": "number" },
+        "data": { "type": "string" },
+        "mimeType": { "type": "string" },
+        "fileName": { "type": "string" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["chunkIndex", "data", "updatedAt"]
+    },
+    "StorePromo": {
+      "title": "StorePromo",
+      "description": "Admin-managed Store & Subscription promo codes supporting Flat/Percent discounts, occasion/festival themes, min cart value, single/multi-user limits, and expiry.",
+      "type": "object",
+      "properties": {
+        "promoId": { "type": "string" },
+        "code": { "type": "string" },
+        "label": { "type": "string" },
+        "discountType": { "type": "string", "enum": ["FLAT", "PERCENT"] },
+        "discountValue": { "type": "number" },
+        "minCartInr": { "type": "number" },
+        "scope": { "type": "string", "enum": ["ALL", "EBOOK", "COURSE", "SUBSCRIPTION"] },
+        "occasionTheme": { "type": "string" },
+        "targetUserId": { "type": "string" },
+        "targetFsqId": { "type": "string" },
+        "targetEmail": { "type": "string" },
+        "maxTotalUses": { "type": "number" },
+        "maxUsesPerUser": { "type": "number" },
+        "usedCount": { "type": "number" },
+        "expiresAtMs": { "type": "number" },
+        "active": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["promoId", "code", "discountType", "discountValue", "active", "updatedAt"]
+    },
+    "StoreOrder": {
+      "title": "StoreOrder",
+      "description": "Multi-item or single-item Store checkout order with Razorpay verification and unlock state.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string" },
+        "userId": { "type": "string" },
+        "fsqId": { "type": "string" },
+        "userName": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "itemIds": { "type": "array", "items": { "type": "string" } },
+        "subtotalInr": { "type": "number" },
+        "promoCode": { "type": "string" },
+        "discountInr": { "type": "number" },
+        "finalPaidInr": { "type": "number" },
+        "paymentMode": { "type": "string", "enum": ["TEST", "LIVE", "FREE"] },
+        "razorpayPaymentId": { "type": "string" },
+        "status": { "type": "string", "enum": ["PENDING", "PAID_UNLOCKED", "CANCELLED", "FAILED", "REFUNDED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["orderId", "userId", "itemIds", "subtotalInr", "finalPaidInr", "status", "createdAt", "updatedAt"]
+    },
+    "StoreLibraryItem": {
+      "title": "StoreLibraryItem",
+      "description": "Permanent per-user unlocked E-book or Course ownership record and reading progress.",
+      "type": "object",
+      "properties": {
+        "itemId": { "type": "string" },
+        "itemType": { "type": "string", "enum": ["EBOOK", "COURSE"] },
+        "title": { "type": "string" },
+        "orderId": { "type": "string" },
+        "unlockedBy": { "type": "string", "enum": ["PAYMENT", "FREE", "ADMIN"] },
+        "lastReadPage": { "type": "number" },
+        "lastReadProgress": { "type": "number" },
+        "unlockedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["itemId", "itemType", "unlockedBy", "unlockedAt", "updatedAt"]
+    },
+    "StoreIssueReport": {
+      "title": "StoreIssueReport",
+      "description": "User-submitted unlock/download/order issue report visible in the Admin Panel with manual unlock resolution.",
+      "type": "object",
+      "properties": {
+        "reportId": { "type": "string" },
+        "userId": { "type": "string" },
+        "fsqId": { "type": "string" },
+        "userEmail": { "type": "string" },
+        "orderId": { "type": "string" },
+        "paymentId": { "type": "string" },
+        "orderType": { "type": "string", "enum": ["STORE", "SUBSCRIPTION"] },
+        "issueMessage": { "type": "string" },
+        "status": { "type": "string", "enum": ["OPEN", "RESOLVED", "CLOSED"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["reportId", "userId", "orderId", "orderType", "issueMessage", "status", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -240,6 +437,14 @@
     "/users/{userId}/supportTickets/{ticketId}": {
       "schema": { "$ref": "#/entities/SupportTicket" },
       "description": "Owner-isolated support and feedback submissions"
+    },
+    "/users/{userId}/storeLibrary/{itemId}": {
+      "schema": { "$ref": "#/entities/StoreLibraryItem" },
+      "description": "Owner-isolated permanent unlocked E-books & Courses with reader bookmark progress"
+    },
+    "/users/{userId}/storeBehavior/{docId}": {
+      "schema": { "type": "object" },
+      "description": "Owner-isolated click, search keyword, and price affinity profile for Store recommendations"
     },
     "/referralCodes/{code}": {
       "schema": { "$ref": "#/entities/ReferralCode" },
@@ -263,11 +468,47 @@
     },
     "/app_config/{configId}": {
       "schema": { "$ref": "#/entities/AppBillingConfig" },
-      "description": "Live subscription plans, GST/fee settings, Razorpay public config, and referral rules"
+      "description": "Live subscription plans, GST/fee settings, Razorpay public config, Store/Subscription master switches, and referral rules"
     },
     "/app_pages/{pageId}": {
       "schema": { "$ref": "#/entities/AppLegalPage" },
       "description": "Live editable legal and info pages synced to Android app"
+    },
+    "/store_categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/StoreCategory" },
+      "description": "Admin-managed Shopping categories synced in real time"
+    },
+    "/store_items/{itemId}": {
+      "schema": { "$ref": "#/entities/StoreItem" },
+      "description": "Shopping affiliate products, E-books, and Courses catalog synced in real time"
+    },
+    "/store_items/{itemId}/fileChunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/StoreFileChunk" },
+      "description": "Chunked PDF binary segments for large 15–25 MB+ E-books (Admin-write, authenticated-read)"
+    },
+    "/store_items/{itemId}/audioChunks/{chunkId}": {
+      "schema": { "$ref": "#/entities/StoreFileChunk" },
+      "description": "Chunked optional audio file segments (MP3/M4A/WAV/OGG) for E-book Read & Listen (Admin-write, authenticated-read)"
+    },
+    "/store_promos/{promoId}": {
+      "schema": { "$ref": "#/entities/StorePromo" },
+      "description": "Store promo codes and per-user redemption tracking"
+    },
+    "/store_orders/{orderId}": {
+      "schema": { "$ref": "#/entities/StoreOrder" },
+      "description": "User Store checkout orders and Razorpay payment receipts"
+    },
+    "/store_issue_reports/{reportId}": {
+      "schema": { "$ref": "#/entities/StoreIssueReport" },
+      "description": "User-submitted Store/Subscription unlock issue reports for Admin manual resolution"
+    },
+    "/store_reviews/{reviewId}": {
+      "schema": { "$ref": "#/entities/StoreReview" },
+      "description": "Verified purchaser star ratings, review comments, and likes for E-books and Courses"
+    },
+    "/store_comments/{commentId}": {
+      "schema": { "$ref": "#/entities/StoreComment" },
+      "description": "User comments on Shopping products with Admin pin/unpin and user comment moderation"
     }
   }
 }

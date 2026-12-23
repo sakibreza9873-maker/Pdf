@@ -19,7 +19,11 @@ import android.net.Uri
 import android.os.Build
 import android.os.ParcelFileDescriptor
 import com.example.core.RuntimeSafetyGuard
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import java.io.ByteArrayOutputStream
 import java.io.File
@@ -96,8 +100,13 @@ object PdfProcessingEngine {
         }
     }
 
-    fun cleanupStaleToolTempFiles(context: Context, keepFiles: Set<String> = emptySet()) {
+    fun cleanupStaleToolTempFiles(
+        context: Context,
+        keepFiles: Set<String> = emptySet(),
+        minAgeMs: Long = 15L * 60_000L,
+    ) {
         runCatching {
+            val now = System.currentTimeMillis()
             val dir = FileExportHelper.getTempDir(context)
             dir.listFiles()?.forEach { f ->
                 val isToolTemp = f.name.startsWith("input_") ||
@@ -108,7 +117,8 @@ object PdfProcessingEngine {
                     f.name.startsWith("ocr_cam_") ||
                     f.name.startsWith("page_") ||
                     f.name.startsWith("scan_cam_")
-                if (isToolTemp && f.absolutePath !in keepFiles) {
+                val isOldEnough = (now - f.lastModified()) >= minAgeMs
+                if (isToolTemp && isOldEnough && f.absolutePath !in keepFiles) {
                     f.delete()
                 }
             }
@@ -419,21 +429,97 @@ object PdfProcessingEngine {
         )
     }
 
+    /**
+     * Extracts clean readable text from a PDF file using the embedded text/ToUnicode layer
+     * first, and automatically falls back to on-device ML Kit OCR if the PDF contains
+     * scanned images, vector outlines, or non-standard glyph encodings.
+     */
+    suspend fun extractReadableTextWithOcrFallback(
+        context: Context,
+        pdfFile: File,
+        maxOcrPages: Int = 12,
+        onProgress: (Float, String) -> Unit = { _, _ -> },
+    ): Pair<String, Boolean> = withContext(Dispatchers.IO) {
+        val rawBytes = runCatching { pdfFile.readBytes() }.getOrDefault(ByteArray(0))
+        val decoded = PdfTextAndFormatCodec.extractTextFromPdfBytes(rawBytes)
+        if (decoded.isNotBlank() && PdfTextAndFormatCodec.isReadableExtractedText(decoded)) {
+            return@withContext decoded to false
+        }
+        onProgress(0.45f, "Scanning pages with on-device OCR…")
+        val ocrText = extractPdfTextViaMlKitOcr(context, pdfFile, maxPages = maxOcrPages, onProgress = onProgress)
+        if (ocrText.isNotBlank()) ocrText to true else "" to false
+    }
+
+    suspend fun extractPdfTextViaMlKitOcr(
+        context: Context,
+        pdfFile: File,
+        maxPages: Int = 12,
+        onProgress: (Float, String) -> Unit = { _, _ -> },
+    ): String = withContext(Dispatchers.IO) {
+        runCatching {
+            ParcelFileDescriptor.open(pdfFile, ParcelFileDescriptor.MODE_READ_ONLY).use { pfd ->
+                PdfRenderer(pfd).use { renderer ->
+                    val pageLimit = min(renderer.pageCount, maxPages.coerceAtLeast(1))
+                    if (pageLimit <= 0) return@runCatching ""
+                    val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                    val sb = StringBuilder()
+                    try {
+                        for (i in 0 until pageLimit) {
+                            onProgress(
+                                0.45f + (0.30f * (i + 1).toFloat() / pageLimit.toFloat()),
+                                "Recognizing text on page ${i + 1} of $pageLimit…",
+                            )
+                            var bmp: Bitmap? = null
+                            try {
+                                renderer.openPage(i).use { page ->
+                                    val targetW = (page.width * 1.6f).roundToInt().coerceIn(360, 2000)
+                                    val targetH = max(
+                                        1,
+                                        (page.height * (targetW.toFloat() / max(1, page.width))).roundToInt(),
+                                    )
+                                    bmp = Bitmap.createBitmap(targetW, targetH, Bitmap.Config.ARGB_8888)
+                                    Canvas(bmp!!).drawColor(Color.WHITE)
+                                    page.render(bmp!!, null, null, PdfRenderer.Page.RENDER_MODE_FOR_PRINT)
+                                }
+                                val recognized = recognizer.process(InputImage.fromBitmap(bmp!!, 0)).await().text.trim()
+                                if (recognized.isNotBlank()) {
+                                    if (pageLimit > 1) {
+                                        sb.append("--- Page ").append(i + 1).append(" ---\n")
+                                    }
+                                    sb.append(recognized).append("\n\n")
+                                }
+                            } finally {
+                                runCatching { bmp?.recycle() }
+                            }
+                        }
+                    } finally {
+                        runCatching { recognizer.close() }
+                    }
+                    sb.toString().trim()
+                }
+            }
+        }.getOrDefault("")
+    }
+
     suspend fun pdfToTextOrDocument(
         context: Context,
         pdfUri: Uri,
         toolId: String,
         onProgress: (Float, String) -> Unit = { _, _ -> },
     ): PdfProcessResult = withContext(Dispatchers.IO) {
-        onProgress(0.25f, "Decoding PDF text & FlateDecode streams locally…")
+        onProgress(0.25f, "Decoding PDF text & ToUnicode streams locally…")
         val beforeBytes = FileExportHelper.getFileSizeBytes(context, pdfUri)
         val sourceName = FileExportHelper.getDisplayName(context, pdfUri).substringBeforeLast('.')
         val inputFile = copyUriToTempFile(context, pdfUri, "pdf")
         try {
-            val rawBytes = inputFile.readBytes()
-            val decoded = PdfTextAndFormatCodec.extractTextFromPdfBytes(rawBytes)
+            val (decoded, usedOcr) = extractReadableTextWithOcrFallback(
+                context = context,
+                pdfFile = inputFile,
+                maxOcrPages = 12,
+                onProgress = onProgress,
+            )
             val extracted = decoded.ifBlank {
-                "No embedded digital text stream found in this PDF (it may be a photo scan). Use Scan to PDF or Scan Enhancement locally."
+                "No readable digital text or OCR characters were detected in this PDF (pages may be blank, hand-drawn, or encrypted). Saved output contains an editable placeholder document."
             }
             val (pageCount, previews) = renderPdfFilePages(inputFile, maxPages = 3, targetWidth = 480)
 
@@ -477,6 +563,11 @@ object PdfProcessingEngine {
                 }
             }
 
+            val extractionModeLabel = when {
+                decoded.isBlank() -> "editable fallback"
+                usedOcr -> "on-device OCR"
+                else -> "embedded text layer"
+            }
             onProgress(1f, "Done")
             PdfProcessResult(
                 outputFile = outFile,
@@ -486,7 +577,7 @@ object PdfProcessingEngine {
                 afterSizeBytes = outFile.length(),
                 pageCount = pageCount,
                 extractedText = extracted,
-                summaryReport = "Exported $label from $pageCount-page PDF (${FileExportHelper.formatFileSize(outFile.length())}) on-device.",
+                summaryReport = "Exported $label from $pageCount-page PDF (${FileExportHelper.formatFileSize(outFile.length())}) via $extractionModeLabel.",
             )
         } finally {
             runCatching { inputFile.delete() }
@@ -504,13 +595,13 @@ object PdfProcessingEngine {
         onProgress(0.25f, "Extracting PDF text locally…")
         val inputFile = copyUriToTempFile(context, pdfUri, "pdf")
         val sourceTitle = FileExportHelper.getDisplayName(context, pdfUri).substringBeforeLast('.')
-        val extracted = try {
-            PdfTextAndFormatCodec.extractTextFromPdfBytes(inputFile.readBytes())
+        val (extracted, _) = try {
+            extractReadableTextWithOcrFallback(context, inputFile, maxOcrPages = 10, onProgress = onProgress)
         } finally {
             runCatching { inputFile.delete() }
         }
         if (extracted.isBlank()) {
-            throw IllegalStateException("This PDF has no selectable embedded text stream to replace.")
+            throw IllegalStateException("No readable text was found in this PDF (pages may be blank or encrypted).")
         }
         val occurrences = Regex(Regex.escape(findQuery), RegexOption.IGNORE_CASE).findAll(extracted).count()
         val updatedText = Regex(Regex.escape(findQuery), RegexOption.IGNORE_CASE).replace(extracted, Regex.escapeReplacement(replaceWith))
@@ -857,12 +948,15 @@ object PdfProcessingEngine {
         val sourceName = FileExportHelper.getDisplayName(context, pdfUri)
         val inputFile = copyUriToTempFile(context, pdfUri, "pdf")
 
-        // Special case: Export Form Data -> genuine JSON export
         if (toolId == "export_form_data") {
             return@withContext try {
                 onProgress(0.4f, "Extracting form fields locally…")
-                val bytes = inputFile.readBytes()
-                val text = PdfTextAndFormatCodec.extractTextFromPdfBytes(bytes)
+                val (text, _) = extractReadableTextWithOcrFallback(
+                    context = context,
+                    pdfFile = inputFile,
+                    maxOcrPages = 10,
+                    onProgress = onProgress,
+                )
                 val outJson = FileExportHelper.createTempFile(context, "everytool_form_data", "json")
                 val count = PdfTextAndFormatCodec.writeFormDataJson(outJson, text, sourceName)
                 val (pages, thumbs) = renderPdfFilePages(inputFile, maxPages = 2, targetWidth = 460)

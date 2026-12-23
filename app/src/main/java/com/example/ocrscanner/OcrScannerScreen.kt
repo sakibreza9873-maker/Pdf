@@ -133,7 +133,13 @@ fun OcrScannerScreen(
         runCatching {
             val (_, uri) = OcrScannerEngine.createCameraCaptureUri(context)
             pendingCaptureUri = uri
-            takePictureLauncher.launch(uri)
+            com.example.core.SafePickerLaunchers.launch(
+                launcher = takePictureLauncher,
+                input = uri,
+                context = context,
+                fallbackErrorMessage = "Camera is unavailable on this device. You can still import photos or try a sample scan.",
+                onError = { cameraPermissionError = it },
+            )
         }.onFailure { err ->
             pendingCaptureUri = null
             haptics.performError()
@@ -164,7 +170,27 @@ fun OcrScannerScreen(
             cameraPermissionError = null
             launchCameraCapture()
         } else {
-            cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+            com.example.core.SafePickerLaunchers.launch(
+                launcher = cameraPermissionLauncher,
+                input = Manifest.permission.CAMERA,
+                context = context,
+                onError = { cameraPermissionError = it },
+            )
+        }
+    }
+
+    val fallbackGalleryDocPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenMultipleDocuments(),
+    ) { uris ->
+        if (uris.isNotEmpty()) {
+            cameraPermissionError = null
+            ocrViewModel.addCapturedUris(
+                context = context,
+                uris = uris,
+                sourceLabelPrefix = "Photo",
+                onCompleteHaptic = haptics::performProcessingComplete,
+                onErrorHaptic = haptics::performError,
+            )
         }
     }
 
@@ -185,7 +211,14 @@ fun OcrScannerScreen(
 
     fun launchGalleryPicker() {
         haptics.performButtonPress()
-        galleryPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+        com.example.core.SafePickerLaunchers.launch(
+            launcher = galleryPicker,
+            input = PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly),
+            context = context,
+            fallbackErrorMessage = "No image picker available on this device.",
+            onError = { cameraPermissionError = it },
+            onFallback = { fallbackGalleryDocPicker.launch(arrayOf("image/*")) },
+        )
     }
 
     BackHandler {

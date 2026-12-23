@@ -1,5 +1,13 @@
 package com.example.ui.components
 
+import android.app.Activity
+import android.content.Intent
+import android.speech.RecognizerIntent
+import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -11,11 +19,13 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
@@ -25,13 +35,18 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.luminance
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
@@ -42,8 +57,67 @@ import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.registry.ToolCatalog
+import com.example.ui.screens.SplashAuthColors
+import com.example.ui.theme.FasynqMotion
 import com.example.ui.theme.StudioGlass
 import com.example.ui.theme.StudioGrid
+import java.util.Locale
+
+/**
+ * Reusable Voice-to-Text microphone button for Search bars and input fields.
+ * Launches system speech recognition and passes the recognized transcript to [onResult].
+ */
+@Composable
+fun VoiceToTextMicButton(
+    onResult: (String) -> Unit,
+    modifier: Modifier = Modifier,
+    testTag: String = "voice_mic_btn",
+    prompt: String = "Speak tool name or text…",
+    tint: Color = MaterialTheme.colorScheme.primary,
+) {
+    val context = LocalContext.current
+    val speechLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult(),
+    ) { activityResult ->
+        if (activityResult.resultCode == Activity.RESULT_OK) {
+            val spokenMatches = activityResult.data
+                ?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)
+            val bestTranscript = spokenMatches?.firstOrNull()?.trim().orEmpty()
+            if (bestTranscript.isNotEmpty()) {
+                onResult(bestTranscript)
+            }
+        }
+    }
+
+    IconButton(
+        onClick = {
+            val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+                putExtra(
+                    RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                    RecognizerIntent.LANGUAGE_MODEL_FREE_FORM,
+                )
+                putExtra(RecognizerIntent.EXTRA_LANGUAGE, Locale.getDefault())
+                putExtra(RecognizerIntent.EXTRA_PROMPT, prompt)
+            }
+            com.example.core.SafePickerLaunchers.launch(
+                launcher = speechLauncher,
+                input = intent,
+                context = context,
+                fallbackErrorMessage = "Voice recognition is not available on this device.",
+            )
+        },
+        modifier = modifier
+            .size(StudioGrid.TouchTarget)
+            .testTag(testTag),
+    ) {
+        Icon(
+            imageVector = Icons.Rounded.Mic,
+            contentDescription = "Voice to text input",
+            tint = tint,
+            modifier = Modifier.size(20.dp),
+        )
+    }
+}
 
 /**
  * High-contrast yellow highlight palette tuned for both Dark Mode (#0B0F17/#131A26)
@@ -72,15 +146,29 @@ fun FasynqSearchBar(
     modifier: Modifier = Modifier,
     matchCount: Int? = null,
     onSearchSubmit: (() -> Unit)? = null,
+    onFocusChanged: ((Boolean) -> Unit)? = null,
 ) {
+    val palette = SplashAuthColors.current
     val focusRequester = remember { FocusRequester() }
     val keyboardController = LocalSoftwareKeyboardController.current
     val barInteraction = remember { MutableInteractionSource() }
+    var isFocused by remember { mutableStateOf(false) }
 
     val focusAndShowKeyboard: () -> Unit = {
         focusRequester.requestFocus()
         keyboardController?.show()
     }
+
+    val animatedBorderColor by animateColorAsState(
+        targetValue = if (isFocused || query.isNotBlank()) palette.primary else palette.outlineVariant,
+        animationSpec = tween(durationMillis = FasynqMotion.SearchFocusMs),
+        label = "search_bar_border",
+    )
+    val animatedContainerColor by animateColorAsState(
+        targetValue = if (isFocused) palette.surfaceContainerLow else palette.cardSurface,
+        animationSpec = tween(durationMillis = FasynqMotion.SearchFocusMs),
+        label = "search_bar_container",
+    )
 
     Surface(
         modifier = modifier
@@ -90,13 +178,12 @@ fun FasynqSearchBar(
                 indication = null,
                 onClick = focusAndShowKeyboard,
             ),
-        shape = StudioGrid.ShapeLg,
-        color = StudioGlass.glassContainerColor(),
-        border = if (query.isNotBlank()) {
-            BorderStroke(StudioGrid.HighlightBorder, SearchHighlightTokens.MatchYellow.copy(alpha = 0.85f))
-        } else {
-            StudioGlass.cardBorder(highlighted = true)
-        },
+        shape = RoundedCornerShape(14.dp),
+        color = animatedContainerColor,
+        border = BorderStroke(
+            width = 1.dp,
+            color = animatedBorderColor,
+        ),
     ) {
         OutlinedTextField(
             value = query,
@@ -104,10 +191,15 @@ fun FasynqSearchBar(
             modifier = Modifier
                 .fillMaxWidth()
                 .focusRequester(focusRequester)
+                .onFocusChanged { state ->
+                    isFocused = state.isFocused
+                    onFocusChanged?.invoke(state.isFocused)
+                }
                 .testTag(testTag),
             placeholder = {
                 Text(
                     text = placeholder,
+                    color = palette.supportingText,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
                 )
@@ -129,18 +221,26 @@ fun FasynqSearchBar(
                 }
             },
             trailingIcon = {
-                if (query.isNotEmpty()) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space4),
-                        modifier = Modifier.padding(end = StudioGrid.Space4),
-                    ) {
-                        if (matchCount != null) {
-                            SearchMatchIndicatorChip(
-                                label = "$matchCount",
-                                compact = true,
-                            )
-                        }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space4),
+                    modifier = Modifier.padding(end = StudioGrid.Space4),
+                ) {
+                    if (query.isNotEmpty() && matchCount != null) {
+                        SearchMatchIndicatorChip(
+                            label = "$matchCount",
+                            compact = true,
+                        )
+                    }
+                    VoiceToTextMicButton(
+                        onResult = { spokenText ->
+                            onQueryChange(spokenText)
+                            onSearchSubmit?.invoke()
+                        },
+                        testTag = "${testTag}_voice_mic_btn",
+                        prompt = placeholder,
+                    )
+                    if (query.isNotEmpty()) {
                         IconButton(
                             onClick = {
                                 onQueryChange("")

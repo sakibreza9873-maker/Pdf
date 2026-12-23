@@ -5,6 +5,9 @@ import android.graphics.Canvas
 import android.graphics.Color
 import android.graphics.Paint
 import android.graphics.Typeface
+import com.google.mlkit.vision.barcode.BarcodeScannerOptions
+import com.google.mlkit.vision.barcode.BarcodeScanning
+import com.google.mlkit.vision.barcode.common.Barcode
 import com.google.mlkit.vision.common.InputImage
 import com.google.mlkit.vision.text.TextRecognition
 import com.google.mlkit.vision.text.latin.TextRecognizerOptions
@@ -59,12 +62,7 @@ object QrBarcodeEngine {
         0x5412, 0x5125, 0x5E7C, 0x5B4B, 0x45F9, 0x40CE, 0x4F97, 0x4AA0,
     )
 
-    fun generateQrBitmap(
-        content: String,
-        sizePx: Int = 720,
-        foregroundColor: Int = Color.BLACK,
-        backgroundColor: Int = Color.WHITE,
-    ): Bitmap {
+    internal fun encodeQrMatrix(content: String): Array<BooleanArray> {
         val rawBytes = content.toByteArray(Charsets.UTF_8)
         val trimmedBytes = if (rawBytes.size > 104) rawBytes.copyOf(104) else rawBytes
         val spec = qrSpecs.firstOrNull { trimmedBytes.size + 2 <= it.dataCodewords } ?: qrSpecs.last()
@@ -74,32 +72,7 @@ object QrBarcodeEngine {
         val isFunction = Array(n) { BooleanArray(n) }
         val baseModules = Array(n) { BooleanArray(n) }
 
-        placeFinder(baseModules, isFunction, 0, 0)
-        placeFinder(baseModules, isFunction, n - 7, 0)
-        placeFinder(baseModules, isFunction, 0, n - 7)
-
-        // Timing patterns
-        for (i in 8 until n - 8) {
-            setFunctionModule(baseModules, isFunction, i, 6, i % 2 == 0)
-            setFunctionModule(baseModules, isFunction, 6, i, i % 2 == 0)
-        }
-
-        // Alignment patterns
-        val centers = spec.alignmentCenters
-        for (cy in centers) {
-            for (cx in centers) {
-                val overlapsFinder = (cx == 6 && cy == 6) ||
-                    (cx == 6 && cy == n - 7) ||
-                    (cx == n - 7 && cy == 6)
-                if (!overlapsFinder) {
-                    placeAlignment(baseModules, isFunction, cx, cy)
-                }
-            }
-        }
-
-        // Dark module & reserve format info areas
-        setFunctionModule(baseModules, isFunction, 8, n - 8, true)
-        reserveFormatAreas(isFunction, n)
+        setupFunctionPatterns(baseModules, isFunction, spec)
 
         // Place data bits in zig-zag columns
         placeDataBits(baseModules, isFunction, codewords, n)
@@ -119,7 +92,48 @@ object QrBarcodeEngine {
             }
         }
         writeFormatInfo(bestMatrix, formatInfoM[bestMask], n)
+        return bestMatrix
+    }
 
+    private fun setupFunctionPatterns(
+        modules: Array<BooleanArray>,
+        isFunction: Array<BooleanArray>,
+        spec: QrVersionSpec,
+    ) {
+        val n = spec.size
+        placeFinder(modules, isFunction, 0, 0)
+        placeFinder(modules, isFunction, n - 7, 0)
+        placeFinder(modules, isFunction, 0, n - 7)
+
+        for (i in 8 until n - 8) {
+            setFunctionModule(modules, isFunction, i, 6, i % 2 == 0)
+            setFunctionModule(modules, isFunction, 6, i, i % 2 == 0)
+        }
+
+        val centers = spec.alignmentCenters
+        for (cy in centers) {
+            for (cx in centers) {
+                val overlapsFinder = (cx == 6 && cy == 6) ||
+                    (cx == 6 && cy == n - 7) ||
+                    (cx == n - 7 && cy == 6)
+                if (!overlapsFinder) {
+                    placeAlignment(modules, isFunction, cx, cy)
+                }
+            }
+        }
+
+        setFunctionModule(modules, isFunction, 8, n - 8, true)
+        reserveFormatAreas(isFunction, n)
+    }
+
+    fun generateQrBitmap(
+        content: String,
+        sizePx: Int = 720,
+        foregroundColor: Int = Color.BLACK,
+        backgroundColor: Int = Color.WHITE,
+    ): Bitmap {
+        val bestMatrix = encodeQrMatrix(content)
+        val n = bestMatrix.size
         val quiet = 4
         val totalModules = n + quiet * 2
         val bmp = Bitmap.createBitmap(sizePx, sizePx, Bitmap.Config.ARGB_8888)
@@ -438,22 +452,50 @@ object QrBarcodeEngine {
     }
 
     // =========================================================================
-    // 3. ON-DEVICE CODE-128 SCANLINE + ML KIT TEXT/CODE SCANNER
+    // 3. ON-DEVICE ML KIT BARCODE + PURE-KOTLIN QR / CODE-128 + OCR SCANNER
     // =========================================================================
     suspend fun scanFromBitmap(bitmap: Bitmap): ScannedCodeResult? = withContext(Dispatchers.Default) {
-        // 1. Try direct Code-128 scanline decode first
+        // 1. Primary: Google ML Kit Barcode Scanning (decodes QR, Code-128, EAN-13, UPC, DataMatrix, PDF417, Aztec)
+        val mlKitBarcode = runCatching {
+            val options = BarcodeScannerOptions.Builder()
+                .setBarcodeFormats(Barcode.FORMAT_ALL_FORMATS)
+                .build()
+            val scanner = BarcodeScanning.getClient(options)
+            val barcodes = suspendCancellableCoroutine<List<Barcode>> { cont ->
+                scanner.process(InputImage.fromBitmap(bitmap, 0))
+                    .addOnSuccessListener { cont.resume(it) }
+                    .addOnFailureListener { cont.resumeWithException(it) }
+            }
+            barcodes.firstOrNull { !it.rawValue.isNullOrBlank() }
+        }.getOrNull()
+
+        if (mlKitBarcode != null && !mlKitBarcode.rawValue.isNullOrBlank()) {
+            return@withContext classifyValue(
+                formatLabel = barcodeFormatLabel(mlKitBarcode.format),
+                value = mlKitBarcode.rawValue!!,
+            )
+        }
+
+        // 2. Fallback: Pure-Kotlin QR matrix decoder for clean QR images
+        decodeQrFromBitmap(bitmap)?.let { qrDecoded ->
+            return@withContext classifyValue("QR Code", qrDecoded)
+        }
+
+        // 3. Fallback: Pure-Kotlin Code-128 scanline decoder
         decodeCode128FromBitmap(bitmap)?.let { decoded ->
             return@withContext classifyValue("Code-128 Barcode", decoded)
         }
 
-        // 2. Offline ML Kit Text Recognition for printed codes, URLs, serial numbers, UPI, Wi-Fi labels
-        val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
-        val visionText = suspendCancellableCoroutine { cont ->
-            recognizer.process(InputImage.fromBitmap(bitmap, 0))
-                .addOnSuccessListener { cont.resume(it) }
-                .addOnFailureListener { cont.resumeWithException(it) }
-        }
-        val text = visionText.text.trim()
+        // 4. Fallback: Offline ML Kit Text Recognition for printed URLs, UPI tags & serial numbers
+        val text = runCatching {
+            val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+            val visionText = suspendCancellableCoroutine { cont ->
+                recognizer.process(InputImage.fromBitmap(bitmap, 0))
+                    .addOnSuccessListener { cont.resume(it) }
+                    .addOnFailureListener { cont.resumeWithException(it) }
+            }
+            visionText.text.trim()
+        }.getOrDefault("")
         if (text.isBlank()) return@withContext null
 
         val urlRegex = Regex("https?://[^\\s]+", RegexOption.IGNORE_CASE)
@@ -467,6 +509,180 @@ object QrBarcodeEngine {
         }
         val compact = text.lines().firstOrNull { it.isNotBlank() }?.trim() ?: text
         classifyValue("Scanned Code / Label", compact)
+    }
+
+    private fun barcodeFormatLabel(format: Int): String = when (format) {
+        Barcode.FORMAT_QR_CODE -> "QR Code"
+        Barcode.FORMAT_CODE_128 -> "Code-128 Barcode"
+        Barcode.FORMAT_CODE_39 -> "Code-39 Barcode"
+        Barcode.FORMAT_CODE_93 -> "Code-93 Barcode"
+        Barcode.FORMAT_EAN_13 -> "EAN-13 Barcode"
+        Barcode.FORMAT_EAN_8 -> "EAN-8 Barcode"
+        Barcode.FORMAT_UPC_A -> "UPC-A Barcode"
+        Barcode.FORMAT_UPC_E -> "UPC-E Barcode"
+        Barcode.FORMAT_DATA_MATRIX -> "Data Matrix"
+        Barcode.FORMAT_PDF417 -> "PDF417 Barcode"
+        Barcode.FORMAT_AZTEC -> "Aztec Code"
+        else -> "Barcode"
+    }
+
+    private fun decodeQrFromBitmap(bitmap: Bitmap): String? {
+        val w = bitmap.width
+        val h = bitmap.height
+        if (w < 42 || h < 42) return null
+
+        var minL = 255
+        var maxL = 0
+        val sampleStep = maxOf(1, minOf(w, h) / 140)
+        for (y in 0 until h step sampleStep) {
+            for (x in 0 until w step sampleStep) {
+                val p = bitmap.getPixel(x, y)
+                val luma = (Color.red(p) * 3 + Color.green(p) * 6 + Color.blue(p)) / 10
+                if (luma < minL) minL = luma
+                if (luma > maxL) maxL = luma
+            }
+        }
+        if (maxL - minL < 45) return null
+        val threshold = (minL + maxL) / 2
+
+        fun isDark(x: Int, y: Int): Boolean {
+            val p = bitmap.getPixel(x.coerceIn(0, w - 1), y.coerceIn(0, h - 1))
+            val luma = (Color.red(p) * 3 + Color.green(p) * 6 + Color.blue(p)) / 10
+            return luma < threshold
+        }
+
+        // Find tight bounding box of dark QR modules
+        var minX = w
+        var maxX = -1
+        var minY = h
+        var maxY = -1
+        for (y in 0 until h) {
+            for (x in 0 until w) {
+                if (isDark(x, y)) {
+                    if (x < minX) minX = x
+                    if (x > maxX) maxX = x
+                    if (y < minY) minY = y
+                    if (y > maxY) maxY = y
+                }
+            }
+        }
+        if (maxX <= minX || maxY <= minY) return null
+        val boxW = (maxX - minX + 1).toFloat()
+        val boxH = (maxY - minY + 1).toFloat()
+        if (kotlin.math.abs(boxW - boxH) > maxOf(boxW, boxH) * 0.16f) return null
+
+        for (spec in qrSpecs) {
+            val n = spec.size
+            val cellW = boxW / n.toFloat()
+            val cellH = boxH / n.toFloat()
+            val sampled = Array(n) { r ->
+                BooleanArray(n) { c ->
+                    val px = (minX + (c + 0.5f) * cellW).toInt()
+                    val py = (minY + (r + 0.5f) * cellH).toInt()
+                    isDark(px, py)
+                }
+            }
+            if (!hasFinderCorners(sampled, n)) continue
+            decodeQrMatrix(sampled)?.let { return it }
+        }
+        return null
+    }
+
+    private fun hasFinderCorners(m: Array<BooleanArray>, n: Int): Boolean {
+        val origins = listOf(0 to 0, n - 7 to 0, 0 to n - 7)
+        return origins.all { (ox, oy) ->
+            m[oy][ox] && m[oy][ox + 6] && m[oy + 6][ox] && m[oy + 3][ox + 3] && !m[oy + 1][ox + 1]
+        }
+    }
+
+    internal fun decodeQrMatrix(matrix: Array<BooleanArray>): String? {
+        val n = matrix.size
+        val spec = qrSpecs.firstOrNull { it.size == n } ?: return null
+        val coordsA = arrayOf(
+            0 to 8, 1 to 8, 2 to 8, 3 to 8, 4 to 8, 5 to 8, 7 to 8, 8 to 8,
+            8 to 7, 8 to 5, 8 to 4, 8 to 3, 8 to 2, 8 to 1, 8 to 0,
+        )
+        var rawFormatA = 0
+        for ((ax, ay) in coordsA) {
+            rawFormatA = (rawFormatA shl 1) or if (matrix[ay][ax]) 1 else 0
+        }
+        val mask = formatInfoM.indices.minByOrNull { idx ->
+            Integer.bitCount(rawFormatA xor formatInfoM[idx])
+        } ?: return null
+
+        val isFunction = Array(n) { BooleanArray(n) }
+        val dummy = Array(n) { BooleanArray(n) }
+        setupFunctionPatterns(dummy, isFunction, spec)
+
+        // Read unmasked zig-zag data bits
+        val totalCodewords = spec.dataCodewords + spec.numBlocks * spec.ecCodewordsPerBlock
+        val bits = IntArray(totalCodewords * 8)
+        var bitIdx = 0
+        var right = n - 1
+        var upward = true
+        while (right >= 1 && bitIdx < bits.size) {
+            if (right == 6) right--
+            for (step in 0 until n) {
+                val y = if (upward) n - 1 - step else step
+                for (dx in 0..1) {
+                    val x = right - dx
+                    if (!isFunction[y][x] && bitIdx < bits.size) {
+                        val invert = when (mask) {
+                            0 -> (x + y) % 2 == 0
+                            1 -> y % 2 == 0
+                            2 -> x % 3 == 0
+                            3 -> (x + y) % 3 == 0
+                            4 -> (y / 2 + x / 3) % 2 == 0
+                            5 -> (x * y) % 2 + (x * y) % 3 == 0
+                            6 -> ((x * y) % 2 + (x * y) % 3) % 2 == 0
+                            else -> ((x + y) % 2 + (x * y) % 3) % 2 == 0
+                        }
+                        bits[bitIdx++] = if (matrix[y][x] xor invert) 1 else 0
+                    }
+                }
+            }
+            right -= 2
+            upward = !upward
+        }
+
+        val allCodewords = IntArray(totalCodewords) { i ->
+            var v = 0
+            for (b in 0 until 8) v = (v shl 1) or bits[i * 8 + b]
+            v
+        }
+
+        // Deinterleave data blocks (exact inverse of buildFinalCodewords)
+        val blockSize = spec.dataCodewords / spec.numBlocks
+        val dataCodewords = IntArray(spec.dataCodewords)
+        var out = 0
+        for (b in 0 until spec.numBlocks) {
+            for (i in 0 until blockSize) {
+                dataCodewords[out++] = allCodewords[i * spec.numBlocks + b]
+            }
+        }
+
+        // Reconstruct bit stream of dataCodewords and decode Byte Mode (0100)
+        val dataBits = IntArray(dataCodewords.size * 8)
+        for (i in dataCodewords.indices) {
+            val cw = dataCodewords[i]
+            for (b in 0 until 8) {
+                dataBits[i * 8 + b] = (cw ushr (7 - b)) and 1
+            }
+        }
+        if (dataBits.size < 12) return null
+        val mode = (dataBits[0] shl 3) or (dataBits[1] shl 2) or (dataBits[2] shl 1) or dataBits[3]
+        if (mode != 0b0100) return null
+        var len = 0
+        for (i in 4 until 12) len = (len shl 1) or dataBits[i]
+        if (len <= 0 || 12 + len * 8 > dataBits.size) return null
+
+        val bytes = ByteArray(len) { idx ->
+            var v = 0
+            val offset = 12 + idx * 8
+            for (b in 0 until 8) v = (v shl 1) or dataBits[offset + b]
+            v.toByte()
+        }
+        return String(bytes, Charsets.UTF_8).takeIf { it.isNotBlank() }
     }
 
     private fun decodeCode128FromBitmap(bitmap: Bitmap): String? {

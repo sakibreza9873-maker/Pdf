@@ -2,6 +2,7 @@ package com.example
 
 import com.example.data.billing.BillingConfig
 import com.example.data.billing.RazorpayCheckoutHelper
+import com.example.data.billing.RazorpayOrderClient
 import com.example.data.billing.SubscriptionBillingEngine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -67,7 +68,7 @@ class SubscriptionBillingEngineTest {
     }
 
     @Test
-    fun validatesPublicKeyIdModeMatchAndKillSwitch() {
+    fun validatesPublicKeyIdModeMatchKillSwitchAndSecretConfigured() {
         assertTrue(RazorpayCheckoutHelper.isValidPublicKeyId("rzp_test_AbCdEf12345678"))
         assertTrue(RazorpayCheckoutHelper.isValidPublicKeyId("rzp_live_ZyXwVu98765432"))
         assertFalse(RazorpayCheckoutHelper.isValidPublicKeyId("rzp_test_xxxxxxxxxxxx"))
@@ -80,6 +81,16 @@ class SubscriptionBillingEngineTest {
                 paymentMode = "TEST",
                 amountPaise = 2900L,
                 subscriptionEnabled = true,
+                secretConfigured = true,
+            ).isSuccess,
+        )
+        assertTrue(
+            RazorpayCheckoutHelper.validateCheckoutReady(
+                razorpayKeyId = "rzp_test_AbCdEf12345678",
+                paymentMode = "TEST",
+                amountPaise = 2900L,
+                subscriptionEnabled = true,
+                secretConfigured = false,
             ).isSuccess,
         )
         assertTrue(
@@ -106,5 +117,28 @@ class SubscriptionBillingEngineTest {
                 subscriptionEnabled = true,
             ).isFailure,
         )
+        assertTrue(
+            RazorpayCheckoutHelper.validateCheckoutReady(
+                razorpayKeyId = "rzp_test_AbCdEf12345678",
+                paymentMode = "TEST",
+                amountPaise = 100_000_001L,
+                subscriptionEnabled = true,
+            ).isFailure,
+        )
+    }
+
+    @Test
+    fun validatesHttpsOrderBackendUrlsStrictly() {
+        assertTrue(RazorpayOrderClient.isValidBackendUrl("https://us-central1-fasynq.cloudfunctions.net/razorpayApi"))
+        assertFalse(RazorpayOrderClient.isValidBackendUrl("http://insecure.example.com/razorpayApi"))
+        assertFalse(RazorpayOrderClient.isValidBackendUrl(""))
+        assertFalse(RazorpayOrderClient.isValidBackendUrl("https://a"))
+    }
+
+    @Test
+    fun sanitizesRazorpayPrefillContactCleanly() {
+        assertEquals("+919876543210", RazorpayCheckoutHelper.sanitizeContact("+91 98765-43210"))
+        assertEquals("9876543210", RazorpayCheckoutHelper.sanitizeContact("98765 43210"))
+        assertEquals("", RazorpayCheckoutHelper.sanitizeContact("not-a-phone"))
     }
 }

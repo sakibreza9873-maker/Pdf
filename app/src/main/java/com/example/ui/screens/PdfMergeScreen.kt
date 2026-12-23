@@ -166,7 +166,12 @@ fun PdfMergeScreen(
                             onClick = {
                                 haptics.performButtonPress()
                                 rewardedGate.runGatedSelection {
-                                    multiPdfPicker.launch(arrayOf("application/pdf"))
+                                    com.example.core.SafePickerLaunchers.launch(
+                                        launcher = multiPdfPicker,
+                                        input = arrayOf("application/pdf"),
+                                        context = context,
+                                        fallbackErrorMessage = "No PDF picker available on this device.",
+                                    )
                                 }
                             },
                             shape = StudioGrid.ShapeSm,
@@ -194,7 +199,12 @@ fun PdfMergeScreen(
                         onSelectPdfs = {
                             haptics.performButtonPress()
                             rewardedGate.runGatedSelection {
-                                multiPdfPicker.launch(arrayOf("application/pdf"))
+                                com.example.core.SafePickerLaunchers.launch(
+                                    launcher = multiPdfPicker,
+                                    input = arrayOf("application/pdf"),
+                                    context = context,
+                                    fallbackErrorMessage = "No PDF picker available on this device.",
+                                )
                             }
                         },
                         onLoadSamples = {

@@ -14,6 +14,8 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -436,7 +438,14 @@ fun EasyShareModalSheet(
 
             // Pick another local file (or pick first file when opened from Home Quick Actions)
             OutlinedButton(
-                onClick = { filePicker.launch(arrayOf("*/*")) },
+                onClick = {
+                    com.example.core.SafePickerLaunchers.launch(
+                        launcher = filePicker,
+                        input = arrayOf("*/*"),
+                        context = context,
+                        fallbackErrorMessage = "No file browser found on this device.",
+                    )
+                },
                 enabled = !isBusy,
                 shape = StudioGrid.ShapeSm,
                 modifier = Modifier
@@ -607,6 +616,7 @@ fun NextActionChainSection(
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun LiveBeforeAfterComparisonCard(
     beforeLabel: String,
@@ -620,9 +630,26 @@ fun LiveBeforeAfterComparisonCard(
     modifier: Modifier = Modifier,
 ) {
     var showBefore by remember { mutableStateOf(false) }
+    var showFullPreview by remember { mutableStateOf(false) }
     val savingsPct = if (beforeSizeBytes > 0L && afterSizeBytes > 0L) {
         (((beforeSizeBytes - afterSizeBytes).toDouble() / beforeSizeBytes.toDouble()) * 100.0).toInt()
     } else null
+
+    val primaryBmpForFullPreview = afterBitmap ?: beforeBitmap
+    if (showFullPreview && primaryBmpForFullPreview != null && !primaryBmpForFullPreview.isRecycled) {
+        FullScreenImagePreviewModal(
+            title = "Live Before / After · Full Preview",
+            primaryBitmap = primaryBmpForFullPreview,
+            originalBitmap = if (afterBitmap != null && beforeBitmap != null && !beforeBitmap.isRecycled) beforeBitmap else null,
+            primaryLabel = afterLabel,
+            originalLabel = beforeLabel,
+            subtitleMeta = buildString {
+                if (afterSizeBytes > 0L) append("${FileExportHelper.formatFileSize(afterSizeBytes)} · ")
+                append(afterMeta.ifBlank { "${primaryBmpForFullPreview.width}×${primaryBmpForFullPreview.height} px" })
+            },
+            onDismiss = { showFullPreview = false },
+        )
+    }
 
     Surface(
         modifier = modifier
@@ -638,12 +665,13 @@ fun LiveBeforeAfterComparisonCard(
                 .padding(StudioGrid.CardPadding),
             verticalArrangement = Arrangement.spacedBy(StudioGrid.Space12),
         ) {
-            Row(
+            FlowRow(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
+                verticalArrangement = Arrangement.spacedBy(8.dp),
             ) {
                 Row(
+                    modifier = Modifier.align(Alignment.CenterVertically),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space8),
                 ) {
@@ -658,19 +686,37 @@ fun LiveBeforeAfterComparisonCard(
                         style = MaterialTheme.typography.titleSmall,
                         fontWeight = FontWeight.SemiBold,
                         color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
-                if (savingsPct != null && savingsPct != 0) {
-                    Surface(
-                        shape = CircleShape,
-                        color = if (savingsPct > 0) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                    ) {
-                        Text(
-                            text = if (savingsPct > 0) "-$savingsPct% smaller" else "+${-savingsPct}%",
-                            style = MaterialTheme.typography.labelSmall,
-                            fontWeight = FontWeight.Bold,
-                            color = if (savingsPct > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = StudioGrid.Space8, vertical = 3.dp),
+                Row(
+                    modifier = Modifier.align(Alignment.CenterVertically),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                ) {
+                    if (savingsPct != null && savingsPct != 0) {
+                        Surface(
+                            shape = CircleShape,
+                            color = if (savingsPct > 0) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                        ) {
+                            Text(
+                                text = if (savingsPct > 0) "-$savingsPct% smaller" else "+${-savingsPct}%",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = if (savingsPct > 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false,
+                                modifier = Modifier.padding(horizontal = StudioGrid.Space8, vertical = 3.dp),
+                            )
+                        }
+                    }
+                    if (primaryBmpForFullPreview != null && !primaryBmpForFullPreview.isRecycled) {
+                        FullPreviewActionPill(
+                            onClick = { showFullPreview = true },
+                            label = "Full Preview",
+                            testTag = "before_after_full_preview_btn",
                         )
                     }
                 }
@@ -684,7 +730,13 @@ fun LiveBeforeAfterComparisonCard(
                     FilterChip(
                         selected = !showBefore,
                         onClick = { showBefore = false },
-                        label = { Text(afterLabel) },
+                        label = {
+                            Text(
+                                text = afterLabel,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.primaryContainer,
                             selectedLabelColor = MaterialTheme.colorScheme.primary,
@@ -694,7 +746,13 @@ fun LiveBeforeAfterComparisonCard(
                     FilterChip(
                         selected = showBefore,
                         onClick = { showBefore = true },
-                        label = { Text(beforeLabel) },
+                        label = {
+                            Text(
+                                text = beforeLabel,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = MaterialTheme.colorScheme.secondaryContainer,
                             selectedLabelColor = MaterialTheme.colorScheme.secondary,
@@ -711,14 +769,19 @@ fun LiveBeforeAfterComparisonCard(
                         border = BorderStroke(StudioGrid.HairlineBorder, MaterialTheme.colorScheme.outlineVariant),
                         modifier = Modifier
                             .fillMaxWidth()
-                            .height(176.dp),
+                            .height(186.dp)
+                            .clickable { showFullPreview = true },
                     ) {
-                        Image(
-                            bitmap = activeBmp.asImageBitmap(),
-                            contentDescription = if (showBefore) beforeLabel else afterLabel,
-                            contentScale = ContentScale.Fit,
-                            modifier = Modifier.padding(StudioGrid.Space8),
-                        )
+                        Box(contentAlignment = Alignment.Center) {
+                            Image(
+                                bitmap = activeBmp.asImageBitmap(),
+                                contentDescription = if (showBefore) beforeLabel else afterLabel,
+                                contentScale = ContentScale.Fit,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .padding(StudioGrid.Space8),
+                            )
+                        }
                     }
                 }
             }

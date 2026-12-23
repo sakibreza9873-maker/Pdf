@@ -2,8 +2,10 @@ package com.example.ui.components
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateDpAsState
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -12,6 +14,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -20,16 +23,19 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.material3.ripple
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -38,22 +44,16 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
-import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
-import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.graphics.nativeCanvas
-import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.Role
@@ -64,27 +64,22 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import com.example.data.model.MainTab
+import com.example.ui.screens.AccountType
+import com.example.ui.screens.SplashAuthColors
+import com.example.ui.theme.FasynqMotion
 import com.example.ui.theme.FrostedIceHighlight
-import com.example.ui.theme.FrostedIceMid
+import com.example.ui.theme.FasynqTheme
 import com.example.ui.theme.FrostedIceShadow
-import com.example.ui.theme.GlassNavCapsuleMid
-import com.example.ui.theme.GlassNavCapsuleRight
-import com.example.ui.theme.GlassNavCapsuleTop
-import com.example.ui.theme.LuminousCyan
-import com.example.ui.theme.LuminousIndigo
-import com.example.ui.theme.StudioBlue
-import com.example.ui.theme.StudioBlueLight
 import com.example.ui.theme.StudioGlass
 import com.example.ui.theme.StudioGrid
-import com.example.ui.theme.StudioTealLight
-import com.example.ui.theme.VibrantTeal
+import com.example.ui.theme.fasynqBouncyLaunch
+import com.example.ui.theme.fasynqPressScale
+import com.example.ui.theme.rememberReducedMotion
 
 /**
- * Renders any vector glyph in Fasynq's unified Glass & Glow vector style:
- * - Active / featured: luminous cyan-teal (#22F3E4 / #14B8A6) to electric-blue (#3B82F6)
- *   gradient fill with subtle ambient glow.
- * - Inactive / standard: crisp frosted light-ice to silver-blue glass gradient with specular top sheen.
+ * Renders vector glyphs in Fasynq 2.0's clean, crisp style without heavy glow clutter.
  */
 @Composable
 fun LuminousVectorIcon(
@@ -97,59 +92,28 @@ fun LuminousVectorIcon(
     tintOverride: Color? = null,
 ) {
     val isDark = StudioGlass.isDarkThemeSurface()
-    val brush = when {
-        tintOverride != null -> Brush.verticalGradient(listOf(tintOverride, tintOverride.copy(alpha = 0.85f)))
-        active && isDark -> if (useSecondaryAccent) {
-            Brush.linearGradient(listOf(StudioBlue, LuminousCyan, LuminousIndigo))
-        } else {
-            Brush.linearGradient(listOf(LuminousCyan, VibrantTeal, StudioBlue))
-        }
-        active -> if (useSecondaryAccent) {
-            Brush.linearGradient(listOf(StudioBlueLight, StudioTealLight))
-        } else {
-            Brush.linearGradient(listOf(StudioTealLight, StudioBlueLight))
-        }
-        else -> StudioGlass.frostedIconGradientBrush()
-    }
-    val glowColor = when {
-        tintOverride != null -> tintOverride
-        useSecondaryAccent -> StudioBlue
-        else -> LuminousCyan
-    }
+    val glass = com.example.ui.theme.FasynqTheme.glass
+    val resolvedTint by animateColorAsState(
+        targetValue = when {
+            tintOverride != null -> tintOverride
+            active && useSecondaryAccent -> glass.accentSecondary
+            active -> glass.accentPrimary
+            isDark -> glass.iconAccent
+            else -> glass.frostedIconBottom
+        },
+        animationSpec = tween(durationMillis = FasynqMotion.IconTransitionMs),
+        label = "fasynq_vector_icon_tint",
+    )
 
     Box(
-        modifier = modifier
-            .size(size)
-            .then(
-                if (active && isDark) {
-                    Modifier.drawBehind {
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(glowColor.copy(alpha = 0.28f), Color.Transparent),
-                                radius = this.size.maxDimension * 0.92f,
-                            ),
-                            radius = this.size.maxDimension * 0.92f,
-                        )
-                    }
-                } else {
-                    Modifier
-                },
-            ),
+        modifier = modifier.size(size),
         contentAlignment = Alignment.Center,
     ) {
         Icon(
             imageVector = imageVector,
             contentDescription = contentDescription,
-            tint = Color.White,
-            modifier = Modifier
-                .fillMaxSize()
-                .graphicsLayer(compositingStrategy = CompositingStrategy.Offscreen)
-                .drawWithCache {
-                    onDrawWithContent {
-                        drawContent()
-                        drawRect(brush = brush, blendMode = BlendMode.SrcAtop)
-                    }
-                },
+            tint = resolvedTint,
+            modifier = Modifier.fillMaxSize(),
         )
     }
 }
@@ -170,24 +134,25 @@ fun LuminousGlassIconBadge(
     useSecondaryAccent: Boolean = false,
 ) {
     val isDark = StudioGlass.isDarkThemeSurface()
-    val primaryGlow = if (useSecondaryAccent) StudioBlue else LuminousCyan
-    val secondaryGlow = if (useSecondaryAccent) LuminousIndigo else StudioBlue
+    val glass = com.example.ui.theme.FasynqTheme.glass
+    val primaryGlow = if (useSecondaryAccent) glass.accentSecondary else glass.glowCyan
+    val secondaryGlow = if (useSecondaryAccent) glass.glowIndigo else glass.accentSecondary
 
     val bgBrush = if (isDark) {
         if (active) {
             Brush.linearGradient(
                 colors = listOf(
-                    primaryGlow.copy(alpha = 0.24f),
-                    Color(0xD9101E34),
-                    secondaryGlow.copy(alpha = 0.22f),
+                    primaryGlow.copy(alpha = 0.28f),
+                    glass.surfaceGlass.copy(alpha = 0.92f),
+                    secondaryGlow.copy(alpha = 0.24f),
                 ),
             )
         } else {
             Brush.linearGradient(
                 colors = listOf(
-                    FrostedIceHighlight.copy(alpha = 0.14f),
-                    Color(0xCC111C2F),
-                    FrostedIceShadow.copy(alpha = 0.10f),
+                    glass.frostedIconTop.copy(alpha = 0.14f),
+                    glass.surfaceBase.copy(alpha = 0.90f),
+                    glass.frostedIconBottom.copy(alpha = 0.12f),
                 ),
             )
         }
@@ -195,7 +160,7 @@ fun LuminousGlassIconBadge(
         if (active) {
             Brush.linearGradient(
                 colors = listOf(
-                    (if (useSecondaryAccent) StudioBlueLight else StudioTealLight).copy(alpha = 0.16f),
+                    (if (useSecondaryAccent) glass.accentSecondary else glass.accentPrimary).copy(alpha = 0.16f),
                     Color.White.copy(alpha = 0.94f),
                 ),
             )
@@ -229,7 +194,7 @@ fun LuminousGlassIconBadge(
     } else {
         Brush.linearGradient(
             colors = listOf(
-                (if (useSecondaryAccent) StudioBlueLight else StudioTealLight).copy(alpha = if (active) 0.40f else 0.18f),
+                (if (useSecondaryAccent) glass.accentSecondary else glass.accentPrimary).copy(alpha = if (active) 0.40f else 0.18f),
                 MaterialTheme.colorScheme.outlineVariant,
             ),
         )
@@ -283,40 +248,12 @@ fun FasynqNavTabIcon(
     size: Dp = 28.dp,
 ) {
     val isDark = StudioGlass.isDarkThemeSurface()
-    val strokeBrush = when {
-        selected && isDark -> Brush.linearGradient(listOf(LuminousCyan, VibrantTeal, StudioBlue))
-        selected -> Brush.linearGradient(listOf(StudioTealLight, StudioBlueLight))
-        else -> StudioGlass.frostedIconGradientBrush()
-    }
-    val textArgb = when {
-        selected && isDark -> LuminousCyan.toArgb()
-        selected -> StudioTealLight.toArgb()
-        isDark -> FrostedIceHighlight.toArgb()
-        else -> Color(0xFF334155).toArgb()
-    }
+    val palette = SplashAuthColors.current
+    val strokeColor = if (selected) palette.primary else palette.iconAccent.copy(alpha = if (isDark) 0.78f else 0.72f)
+    val strokeBrush = Brush.linearGradient(listOf(strokeColor, strokeColor))
 
     Canvas(
-        modifier = modifier
-            .size(size)
-            .then(
-                if (selected && isDark) {
-                    Modifier.drawBehind {
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(
-                                    LuminousCyan.copy(alpha = 0.28f),
-                                    StudioBlue.copy(alpha = 0.14f),
-                                    Color.Transparent,
-                                ),
-                                radius = this.size.maxDimension * 0.95f,
-                            ),
-                            radius = this.size.maxDimension * 0.95f,
-                        )
-                    }
-                } else {
-                    Modifier
-                },
-            ),
+        modifier = modifier.size(size),
     ) {
         val w = this.size.width
         val h = this.size.height
@@ -389,83 +326,63 @@ fun FasynqNavTabIcon(
                 )
             }
 
-            MainTab.PDF -> {
-                // Rounded glass document with folded corner + crisp centered "PDF" text
-                val docPath = Path().apply {
-                    moveTo(w * 0.24f, h * 0.10f)
-                    lineTo(w * 0.62f, h * 0.10f)
-                    lineTo(w * 0.84f, h * 0.31f)
-                    lineTo(w * 0.84f, h * 0.82f)
-                    quadraticTo(w * 0.84f, h * 0.90f, w * 0.75f, h * 0.90f)
-                    lineTo(w * 0.24f, h * 0.90f)
-                    quadraticTo(w * 0.16f, h * 0.90f, w * 0.16f, h * 0.82f)
-                    lineTo(w * 0.16f, h * 0.18f)
-                    quadraticTo(w * 0.16f, h * 0.10f, w * 0.24f, h * 0.10f)
+            MainTab.STORE -> {
+                // Clean architectural storefront awning + shop doorway for Fasynq Store
+                val awning = Path().apply {
+                    moveTo(w * 0.14f, h * 0.40f)
+                    lineTo(w * 0.22f, h * 0.18f)
+                    lineTo(w * 0.78f, h * 0.18f)
+                    lineTo(w * 0.86f, h * 0.40f)
                     close()
                 }
-                // Subtle frosted interior sheen
-                drawPath(
-                    path = docPath,
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            FrostedIceHighlight.copy(alpha = if (isDark) 0.12f else 0.20f),
-                            Color.Transparent,
-                        ),
-                    ),
-                )
-                drawPath(docPath, brush = strokeBrush, style = stroke)
-                val fold = Path().apply {
-                    moveTo(w * 0.61f, h * 0.11f)
-                    lineTo(w * 0.61f, h * 0.31f)
-                    lineTo(w * 0.83f, h * 0.31f)
-                }
-                drawPath(fold, brush = strokeBrush, style = stroke)
-
-                val textPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
-                    color = textArgb
-                    textSize = w * 0.27f
-                    textAlign = android.graphics.Paint.Align.CENTER
-                    typeface = android.graphics.Typeface.create(android.graphics.Typeface.SANS_SERIF, android.graphics.Typeface.BOLD)
-                }
-                drawContext.canvas.nativeCanvas.drawText("PDF", w * 0.50f, h * 0.67f, textPaint)
-            }
-
-            MainTab.IMAGE -> {
-                // Sleek glass photo frame with twin peaks & sun dot
-                val inset = w * 0.12f
-                val corner = w * 0.14f
-                drawRoundRect(
-                    brush = Brush.verticalGradient(
-                        colors = listOf(
-                            FrostedIceHighlight.copy(alpha = if (isDark) 0.11f else 0.18f),
-                            Color.Transparent,
-                        ),
-                    ),
-                    topLeft = Offset(inset, inset * 1.15f),
-                    size = Size(w - inset * 2f, h - inset * 2.3f),
-                    cornerRadius = CornerRadius(corner, corner),
-                )
+                drawPath(awning, brush = strokeBrush, style = stroke)
+                val bodyRect = Rect(w * 0.20f, h * 0.40f, w * 0.80f, h * 0.84f)
                 drawRoundRect(
                     brush = strokeBrush,
-                    topLeft = Offset(inset, inset * 1.15f),
-                    size = Size(w - inset * 2f, h - inset * 2.3f),
-                    cornerRadius = CornerRadius(corner, corner),
+                    topLeft = bodyRect.topLeft,
+                    size = bodyRect.size,
+                    cornerRadius = CornerRadius(w * 0.08f, w * 0.08f),
                     style = stroke,
                 )
-                val mountainPath = Path().apply {
-                    moveTo(w * 0.21f, h * 0.77f)
-                    lineTo(w * 0.42f, h * 0.48f)
-                    lineTo(w * 0.58f, h * 0.66f)
-                    lineTo(w * 0.68f, h * 0.56f)
-                    lineTo(w * 0.80f, h * 0.77f)
+                val doorRect = Rect(w * 0.40f, h * 0.56f, w * 0.60f, h * 0.84f)
+                drawRect(
+                    brush = strokeBrush,
+                    topLeft = doorRect.topLeft,
+                    size = doorRect.size,
+                    style = stroke,
+                )
+            }
+
+            MainTab.SUBSCRIPTION -> {
+                // Crown / Star symbol for Subscription & Referrals
+                val crownPath = Path().apply {
+                    moveTo(w * 0.20f, h * 0.72f)
+                    lineTo(w * 0.20f, h * 0.38f)
+                    lineTo(w * 0.35f, h * 0.52f)
+                    lineTo(w * 0.50f, h * 0.26f)
+                    lineTo(w * 0.65f, h * 0.52f)
+                    lineTo(w * 0.80f, h * 0.38f)
+                    lineTo(w * 0.80f, h * 0.72f)
                     close()
                 }
-                drawPath(mountainPath, brush = strokeBrush)
-                drawCircle(
-                    brush = strokeBrush,
-                    radius = w * 0.082f,
-                    center = Offset(w * 0.69f, h * 0.34f),
-                )
+                drawPath(crownPath, brush = strokeBrush, style = stroke)
+                val baseLine = Path().apply {
+                    moveTo(w * 0.18f, h * 0.80f)
+                    lineTo(w * 0.82f, h * 0.80f)
+                }
+                drawPath(baseLine, brush = strokeBrush, style = stroke)
+            }
+
+            MainTab.TOOLS -> {
+                // Grid symbol for All Tools section
+                val box1 = Rect(w * 0.18f, h * 0.18f, w * 0.44f, h * 0.44f)
+                val box2 = Rect(w * 0.56f, h * 0.18f, w * 0.82f, h * 0.44f)
+                val box3 = Rect(w * 0.18f, h * 0.56f, w * 0.44f, h * 0.82f)
+                val box4 = Rect(w * 0.56f, h * 0.56f, w * 0.82f, h * 0.82f)
+                drawRect(brush = strokeBrush, topLeft = box1.topLeft, size = box1.size, style = stroke)
+                drawRect(brush = strokeBrush, topLeft = box2.topLeft, size = box2.size, style = stroke)
+                drawRect(brush = strokeBrush, topLeft = box3.topLeft, size = box3.size, style = stroke)
+                drawRect(brush = strokeBrush, topLeft = box4.topLeft, size = box4.size, style = stroke)
             }
 
             MainTab.ACCOUNT -> {
@@ -515,133 +432,115 @@ fun FasynqNavTabIcon(
  *   + luminous cyan horizontal underline indicator
  * - Strict 48dp+ touch targets & mandatory `navigationBarsPadding()`
  */
+/**
+ * Fasynq v3.5 Neo-Editorial Tactile Command Dock (Bottom Navigation Bar).
+ * Replaces the old oval line-art capsule with a rectangular squircle Studio Command Deck:
+ * - Active tab renders as a bold solid dual-tone gradient button with crisp white icon + label + top neon bar
+ * - Inactive tabs render as tactile squircle keys with clear icon + label
+ * - Strictly preserves 48dp+ touch targets, `navigationBarsPadding()`, and `nav_<tab>` testTags.
+ */
 @Composable
 fun FasynqFloatingGlassBottomBar(
     selectedTab: MainTab,
     tabLabels: Map<MainTab, String>,
     onSelectTab: (MainTab) -> Unit,
     modifier: Modifier = Modifier,
+    visibleTabs: List<MainTab> = listOf(MainTab.HOME, MainTab.STORE, MainTab.TOOLS, MainTab.SUBSCRIPTION, MainTab.ACCOUNT),
 ) {
-    val isDark = StudioGlass.isDarkThemeSurface()
-    val tabs = listOf(MainTab.HOME, MainTab.PDF, MainTab.IMAGE, MainTab.ACCOUNT)
-    val capsuleShape = RoundedCornerShape(28.dp)
+    val palette = SplashAuthColors.current
+    val glass = FasynqTheme.glass
+    val reducedMotion = rememberReducedMotion()
+    val tabs = visibleTabs.ifEmpty { listOf(MainTab.HOME, MainTab.TOOLS, MainTab.ACCOUNT) }
+    val selectedIndex = tabs.indexOf(selectedTab).takeIf { it >= 0 } ?: 0
 
     Box(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = StudioGrid.Space16, vertical = StudioGrid.Space8),
+            .padding(horizontal = 12.dp, vertical = 6.dp),
         contentAlignment = Alignment.Center,
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 560.dp)
-                .height(74.dp)
-                .drawBehind {
-                    if (isDark) {
-                        // Subtle bottom-left cyan + bottom-right indigo outer ambient glow under the capsule
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(LuminousCyan.copy(alpha = 0.24f), Color.Transparent),
-                                center = Offset(size.width * 0.14f, size.height * 0.55f),
-                                radius = size.height * 1.15f,
-                            ),
-                            radius = size.height * 1.15f,
-                            center = Offset(size.width * 0.14f, size.height * 0.55f),
-                        )
-                        drawCircle(
-                            brush = Brush.radialGradient(
-                                colors = listOf(LuminousIndigo.copy(alpha = 0.26f), Color.Transparent),
-                                center = Offset(size.width * 0.88f, size.height * 0.55f),
-                                radius = size.height * 1.15f,
-                            ),
-                            radius = size.height * 1.15f,
-                            center = Offset(size.width * 0.88f, size.height * 0.55f),
-                        )
-                    }
-                },
-            shape = capsuleShape,
-            color = StudioGlass.navBarContainerColor(),
-            border = StudioGlass.floatingCapsuleBorder(),
-            shadowElevation = if (isDark) 12.dp else 6.dp,
+                .widthIn(max = 640.dp),
+            shape = StudioGrid.ShapeBentoHero,
+            color = palette.cardSurface.copy(alpha = if (glass.isDark) 0.94f else 0.96f),
+            border = BorderStroke(StudioGrid.HairlineBorder, glass.borderSubtle),
+            shadowElevation = if (glass.isAmoled) 0.dp else 4.dp,
             tonalElevation = 0.dp,
         ) {
-            Box(
+            BoxWithConstraints(
                 modifier = Modifier
-                    .fillMaxSize()
-                    .background(
-                        brush = if (isDark) {
-                            Brush.horizontalGradient(
-                                colors = listOf(
-                                    GlassNavCapsuleTop,
-                                    GlassNavCapsuleMid,
-                                    GlassNavCapsuleRight,
-                                ),
-                            )
-                        } else {
-                            Brush.horizontalGradient(
-                                colors = listOf(
-                                    Color(0xF5FFFFFF),
-                                    Color(0xF5F4F8FD),
-                                    Color(0xF5EEF5FF),
-                                ),
-                            )
-                        },
-                    )
-                    .drawBehind {
-                        // Diagonal glossy glass reflection across the capsule surface
-                        val sheen = Path().apply {
-                            moveTo(0f, 0f)
-                            lineTo(size.width * 0.76f, 0f)
-                            lineTo(size.width * 0.42f, size.height)
-                            lineTo(0f, size.height)
-                            close()
-                        }
-                        drawPath(
-                            path = sheen,
-                            brush = Brush.linearGradient(
-                                colors = listOf(
-                                    FrostedIceHighlight.copy(alpha = if (isDark) 0.08f else 0.45f),
-                                    Color.Transparent,
-                                ),
-                                start = Offset.Zero,
-                                end = Offset(size.width * 0.55f, size.height),
-                            ),
+                    .fillMaxWidth()
+                    .height(66.dp)
+                    .padding(horizontal = 8.dp, vertical = 4.dp),
+            ) {
+                val slotWidth = maxWidth / tabs.size.coerceAtLeast(1)
+                val pillWidth = (slotWidth - 8.dp).coerceIn(50.dp, 64.dp)
+                val targetPillX = (slotWidth * selectedIndex) + ((slotWidth - pillWidth) / 2f)
+                val animatedPillX by animateDpAsState(
+                    targetValue = targetPillX,
+                    animationSpec = if (reducedMotion) {
+                        tween(0)
+                    } else {
+                        spring(
+                            dampingRatio = 0.76f,
+                            stiffness = 210f,
                         )
                     },
-            ) {
-                Row(
+                    label = "nav_elastic_pill_x",
+                )
+
+                // Magnetic elastic sliding pill indicator behind the active tab icon
+                Box(
                     modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = StudioGrid.Space8, vertical = StudioGrid.Space4),
+                        .offset(x = animatedPillX, y = 4.dp)
+                        .width(pillWidth)
+                        .height(30.dp)
+                        .clip(CircleShape)
+                        .background(palette.secondaryContainer)
+                        .border(
+                            width = StudioGrid.HairlineBorder,
+                            color = palette.primary.copy(alpha = 0.30f),
+                            shape = CircleShape,
+                        ),
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxSize(),
                     horizontalArrangement = Arrangement.SpaceEvenly,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     tabs.forEach { tab ->
                         val isSelected = selectedTab == tab
                         val label = tabLabels[tab] ?: tab.name
-                        val labelColor by animateColorAsState(
-                            targetValue = when {
-                                isSelected && isDark -> LuminousCyan
-                                isSelected -> StudioTealLight
-                                isDark -> FrostedIceMid.copy(alpha = 0.85f)
-                                else -> MaterialTheme.colorScheme.onSurfaceVariant
+                        val interactionSource = remember { MutableInteractionSource() }
+                        val iconScale by animateFloatAsState(
+                            targetValue = if (isSelected && !reducedMotion) 1.15f else 1f,
+                            animationSpec = if (reducedMotion) {
+                                tween(0)
+                            } else {
+                                spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMedium,
+                                )
                             },
+                            label = "nav_icon_scale_${tab.name}",
+                        )
+                        val labelColor by animateColorAsState(
+                            targetValue = if (isSelected) palette.primary else palette.supportingText,
+                            animationSpec = tween(durationMillis = if (reducedMotion) 0 else FasynqMotion.IconTransitionMs),
                             label = "nav_label_color_${tab.name}",
                         )
-                        val indicatorAlpha by animateFloatAsState(
-                            targetValue = if (isSelected) 1f else 0f,
-                            animationSpec = spring(stiffness = Spring.StiffnessMediumLow),
-                            label = "nav_indicator_alpha_${tab.name}",
-                        )
-                        val interactionSource = remember { MutableInteractionSource() }
 
                         Column(
                             modifier = Modifier
                                 .weight(1f)
                                 .fillMaxHeight()
-                                .clip(RoundedCornerShape(22.dp))
+                                .minimumInteractiveComponentSize()
+                                .fasynqBouncyLaunch(targetScale = 0.94f)
+                                .clip(RoundedCornerShape(14.dp))
                                 .semantics {
                                     this.selected = isSelected
                                     this.contentDescription = label
@@ -650,7 +549,7 @@ fun FasynqFloatingGlassBottomBar(
                                     interactionSource = interactionSource,
                                     indication = ripple(
                                         bounded = true,
-                                        color = if (isDark) LuminousCyan else StudioTealLight,
+                                        color = palette.primary,
                                     ),
                                     role = Role.Tab,
                                     onClick = { onSelectTab(tab) },
@@ -659,88 +558,31 @@ fun FasynqFloatingGlassBottomBar(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.Center,
                         ) {
-                            // Active glowing translucent pill around the icon (matches 1000075717.png)
                             Box(
                                 modifier = Modifier
-                                    .width(64.dp)
-                                    .height(36.dp)
-                                    .clip(RoundedCornerShape(18.dp))
-                                    .then(
-                                        if (isSelected) {
-                                            Modifier
-                                                .background(
-                                                    brush = if (isDark) {
-                                                        Brush.horizontalGradient(
-                                                            colors = listOf(
-                                                                VibrantTeal.copy(alpha = 0.34f),
-                                                                StudioBlue.copy(alpha = 0.34f),
-                                                            ),
-                                                        )
-                                                    } else {
-                                                        Brush.horizontalGradient(
-                                                            colors = listOf(
-                                                                StudioTealLight.copy(alpha = 0.16f),
-                                                                StudioBlueLight.copy(alpha = 0.16f),
-                                                            ),
-                                                        )
-                                                    },
-                                                )
-                                                .border(
-                                                    width = 1.dp,
-                                                    brush = Brush.horizontalGradient(
-                                                        colors = if (isDark) {
-                                                            listOf(
-                                                                LuminousCyan.copy(alpha = 0.72f),
-                                                                StudioBlue.copy(alpha = 0.65f),
-                                                            )
-                                                        } else {
-                                                            listOf(
-                                                                StudioTealLight.copy(alpha = 0.45f),
-                                                                StudioBlueLight.copy(alpha = 0.40f),
-                                                            )
-                                                        },
-                                                    ),
-                                                    shape = RoundedCornerShape(18.dp),
-                                                )
-                                        } else {
-                                            Modifier
-                                        },
-                                    ),
+                                    .width(56.dp)
+                                    .height(30.dp),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 FasynqNavTabIcon(
                                     tab = tab,
                                     selected = isSelected,
-                                    size = 24.dp,
+                                    size = 19.dp,
+                                    modifier = Modifier.graphicsLayer {
+                                        scaleX = iconScale
+                                        scaleY = iconScale
+                                    },
                                 )
                             }
-
-                            Spacer(modifier = Modifier.height(2.dp))
-
+                            Spacer(modifier = Modifier.height(3.dp))
                             Text(
                                 text = label,
-                                style = MaterialTheme.typography.labelSmall,
+                                style = AccountType.LabelSm.copy(letterSpacing = 0.15.sp),
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                 color = labelColor,
                                 maxLines = 1,
+                                softWrap = false,
                                 overflow = TextOverflow.Ellipsis,
-                            )
-
-                            Spacer(modifier = Modifier.height(3.dp))
-
-                            // Crisp luminous cyan active underline pill indicator
-                            Box(
-                                modifier = Modifier
-                                    .width(28.dp)
-                                    .height(2.5.dp)
-                                    .clip(CircleShape)
-                                    .background(
-                                        if (isSelected) {
-                                            (if (isDark) LuminousCyan else StudioTealLight).copy(alpha = indicatorAlpha)
-                                        } else {
-                                            Color.Transparent
-                                        },
-                                    ),
                             )
                         }
                     }
@@ -751,7 +593,7 @@ fun FasynqFloatingGlassBottomBar(
 }
 
 /**
- * Matching luminous glass side Navigation Rail for tablets & foldables (Expanded screens >= 680dp).
+ * Matching 2027 Bento Editorial Glass Navigation Rail for tablets & foldables (Expanded screens >= 680dp).
  */
 @Composable
 fun FasynqGlassNavRail(
@@ -759,33 +601,27 @@ fun FasynqGlassNavRail(
     tabLabels: Map<MainTab, String>,
     onSelectTab: (MainTab) -> Unit,
     modifier: Modifier = Modifier,
+    visibleTabs: List<MainTab> = listOf(MainTab.HOME, MainTab.STORE, MainTab.TOOLS, MainTab.SUBSCRIPTION, MainTab.ACCOUNT),
 ) {
-    val isDark = StudioGlass.isDarkThemeSurface()
-    val tabs = listOf(MainTab.HOME, MainTab.PDF, MainTab.IMAGE, MainTab.ACCOUNT)
+    val palette = SplashAuthColors.current
+    val glass = FasynqTheme.glass
+    val reducedMotion = rememberReducedMotion()
+    val tabs = visibleTabs.ifEmpty { listOf(MainTab.HOME, MainTab.TOOLS, MainTab.ACCOUNT) }
 
     Surface(
         modifier = modifier
             .fillMaxHeight()
             .padding(vertical = StudioGrid.Space12, horizontal = StudioGrid.Space8)
-            .width(84.dp),
-        shape = RoundedCornerShape(28.dp),
-        color = StudioGlass.navBarContainerColor(),
+            .width(88.dp),
+        shape = StudioGrid.ShapeBentoHero,
+        color = palette.cardSurface.copy(alpha = if (glass.isDark) 0.96f else 0.98f),
         border = StudioGlass.floatingCapsuleBorder(),
-        shadowElevation = if (isDark) 10.dp else 4.dp,
+        shadowElevation = if (glass.isAmoled) 0.dp else 4.dp,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxSize()
-                .background(
-                    brush = if (isDark) {
-                        Brush.verticalGradient(
-                            colors = listOf(GlassNavCapsuleTop, GlassNavCapsuleMid, GlassNavCapsuleRight),
-                        )
-                    } else {
-                        Brush.verticalGradient(listOf(Color.White, Color(0xFFF1F6FD)))
-                    },
-                )
-                .padding(vertical = StudioGrid.Space16, horizontal = StudioGrid.Space4),
+                .padding(vertical = StudioGrid.Space16, horizontal = 6.dp),
             verticalArrangement = Arrangement.spacedBy(StudioGrid.Space12, Alignment.CenterVertically),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
@@ -793,69 +629,71 @@ fun FasynqGlassNavRail(
                 val isSelected = selectedTab == tab
                 val label = tabLabels[tab] ?: tab.name
                 val interactionSource = remember { MutableInteractionSource() }
+                val iconScale by animateFloatAsState(
+                    targetValue = if (isSelected && !reducedMotion) 1.14f else 1f,
+                    animationSpec = if (reducedMotion) {
+                        tween(0)
+                    } else {
+                        spring(
+                            dampingRatio = Spring.DampingRatioMediumBouncy,
+                            stiffness = Spring.StiffnessMedium,
+                        )
+                    },
+                    label = "rail_icon_scale_${tab.name}",
+                )
+                val pillColor by animateColorAsState(
+                    targetValue = if (isSelected) palette.secondaryContainer else Color.Transparent,
+                    animationSpec = tween(durationMillis = if (reducedMotion) 0 else FasynqMotion.TabTransitionMs),
+                    label = "rail_pill_color_${tab.name}",
+                )
 
                 Column(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .clip(RoundedCornerShape(18.dp))
+                        .minimumInteractiveComponentSize()
+                        .fasynqBouncyLaunch(targetScale = 0.93f)
+                        .clip(RoundedCornerShape(14.dp))
                         .clickable(
                             interactionSource = interactionSource,
-                            indication = ripple(bounded = true),
+                            indication = ripple(bounded = true, color = palette.primary),
                             role = Role.Tab,
                             onClick = { onSelectTab(tab) },
                         )
-                        .padding(vertical = StudioGrid.Space8)
+                        .padding(vertical = 8.dp)
                         .testTag("nav_${tab.name.lowercase()}"),
                     horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(StudioGrid.Space4),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(width = 56.dp, height = 36.dp)
-                            .clip(RoundedCornerShape(18.dp))
-                            .then(
-                                if (isSelected) {
-                                    Modifier
-                                        .background(
-                                            Brush.horizontalGradient(
-                                                listOf(
-                                                    VibrantTeal.copy(alpha = if (isDark) 0.34f else 0.16f),
-                                                    StudioBlue.copy(alpha = if (isDark) 0.34f else 0.16f),
-                                                ),
-                                            ),
-                                        )
-                                        .border(
-                                            1.dp,
-                                            Brush.horizontalGradient(
-                                                listOf(
-                                                    (if (isDark) LuminousCyan else StudioTealLight).copy(alpha = 0.65f),
-                                                    StudioBlue.copy(alpha = 0.55f),
-                                                ),
-                                            ),
-                                            RoundedCornerShape(18.dp),
-                                        )
-                                } else {
-                                    Modifier
-                                },
-                            ),
+                            .width(52.dp)
+                            .height(30.dp)
+                            .clip(CircleShape)
+                            .background(pillColor),
                         contentAlignment = Alignment.Center,
                     ) {
-                        FasynqNavTabIcon(tab = tab, selected = isSelected, size = 24.dp)
+                        FasynqNavTabIcon(
+                            tab = tab,
+                            selected = isSelected,
+                            size = 20.dp,
+                            modifier = Modifier.graphicsLayer {
+                                scaleX = iconScale
+                                scaleY = iconScale
+                            },
+                        )
                     }
                     Text(
                         text = label,
-                        style = MaterialTheme.typography.labelSmall,
+                        style = AccountType.LabelSm.copy(letterSpacing = 0.15.sp),
                         fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
-                        color = when {
-                            isSelected && isDark -> LuminousCyan
-                            isSelected -> StudioTealLight
-                            isDark -> FrostedIceMid
-                            else -> MaterialTheme.colorScheme.onSurfaceVariant
-                        },
+                        color = if (isSelected) palette.primary else palette.supportingText,
                         maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
                     )
                 }
             }
         }
     }
 }
+

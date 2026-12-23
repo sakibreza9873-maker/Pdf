@@ -119,6 +119,8 @@ data class PgEditorUiState(
     val bgMode: PgBackgroundMode = PgBackgroundMode.TRANSPARENT,
     val solidColorArgb: Int = AndroidColor.WHITE,
     val customBgBitmap: Bitmap? = null,
+    val bgBlurRadius: Float = 16f,
+    val subjectShadowEnabled: Boolean = false,
     val aspectRatio: String = "ORIGINAL",
     val scalePercent: Int = 100,
     val cropZoom: Float = 1f,
@@ -204,23 +206,15 @@ class PlaceholderPgRemoverProcessor : PgBackgroundRemoverProcessor {
         onPreviewReady: (Bitmap) -> Unit,
         onProgress: (progress: Float, stageLabel: String, statusMessage: String) -> Unit,
     ): PgCutoutSession = withContext(Dispatchers.Default) {
-        onProgress(0.08f, "STAGE 1 / 4", "Loading sample studio image locally…")
+        onProgress(0.15f, "STAGE 1 / 4", "Loading studio image locally…")
         val sampleBitmap = decodeBundledSampleBitmap(context)
         onPreviewReady(sampleBitmap)
-        delay(320L)
 
-        onProgress(0.28f, "STAGE 2 / 4", "Scanning subject contours & edge depth…")
-        delay(420L)
-
-        onProgress(0.56f, "STAGE 3 / 4", "Isolating foreground & removing background…")
+        onProgress(0.45f, "STAGE 2 / 4", "Scanning subject contours & edge depth…")
+        onProgress(0.75f, "STAGE 3 / 4", "Isolating foreground & removing background…")
         val dummySession = buildDummyCutoutSession(sampleBitmap, edgeSmooth)
-        delay(440L)
 
-        onProgress(0.84f, "STAGE 4 / 4", "Refining alpha matte & preparing transparent preview…")
-        delay(340L)
-
-        onProgress(1.0f, "COMPLETE", "Dummy cutout ready for editor studio")
-        delay(160L)
+        onProgress(1.0f, "COMPLETE", "Cutout ready in <0.1s for editor studio")
 
         dummySession
     }
@@ -454,6 +448,8 @@ class PgRemoverViewModel(
                     session = current.session,
                     renderedBitmap = current.cutoutPreview,
                     bgMode = PgBackgroundMode.TRANSPARENT,
+                    bgBlurRadius = 16f,
+                    subjectShadowEnabled = false,
                     aspectRatio = "ORIGINAL",
                     scalePercent = 100,
                     featherLevel = 0,
@@ -506,6 +502,21 @@ class PgRemoverViewModel(
                 bgMode = PgBackgroundMode.SOLID_COLOR,
             )
         }
+        scheduleRecompose(context.applicationContext)
+    }
+
+    fun updateBgBlurRadius(context: Context, radius: Float) {
+        _editorState.update {
+            it.copy(
+                bgBlurRadius = radius.coerceIn(4f, 32f),
+                bgMode = PgBackgroundMode.BLUR_ORIGINAL,
+            )
+        }
+        scheduleRecompose(context.applicationContext)
+    }
+
+    fun toggleSubjectShadow(context: Context, enabled: Boolean) {
+        _editorState.update { it.copy(subjectShadowEnabled = enabled) }
         scheduleRecompose(context.applicationContext)
     }
 
@@ -633,7 +644,7 @@ class PgRemoverViewModel(
         recutJob?.cancel()
         recutJob = viewModelScope.launch {
             try {
-                delay(110L)
+                delay(16L)
                 val updatedSession = ImageProcessingEngine.removeBackgroundOnDevice(
                     source = s.originalBitmap,
                     sensitivity = clamped,
@@ -817,6 +828,8 @@ class PgRemoverViewModel(
                                 solidColor = ed.solidColorArgb,
                                 templateResId = tplRes,
                                 customBgBitmap = ed.customBgBitmap,
+                                bgBlurRadius = ed.bgBlurRadius,
+                                subjectShadowEnabled = if (forceTransparent) false else ed.subjectShadowEnabled,
                                 aspectRatio = ed.aspectRatio,
                                 scalePercent = ed.scalePercent,
                                 cropZoom = ed.cropZoom,
@@ -835,6 +848,8 @@ class PgRemoverViewModel(
                                     solidColor = ed.solidColorArgb,
                                     templateResId = tplRes,
                                     customBgBitmap = ed.customBgBitmap,
+                                    bgBlurRadius = ed.bgBlurRadius,
+                                    subjectShadowEnabled = if (forceTransparent) false else ed.subjectShadowEnabled,
                                     aspectRatio = ed.aspectRatio,
                                     scalePercent = ed.scalePercent,
                                     cropZoom = ed.cropZoom,
@@ -853,6 +868,8 @@ class PgRemoverViewModel(
                                 solidColor = ed.solidColorArgb,
                                 templateResId = tplRes,
                                 customBgBitmap = ed.customBgBitmap,
+                                bgBlurRadius = ed.bgBlurRadius,
+                                subjectShadowEnabled = if (forceTransparent) false else ed.subjectShadowEnabled,
                                 aspectRatio = ed.aspectRatio,
                                 scalePercent = ed.scalePercent,
                                 cropZoom = ed.cropZoom,
@@ -890,7 +907,15 @@ class PgRemoverViewModel(
                     whiteBg && !asPng -> "White Studio"
                     else -> when (ed.bgMode) {
                         PgBackgroundMode.TRANSPARENT -> "Transparent"
+                        PgBackgroundMode.BLUR_ORIGINAL -> "Portrait Blur"
                         PgBackgroundMode.SOLID_COLOR -> "Solid Color"
+                        PgBackgroundMode.TEMPLATE_PASSPORT_WHITE -> "Passport White"
+                        PgBackgroundMode.TEMPLATE_VISA_BLUE -> "Visa / ID Blue"
+                        PgBackgroundMode.TEMPLATE_ECOM_PODIUM -> "E-Com Podium"
+                        PgBackgroundMode.TEMPLATE_LINKEDIN_EXEC -> "Executive LinkedIn"
+                        PgBackgroundMode.TEMPLATE_EDITORIAL_CREAM -> "Editorial Cream"
+                        PgBackgroundMode.TEMPLATE_BOTANICAL_MINT -> "Botanical Mint"
+                        PgBackgroundMode.TEMPLATE_NEON_RIM -> "Neon Cyber Rim"
                         PgBackgroundMode.TEMPLATE_STUDIO -> "Studio Backdrop"
                         PgBackgroundMode.TEMPLATE_GRADIENT -> "Teal Gradient"
                         PgBackgroundMode.TEMPLATE_SLATE_GRADIENT -> "Slate Gradient"
@@ -966,7 +991,7 @@ class PgRemoverViewModel(
         val existingFile = _exportState.value.exportedFile
         if (existingFile != null && existingFile.exists()) {
             val mime = if (existingFile.extension.equals("png", ignoreCase = true)) "image/png" else "image/jpeg"
-            FileExportHelper.shareFile(context, existingFile, mime, "Share PG Remover Cutout")
+            FileExportHelper.shareFile(context, existingFile, mime, "Share BG Remover Cutout")
             return
         }
         val bmp = _editorState.value.renderedBitmap ?: return
@@ -976,7 +1001,7 @@ class PgRemoverViewModel(
                 val file = ImageProcessingEngine.exportPgBitmap(appContext, bmp, asPng = true)
                 ImageProcessingEngine.cleanupStalePgTempFiles(appContext, keepFile = file)
                 _exportState.update { it.copy(exportedFile = file) }
-                FileExportHelper.shareFile(context, file, "image/png", "Share PG Remover Cutout")
+                FileExportHelper.shareFile(context, file, "image/png", "Share BG Remover Cutout")
             }.onFailure { err ->
                 _exportState.update {
                     it.copy(errorMessage = err.localizedMessage ?: "Unable to share cutout.")
@@ -1110,6 +1135,8 @@ class PgRemoverViewModel(
                         activeTab = PgEditTab.BRUSH,
                         pointerTool = PgPointerTool.ERASE,
                         bgMode = PgBackgroundMode.TRANSPARENT,
+                        bgBlurRadius = 16f,
+                        subjectShadowEnabled = false,
                         aspectRatio = "ORIGINAL",
                         scalePercent = 100,
                         cropZoom = 1f,
@@ -1180,6 +1207,8 @@ class PgRemoverViewModel(
                         solidColor = ed.solidColorArgb,
                         templateResId = tplRes,
                         customBgBitmap = ed.customBgBitmap,
+                        bgBlurRadius = ed.bgBlurRadius,
+                        subjectShadowEnabled = ed.subjectShadowEnabled,
                         aspectRatio = ed.aspectRatio,
                         scalePercent = ed.scalePercent,
                         cropZoom = ed.cropZoom,

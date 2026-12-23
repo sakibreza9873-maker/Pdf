@@ -22,7 +22,9 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.AddPhotoAlternate
+import androidx.compose.material.icons.rounded.AutoAwesome
 import androidx.compose.material.icons.rounded.AutoFixHigh
+import androidx.compose.material.icons.rounded.BlurOn
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.CleaningServices
 import androidx.compose.material.icons.rounded.Compress
@@ -46,6 +48,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -148,6 +154,22 @@ internal fun PgBrushControlPanel(
             onChange = onBrushSizeChange,
             testTag = "pg_brush_size_slider",
         )
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space8),
+        ) {
+            listOf(16f to "Fine (16)", 28f to "Medium (28)", 48f to "Broad (48)").forEach { (preset, label) ->
+                val isSelected = kotlin.math.abs(brushSize - preset) <= 2f
+                FilterChip(
+                    selected = isSelected,
+                    onClick = { onBrushSizeChange(preset) },
+                    label = { Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis) },
+                    modifier = Modifier
+                        .weight(1f)
+                        .testTag("pg_brush_preset_${preset.toInt()}"),
+                )
+            }
+        }
 
         AdvancedOptionsPanel(
             title = "Advanced Brush",
@@ -194,9 +216,18 @@ internal fun PgBrushControlPanel(
     }
 }
 
+private enum class PgBgCategory(val label: String) {
+    ALL("All"),
+    BLUR("Blur"),
+    TEMPLATES("Templates"),
+    GRADIENTS("Gradients"),
+    SOLIDS("Solids"),
+}
+
 private data class PgTemplateOption(
     val mode: PgBackgroundMode,
     val label: String,
+    val category: PgBgCategory,
     val drawableRes: Int? = null,
     val gradientColors: List<Color> = emptyList(),
 )
@@ -207,202 +238,341 @@ internal fun PgBackgroundControlPanel(
     onBgModeChange: (PgBackgroundMode) -> Unit,
     solidColor: Color,
     onSolidColorChange: (Color) -> Unit,
+    bgBlurRadius: Float,
+    onBgBlurRadiusChange: (Float) -> Unit,
+    subjectShadowEnabled: Boolean,
+    onToggleSubjectShadow: (Boolean) -> Unit,
     hasCustomBg: Boolean,
     onPickCustomBg: () -> Unit,
 ) {
     val teal = MaterialTheme.colorScheme.primary
-    val templates = listOf(
+    var selectedCategory by remember { mutableStateOf(PgBgCategory.ALL) }
+
+    val allTemplates = listOf(
         PgTemplateOption(
             mode = PgBackgroundMode.TRANSPARENT,
             label = "Transparent",
+            category = PgBgCategory.TEMPLATES,
+        ),
+        PgTemplateOption(
+            mode = PgBackgroundMode.BLUR_ORIGINAL,
+            label = "Blur BG",
+            category = PgBgCategory.BLUR,
+            gradientColors = listOf(Color(0xFF0F172A), Color(0xFF334155), Color(0xFF0EA5E9)),
+        ),
+        PgTemplateOption(
+            mode = PgBackgroundMode.TEMPLATE_PASSPORT_WHITE,
+            label = "Passport",
+            category = PgBgCategory.TEMPLATES,
+            gradientColors = listOf(Color(0xFFFFFFFF), Color(0xFFF8FAFC), Color(0xFFE2E8F0)),
+        ),
+        PgTemplateOption(
+            mode = PgBackgroundMode.TEMPLATE_VISA_BLUE,
+            label = "Visa Blue",
+            category = PgBgCategory.TEMPLATES,
+            gradientColors = listOf(Color(0xFFE0F2FE), Color(0xFFBFDBFE), Color(0xFF93C5FD)),
+        ),
+        PgTemplateOption(
+            mode = PgBackgroundMode.TEMPLATE_ECOM_PODIUM,
+            label = "Podium",
+            category = PgBgCategory.TEMPLATES,
+            gradientColors = listOf(Color(0xFFF1F5F9), Color(0xFFE2E8F0), Color(0xFF94A3B8)),
+        ),
+        PgTemplateOption(
+            mode = PgBackgroundMode.TEMPLATE_LINKEDIN_EXEC,
+            label = "Executive",
+            category = PgBgCategory.TEMPLATES,
+            gradientColors = listOf(Color(0xFF0F172A), Color(0xFF1E3A5F), Color(0xFF0284C7)),
+        ),
+        PgTemplateOption(
+            mode = PgBackgroundMode.TEMPLATE_EDITORIAL_CREAM,
+            label = "Cream",
+            category = PgBgCategory.TEMPLATES,
+            gradientColors = listOf(Color(0xFFFFFBF2), Color(0xFFFEF3C7), Color(0xFFFDE68A)),
+        ),
+        PgTemplateOption(
+            mode = PgBackgroundMode.TEMPLATE_BOTANICAL_MINT,
+            label = "Botanical",
+            category = PgBgCategory.TEMPLATES,
+            gradientColors = listOf(Color(0xFFECFDF5), Color(0xFFA7F3D0), Color(0xFF6EE7B7)),
+        ),
+        PgTemplateOption(
+            mode = PgBackgroundMode.TEMPLATE_NEON_RIM,
+            label = "Cyber Rim",
+            category = PgBgCategory.GRADIENTS,
+            gradientColors = listOf(Color(0xFF090D16), Color(0xFF4C1D95), Color(0xFF06B6D4)),
         ),
         PgTemplateOption(
             mode = PgBackgroundMode.TEMPLATE_STUDIO,
             label = "Studio Warm",
+            category = PgBgCategory.TEMPLATES,
             drawableRes = R.drawable.img_bg_studio_minimal_1795492297797,
         ),
         PgTemplateOption(
             mode = PgBackgroundMode.TEMPLATE_GRADIENT,
             label = "Teal Mesh",
+            category = PgBgCategory.GRADIENTS,
             drawableRes = R.drawable.img_bg_gradient_mesh_1795492263431,
         ),
         PgTemplateOption(
             mode = PgBackgroundMode.TEMPLATE_SLATE_GRADIENT,
             label = "Midnight",
+            category = PgBgCategory.GRADIENTS,
             gradientColors = listOf(Color(0xFF0B0F17), Color(0xFF132A38), Color(0xFF14B8A6)),
         ),
         PgTemplateOption(
             mode = PgBackgroundMode.TEMPLATE_SUNSET_GLOW,
             label = "Sunset",
+            category = PgBgCategory.GRADIENTS,
             gradientColors = listOf(Color(0xFF1E1B4B), Color(0xFF9D174D), Color(0xFFF59E0B)),
         ),
         PgTemplateOption(
             mode = PgBackgroundMode.TEMPLATE_SOFT_DAYLIGHT,
             label = "Daylight",
+            category = PgBgCategory.GRADIENTS,
             gradientColors = listOf(Color(0xFFFFFFFF), Color(0xFFE0F2FE), Color(0xFFCBD5E1)),
         ),
         PgTemplateOption(
             mode = PgBackgroundMode.TEMPLATE_ARCHITECTURAL,
             label = "Studio Floor",
+            category = PgBgCategory.TEMPLATES,
             gradientColors = listOf(Color(0xFFF8FAFC), Color(0xFFE2E8F0), Color(0xFF94A3B8)),
         ),
     )
 
+    val filteredTemplates = remember(selectedCategory) {
+        when (selectedCategory) {
+            PgBgCategory.ALL -> allTemplates
+            PgBgCategory.BLUR -> allTemplates.filter { it.category == PgBgCategory.BLUR || it.mode == PgBackgroundMode.TRANSPARENT }
+            PgBgCategory.TEMPLATES -> allTemplates.filter { it.category == PgBgCategory.TEMPLATES }
+            PgBgCategory.GRADIENTS -> allTemplates.filter { it.category == PgBgCategory.GRADIENTS }
+            PgBgCategory.SOLIDS -> emptyList()
+        }
+    }
+
     Column(verticalArrangement = Arrangement.spacedBy(StudioGrid.Space8)) {
-        Text(
-            text = "Templates & Custom Image",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space8)) {
-            items(templates, key = { it.mode.name }) { tpl ->
-                val selected = bgMode == tpl.mode
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(StudioGrid.Space4),
-                    modifier = Modifier
-                        .width(68.dp)
-                        .clip(StudioGrid.ShapeSm)
-                        .clickable { onBgModeChange(tpl.mode) }
-                        .padding(vertical = 2.dp)
-                        .testTag("pg_bg_${tpl.mode.name.lowercase()}"),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(56.dp)
-                            .clip(StudioGrid.ShapeSm)
-                            .border(
-                                width = if (selected) 2.5.dp else StudioGrid.HairlineBorder,
-                                color = if (selected) teal else MaterialTheme.colorScheme.outlineVariant,
-                                shape = StudioGrid.ShapeSm,
-                            ),
-                    ) {
-                        when {
-                            tpl.mode == PgBackgroundMode.TRANSPARENT -> {
-                                Canvas(modifier = Modifier.fillMaxSize()) {
-                                    val cell = 12f
-                                    val cols = (size.width / cell).toInt() + 1
-                                    val rows = (size.height / cell).toInt() + 1
-                                    for (r in 0 until rows) {
-                                        for (c in 0 until cols) {
-                                            drawRect(
-                                                color = if ((r + c) % 2 == 0) Color(0xFF1F2937) else Color(0xFF334155),
-                                                topLeft = Offset(c * cell, r * cell),
-                                                size = Size(cell, cell),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                            tpl.drawableRes != null -> {
-                                Image(
-                                    painter = painterResource(tpl.drawableRes),
-                                    contentDescription = tpl.label,
-                                    contentScale = ContentScale.Crop,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            }
-                            else -> {
-                                Box(
-                                    modifier = Modifier
-                                        .fillMaxSize()
-                                        .background(Brush.linearGradient(tpl.gradientColors)),
-                                )
-                            }
-                        }
-                    }
-                    Text(
-                        text = tpl.label,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (selected) teal else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                    )
-                }
+        // Category filter pills + Subject Drop Shadow quick toggle
+        LazyRow(
+            horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space8),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            items(PgBgCategory.entries) { cat ->
+                FilterChip(
+                    selected = selectedCategory == cat,
+                    onClick = { selectedCategory = cat },
+                    label = { Text(cat.label, maxLines = 1) },
+                    modifier = Modifier.testTag("pg_bg_cat_${cat.name.lowercase()}"),
+                )
             }
-
-            item(key = "custom_image") {
-                val selected = bgMode == PgBackgroundMode.CUSTOM_IMAGE
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(StudioGrid.Space4),
-                    modifier = Modifier
-                        .width(68.dp)
-                        .clip(StudioGrid.ShapeSm)
-                        .clickable(onClick = onPickCustomBg)
-                        .padding(vertical = 2.dp)
-                        .testTag("pg_bg_custom_image"),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(56.dp)
-                            .clip(StudioGrid.ShapeSm)
-                            .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f))
-                            .border(
-                                width = if (selected) 2.5.dp else StudioGrid.HairlineBorder,
-                                color = if (selected) teal else MaterialTheme.colorScheme.outlineVariant,
-                                shape = StudioGrid.ShapeSm,
-                            ),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        LuminousVectorIcon(
-                            imageVector = Icons.Rounded.AddPhotoAlternate,
-                            contentDescription = "Choose custom background image",
-                            size = 24.dp,
-                            active = true,
-                        )
-                    }
-                    Text(
-                        text = if (hasCustomBg) "Change" else "Custom",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = if (selected) teal else MaterialTheme.colorScheme.onSurfaceVariant,
-                        maxLines = 1,
+            if (bgMode != PgBackgroundMode.TRANSPARENT) {
+                item(key = "subject_shadow_toggle") {
+                    FilterChip(
+                        selected = subjectShadowEnabled,
+                        onClick = { onToggleSubjectShadow(!subjectShadowEnabled) },
+                        label = { Text("Drop Shadow", maxLines = 1) },
+                        leadingIcon = {
+                            Icon(
+                                imageVector = Icons.Rounded.AutoAwesome,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp),
+                            )
+                        },
+                        modifier = Modifier.testTag("pg_subject_shadow_toggle"),
                     )
                 }
             }
         }
 
-        Text(
-            text = "Solid Colors",
-            style = MaterialTheme.typography.labelSmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space4)) {
-            val palette = listOf(
-                Color.White,
-                Color(0xFF0B0F17),
-                Color(0xFF1E293B),
-                Color(0xFF14B8A6),
-                Color(0xFF3B82F6),
-                Color(0xFF1E3A8A),
-                Color(0xFFFEF3C7),
-                Color(0xFFFCA5A5),
-                Color(0xFFA7F3D0),
-                Color(0xFFDDD6FE),
-                Color(0xFFE2E8F0),
+        if (bgMode == PgBackgroundMode.BLUR_ORIGINAL) {
+            PgSliderRow(
+                label = "Blur Strength",
+                valueText = "${bgBlurRadius.roundToInt()} px",
+                value = bgBlurRadius,
+                range = 4f..32f,
+                onChange = onBgBlurRadiusChange,
+                testTag = "pg_bg_blur_radius_slider",
             )
-            items(palette) { color ->
-                val isSel = bgMode == PgBackgroundMode.SOLID_COLOR && solidColor == color
-                Box(
-                    modifier = Modifier
-                        .size(StudioGrid.TouchTarget)
-                        .clip(CircleShape)
-                        .clickable { onSolidColorChange(color) }
-                        .testTag("pg_solid_color_${color.hashCode()}"),
-                    contentAlignment = Alignment.Center,
-                ) {
+        }
+
+        if (selectedCategory != PgBgCategory.SOLIDS) {
+            Text(
+                text = "Studio Backdrops, Blur & Templates",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space8)) {
+                items(filteredTemplates, key = { it.mode.name }) { tpl ->
+                    val selected = bgMode == tpl.mode
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(StudioGrid.Space4),
+                        modifier = Modifier
+                            .width(70.dp)
+                            .clip(StudioGrid.ShapeSm)
+                            .clickable { onBgModeChange(tpl.mode) }
+                            .padding(vertical = 2.dp)
+                            .testTag("pg_bg_${tpl.mode.name.lowercase()}"),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(StudioGrid.ShapeSm)
+                                .border(
+                                    width = if (selected) 2.5.dp else StudioGrid.HairlineBorder,
+                                    color = if (selected) teal else MaterialTheme.colorScheme.outlineVariant,
+                                    shape = StudioGrid.ShapeSm,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            when {
+                                tpl.mode == PgBackgroundMode.TRANSPARENT -> {
+                                    Canvas(modifier = Modifier.fillMaxSize()) {
+                                        val cell = 12f
+                                        val cols = (size.width / cell).toInt() + 1
+                                        val rows = (size.height / cell).toInt() + 1
+                                        for (r in 0 until rows) {
+                                            for (c in 0 until cols) {
+                                                drawRect(
+                                                    color = if ((r + c) % 2 == 0) Color(0xFF1F2937) else Color(0xFF334155),
+                                                    topLeft = Offset(c * cell, r * cell),
+                                                    size = Size(cell, cell),
+                                                )
+                                            }
+                                        }
+                                    }
+                                }
+                                tpl.mode == PgBackgroundMode.BLUR_ORIGINAL -> {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(Brush.linearGradient(tpl.gradientColors)),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        Icon(
+                                            imageVector = Icons.Rounded.BlurOn,
+                                            contentDescription = "Blur background",
+                                            tint = Color.White,
+                                            modifier = Modifier.size(24.dp),
+                                        )
+                                    }
+                                }
+                                tpl.drawableRes != null -> {
+                                    Image(
+                                        painter = painterResource(tpl.drawableRes),
+                                        contentDescription = tpl.label,
+                                        contentScale = ContentScale.Crop,
+                                        modifier = Modifier.fillMaxSize(),
+                                    )
+                                }
+                                else -> {
+                                    Box(
+                                        modifier = Modifier
+                                            .fillMaxSize()
+                                            .background(Brush.linearGradient(tpl.gradientColors)),
+                                    )
+                                }
+                            }
+                        }
+                        Text(
+                            text = tpl.label,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (selected) teal else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                        )
+                    }
+                }
+
+                item(key = "custom_image") {
+                    val selected = bgMode == PgBackgroundMode.CUSTOM_IMAGE
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(StudioGrid.Space4),
+                        modifier = Modifier
+                            .width(70.dp)
+                            .clip(StudioGrid.ShapeSm)
+                            .clickable(onClick = onPickCustomBg)
+                            .padding(vertical = 2.dp)
+                            .testTag("pg_bg_custom_image"),
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(56.dp)
+                                .clip(StudioGrid.ShapeSm)
+                                .background(MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.5f))
+                                .border(
+                                    width = if (selected) 2.5.dp else StudioGrid.HairlineBorder,
+                                    color = if (selected) teal else MaterialTheme.colorScheme.outlineVariant,
+                                    shape = StudioGrid.ShapeSm,
+                                ),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            LuminousVectorIcon(
+                                imageVector = Icons.Rounded.AddPhotoAlternate,
+                                contentDescription = "Choose custom background image",
+                                size = 24.dp,
+                                active = true,
+                            )
+                        }
+                        Text(
+                            text = if (hasCustomBg) "Change" else "Custom",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = if (selected) teal else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                        )
+                    }
+                }
+            }
+        }
+
+        if (selectedCategory == PgBgCategory.ALL || selectedCategory == PgBgCategory.SOLIDS) {
+            Text(
+                text = "Solid Colors",
+                style = MaterialTheme.typography.labelSmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space4)) {
+                val palette = listOf(
+                    Color.White,
+                    Color(0xFF0B0F17),
+                    Color(0xFF1E293B),
+                    Color(0xFF14B8A6),
+                    Color(0xFF0284C7),
+                    Color(0xFF3B82F6),
+                    Color(0xFF1E3A8A),
+                    Color(0xFFF43F5E),
+                    Color(0xFFF59E0B),
+                    Color(0xFF10B981),
+                    Color(0xFF8B5CF6),
+                    Color(0xFFFEF3C7),
+                    Color(0xFFFCA5A5),
+                    Color(0xFFA7F3D0),
+                    Color(0xFFDDD6FE),
+                    Color(0xFFE2E8F0),
+                )
+                items(palette) { color ->
+                    val isSel = bgMode == PgBackgroundMode.SOLID_COLOR && solidColor == color
                     Box(
                         modifier = Modifier
-                            .size(36.dp)
+                            .size(StudioGrid.TouchTarget)
                             .clip(CircleShape)
-                            .background(color)
-                            .border(
-                                width = if (isSel) 3.dp else StudioGrid.HairlineBorder,
-                                color = if (isSel) teal else MaterialTheme.colorScheme.outline,
-                                shape = CircleShape,
-                            ),
-                    )
+                            .clickable { onSolidColorChange(color) }
+                            .testTag("pg_solid_color_${color.hashCode()}"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp)
+                                .clip(CircleShape)
+                                .background(color)
+                                .border(
+                                    width = if (isSel) 3.dp else StudioGrid.HairlineBorder,
+                                    color = if (isSel) teal else MaterialTheme.colorScheme.outline,
+                                    shape = CircleShape,
+                                ),
+                        )
+                    }
                 }
             }
         }

@@ -1,7 +1,6 @@
 package com.example.ui.components
 
 import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -9,7 +8,6 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -20,7 +18,6 @@ import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowForward
 import androidx.compose.material.icons.rounded.AutoAwesomeMotion
@@ -43,11 +40,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.Immutable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.geometry.Offset
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
@@ -59,10 +55,13 @@ import androidx.compose.ui.unit.dp
 import com.example.R
 import com.example.data.model.ProcessingPrivacy
 import com.example.data.model.ToolDefinition
+import com.example.data.model.ToolWorkspace
 import com.example.ui.theme.AppThemeMode
 import com.example.ui.theme.EveryToolTheme
+import com.example.ui.theme.LuminousCyan
 import com.example.ui.theme.StudioGlass
 import com.example.ui.theme.StudioGrid
+import com.example.ui.theme.fasynqBouncyLaunch
 
 @Immutable
 data class HomeImageToolCardItem(
@@ -237,27 +236,39 @@ fun HomeToolsGrid(
 fun HomeToolGridCard(
     item: HomeImageToolCardItem,
     isFavorite: Boolean = false,
+    isHindi: Boolean = false,
     searchQuery: String = "",
     onToggleFavorite: (() -> Unit)? = null,
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val primaryColor = MaterialTheme.colorScheme.primary
     val secondaryColor = MaterialTheme.colorScheme.secondary
-    val surfaceColor = MaterialTheme.colorScheme.surface
-    val surfaceVariantColor = MaterialTheme.colorScheme.surfaceVariant
-    val outlineColor = MaterialTheme.colorScheme.outlineVariant
+    val isDark = StudioGlass.isDarkThemeSurface()
     val isSearchActive = searchQuery.isNotBlank()
+    val visualSpec = remember(item.id) {
+        ToolVisualCatalog.specForToolId(
+            id = item.id,
+            workspace = ToolWorkspace.IMAGE,
+        )
+    }
+    val stagePalette = remember(visualSpec.overlayStyle, visualSpec.useSecondaryAccent, isDark) {
+        resolveEditorialStagePalette(
+            style = visualSpec.overlayStyle,
+            useSecondaryAccent = visualSpec.useSecondaryAccent,
+            isDark = isDark,
+        )
+    }
     val highlightedTitle = rememberHighlightedSearchText(text = item.title, query = searchQuery)
     val highlightedDesc = rememberHighlightedSearchText(text = item.description, query = searchQuery)
 
     Surface(
         modifier = modifier
             .fillMaxWidth()
-            .clip(StudioGrid.ShapeLg)
+            .fasynqBouncyLaunch(targetScale = 0.95f)
+            .clip(StudioGrid.ShapeBentoTile)
             .clickable(onClick = onClick)
             .testTag("home_tool_card_${item.id}"),
-        shape = StudioGrid.ShapeLg,
+        shape = StudioGrid.ShapeBentoTile,
         color = StudioGlass.glassContainerColor(),
         border = if (isSearchActive) {
             BorderStroke(StudioGrid.HairlineBorder, SearchHighlightTokens.MatchYellow.copy(alpha = 0.65f))
@@ -270,53 +281,20 @@ fun HomeToolGridCard(
                 .fillMaxWidth()
                 .background(StudioGlass.cardBrush(accentHighlight = item.isNew, useSecondaryAccent = true)),
         ) {
-            // Visual Placeholder Banner with exact 16dp mathematical dot grid + teal glow + icon badge
+            // Adobe/iLovePDF Vector Preview Stage with Before -> After Pill & Tool Icon Badge
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(96.dp)
-                    .background(surfaceVariantColor),
+                    .height(104.dp),
             ) {
-                Canvas(modifier = Modifier.fillMaxSize()) {
-                    drawRect(
-                        brush = Brush.radialGradient(
-                            colors = listOf(
-                                secondaryColor.copy(alpha = 0.22f),
-                                primaryColor.copy(alpha = 0.08f),
-                                Color.Transparent,
-                            ),
-                            center = Offset(size.width * 0.25f, size.height * 0.50f),
-                            radius = size.maxDimension * 0.72f,
-                        ),
-                    )
-                    val step = 16.dp.toPx()
-                    val dotColor = secondaryColor.copy(alpha = 0.16f)
-                    var x = step * 0.5f
-                    while (x < size.width) {
-                        var y = step * 0.5f
-                        while (y < size.height) {
-                            drawCircle(
-                                color = dotColor,
-                                radius = 1.25.dp.toPx(),
-                                center = Offset(x, y),
-                            )
-                            y += step
-                        }
-                        x += step
-                    }
-                }
-
-                // Centered-left descriptive tool icon inside luminous 48dp frosted glass badge
-                LuminousGlassIconBadge(
-                    imageVector = item.icon,
+                ToolVisualPreviewStage(
+                    spec = visualSpec,
+                    icon = item.icon,
                     contentDescription = item.title,
-                    boxSize = StudioGrid.IconBoxLg,
-                    iconSize = 24.dp,
-                    active = true,
-                    useSecondaryAccent = true,
-                    modifier = Modifier
-                        .align(Alignment.CenterStart)
-                        .padding(start = StudioGrid.Space16),
+                    isHindi = isHindi,
+                    showTransformPill = true,
+                    showCornerIcon = !isSearchActive,
+                    modifier = Modifier.fillMaxSize(),
                 )
 
                 // Top-right favorite toggle (when provided) or status pill
@@ -328,38 +306,44 @@ fun HomeToolGridCard(
                             .minimumInteractiveComponentSize()
                             .testTag("home_tool_fav_${item.id}"),
                     ) {
-                        LuminousVectorIcon(
-                            imageVector = if (isFavorite) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
-                            contentDescription = stringResource(
-                                if (isFavorite) R.string.home_tools_grid_favorite_remove
-                                else R.string.home_tools_grid_favorite_add,
-                            ),
-                            size = 20.dp,
-                            active = isFavorite,
-                            useSecondaryAccent = true,
-                        )
+                        Surface(
+                            shape = CircleShape,
+                            color = stagePalette.chromeSurface,
+                            border = BorderStroke(1.dp, if (isFavorite) stagePalette.accent else stagePalette.chromeBorder),
+                            shadowElevation = if (isDark) 0.dp else 1.dp,
+                            modifier = Modifier.size(32.dp),
+                        ) {
+                            Box(contentAlignment = Alignment.Center) {
+                                Icon(
+                                    imageVector = if (isFavorite) Icons.Rounded.Bookmark else Icons.Rounded.BookmarkBorder,
+                                    contentDescription = stringResource(
+                                        if (isFavorite) R.string.home_tools_grid_favorite_remove
+                                        else R.string.home_tools_grid_favorite_add,
+                                    ),
+                                    tint = if (isFavorite) stagePalette.accent else stagePalette.onChromeTint,
+                                    modifier = Modifier.size(18.dp),
+                                )
+                            }
+                        }
                     }
                 } else {
                     Surface(
                         shape = CircleShape,
-                        color = if (item.isNew) {
-                            secondaryColor.copy(alpha = 0.20f)
-                        } else {
-                            surfaceColor.copy(alpha = 0.92f)
-                        },
+                        color = stagePalette.chromeSurface,
                         border = BorderStroke(
                             width = StudioGrid.HairlineBorder,
-                            color = if (item.isNew) secondaryColor.copy(alpha = 0.55f) else outlineColor,
+                            color = if (item.isNew) secondaryColor.copy(alpha = 0.72f) else stagePalette.chromeBorder,
                         ),
+                        shadowElevation = if (isDark) 0.dp else 1.dp,
                         modifier = Modifier
                             .align(Alignment.TopEnd)
-                            .padding(StudioGrid.Space12),
+                            .padding(StudioGrid.Space8),
                     ) {
                         Text(
                             text = item.statusLabel,
                             style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = if (item.isNew) secondaryColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(horizontal = StudioGrid.Space8, vertical = StudioGrid.Space4),
+                            color = if (item.isNew) secondaryColor else stagePalette.onChromeTint,
+                            modifier = Modifier.padding(horizontal = StudioGrid.Space8, vertical = 3.dp),
                         )
                     }
                 }
@@ -374,30 +358,14 @@ fun HomeToolGridCard(
                             .testTag("grid_match_tick_${item.id}"),
                     )
                 }
-
-                // Bottom-right subtle category tag inside placeholder stage
-                Surface(
-                    shape = StudioGrid.ShapeXs,
-                    color = surfaceColor.copy(alpha = 0.92f),
-                    modifier = Modifier
-                        .align(Alignment.BottomEnd)
-                        .padding(StudioGrid.Space8),
-                ) {
-                    Text(
-                        text = item.category,
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(horizontal = StudioGrid.Space8, vertical = StudioGrid.Space4),
-                    )
-                }
             }
 
-            // Card Body: Title, Description, Format Hint & Launch Cue
+            // Card Body: Title, Description, Privacy & Launch Cue
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(StudioGrid.CardPadding),
-                verticalArrangement = Arrangement.spacedBy(StudioGrid.Space8),
+                    .padding(StudioGrid.Space12),
+                verticalArrangement = Arrangement.spacedBy(6.dp),
             ) {
                 Text(
                     text = highlightedTitle,
@@ -420,7 +388,7 @@ fun HomeToolGridCard(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    ToolPrivacyChip(privacy = item.privacy)
+                    ToolPrivacyChip(privacy = item.privacy, isHindi = isHindi)
 
                     LuminousVectorIcon(
                         imageVector = Icons.AutoMirrored.Rounded.ArrowForward,
