@@ -43,6 +43,7 @@ import com.google.android.libraries.identity.googleid.GetSignInWithGoogleOption
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential.Companion.TYPE_GOOGLE_ID_TOKEN_CREDENTIAL
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
@@ -57,6 +58,21 @@ import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 
 private const val AUTH_TAG = "Auth"
+
+fun safeFirebaseAuthOrNull(context: Context? = null): FirebaseAuth? {
+    return try {
+        if (context != null && FirebaseApp.getApps(context).isEmpty()) {
+            val initialized = runCatching { FirebaseApp.initializeApp(context) }.getOrNull()
+            if (initialized == null && FirebaseApp.getApps(context).isEmpty()) {
+                return null
+            }
+        }
+        Firebase.auth
+    } catch (t: Throwable) {
+        Log.w(AUTH_TAG, "FirebaseAuth unavailable (offline/no google-services.json): ${t.message}")
+        null
+    }
+}
 
 fun FirebaseAuth.authStateFlow(): Flow<FirebaseUser?> = callbackFlow {
     val listener = FirebaseAuth.AuthStateListener { auth ->
@@ -79,7 +95,11 @@ fun attemptAutoSignIn(
     onUnauthenticated: () -> Unit,
     scope: CoroutineScope,
 ) {
-    if (Firebase.auth.currentUser != null) {
+    val auth = safeFirebaseAuthOrNull(context) ?: run {
+        onUnauthenticated()
+        return
+    }
+    if (auth.currentUser != null) {
         onAuthSuccess()
         return
     }
@@ -106,7 +126,7 @@ fun attemptAutoSignIn(
             val cred = credentialManager.getCredential(activity, request).credential
             if (cred is CustomCredential && cred.type == TYPE_GOOGLE_ID_TOKEN_CREDENTIAL) {
                 val token = GoogleIdTokenCredential.createFrom(cred.data).idToken
-                Firebase.auth.signInWithCredential(
+                auth.signInWithCredential(
                     GoogleAuthProvider.getCredential(token, null),
                 ).await()
                 onAuthSuccess()
@@ -142,6 +162,10 @@ fun onGoogleSignInClicked(
 ) {
     val activity = context.findActivity() ?: run {
         onAuthError("Unable to launch Google Sign-In without an Activity context.")
+        return
+    }
+    val auth = safeFirebaseAuthOrNull(context) ?: run {
+        onAuthError("Cloud Sign-In is unavailable in this build. Please continue offline.")
         return
     }
     val clientId = resolveDefaultWebClientId(context)
@@ -180,10 +204,10 @@ fun onGoogleSignInClicked(
                     onAuthError("Google returned an empty ID token. Please try again.")
                     return@launch
                 }
-                val result = Firebase.auth.signInWithCredential(
+                val result = auth.signInWithCredential(
                     GoogleAuthProvider.getCredential(idToken, null),
                 ).await()
-                val user = result.user ?: Firebase.auth.currentUser
+                val user = result.user ?: auth.currentUser
                 if (user != null) {
                     FasynqEventLogger.info(AUTH_TAG, "Google Sign-In succeeded for ${user.email ?: user.uid.take(8)}")
                     onAuthSuccess()
@@ -239,7 +263,7 @@ fun signOut(
             } catch (e: Exception) {
                 Log.w(AUTH_TAG, "Failed to clear credential state: ${e.message}")
             } finally {
-                Firebase.auth.signOut()
+                safeFirebaseAuthOrNull()?.signOut()
                 onSignOutComplete()
             }
         }
@@ -260,11 +284,17 @@ fun GoogleSignInButton(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentialManager = remember(context) {
+        runCatching { CredentialManager.create(context) }.getOrNull()
+    }
     var isLoading by remember { mutableStateOf(false) }
 
     Button(
         onClick = {
+            if (credentialManager == null) {
+                onAuthError("Google Sign-In is unavailable on this device. Please continue offline.")
+                return@Button
+            }
             isLoading = true
             onGoogleSignInClicked(
                 context = context,

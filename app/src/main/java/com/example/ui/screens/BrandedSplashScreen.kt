@@ -104,7 +104,9 @@ fun BrandedSplashScreen(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
-    val credentialManager = remember(context) { CredentialManager.create(context) }
+    val credentialManager = remember(context) {
+        runCatching { CredentialManager.create(context) }.getOrNull()
+    }
     val reducedMotion = rememberReducedMotion()
 
     val logoScale = remember { Animatable(if (reducedMotion) 1f else 0.86f) }
@@ -155,7 +157,8 @@ fun BrandedSplashScreen(
         }
 
         val startMs = System.currentTimeMillis()
-        if (Firebase.auth.currentUser == null) {
+        val auth = com.example.core.safeFirebaseAuthOrNull(context)
+        if (auth != null && auth.currentUser == null && credentialManager != null) {
             val authProbeDone = CompletableDeferred<Unit>()
             attemptAutoSignIn(
                 context = context,

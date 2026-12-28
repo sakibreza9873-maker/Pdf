@@ -260,10 +260,10 @@ class MainActivity : ComponentActivity(), PaymentResultWithDataListener, Externa
         super.onCreate(savedInstanceState)
 
         // STEP 1: Mandatory Firebase App Check wiring with launch intent BEFORE setContent or ViewModels
-        configureAppCheck(this, intent)
+        runCatching { configureAppCheck(this, intent) }
 
         // STEP 2: Off-main-thread stale temp file sweep so startup stays fast and cache stays bounded
-        RuntimeSafetyGuard.sweepStaleTempFilesAsync(applicationContext)
+        runCatching { RuntimeSafetyGuard.sweepStaleTempFilesAsync(applicationContext) }
 
         // STEP 4: Queue cold-launch fasynq:// deep link once (skip on configuration recreation)
         if (savedInstanceState == null) {
@@ -376,9 +376,12 @@ private fun EveryToolRoot(
         else -> AppThemeMode.LIGHT
     }
 
-    val currentUser by Firebase.auth.authStateFlow().collectAsStateWithLifecycle(
-        initialValue = Firebase.auth.currentUser,
-    )
+    val rootContext = LocalContext.current
+    val firebaseAuth = remember(rootContext) { com.example.core.safeFirebaseAuthOrNull(rootContext) }
+    val currentUser by (firebaseAuth?.authStateFlow() ?: kotlinx.coroutines.flow.flowOf<FirebaseUser?>(null))
+        .collectAsStateWithLifecycle(
+            initialValue = firebaseAuth?.currentUser,
+        )
     val queuedDeepLink by pendingDeepLink.collectAsStateWithLifecycle()
     var splashCompleted by rememberSaveable { mutableStateOf(false) }
     var offlineGuestMode by rememberSaveable { mutableStateOf(false) }
@@ -392,6 +395,7 @@ private fun EveryToolRoot(
     val stage = when {
         !splashCompleted -> RootStage.SPLASH
         currentUser != null -> RootStage.HOME_AUTHENTICATED
+        firebaseAuth == null -> RootStage.HOME_OFFLINE
         offlineGuestMode -> RootStage.HOME_OFFLINE
         else -> RootStage.AUTH
     }
