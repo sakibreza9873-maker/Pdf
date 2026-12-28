@@ -1200,6 +1200,16 @@ private fun EveryToolMainShell(
             )
             return
         }
+        if (com.example.engine.ProSuite50Engine.handles(activeTool.id)) {
+            com.example.ui.screens.ProSuite50ToolsScreen(
+                tool = activeTool,
+                hapticEnabled = localPrefs.hapticFeedback,
+                isFavorite = activeTool.id in localPrefs.favoriteToolIds,
+                onToggleFavorite = { toggleFavoriteWithSound(activeTool.id) },
+                onBack = appViewModel::closeActiveTool,
+            )
+            return
+        }
         if (activeTool.executionKind == ToolExecutionKind.AV_DAILY_TOOL) {
             AudioVideoMediaToolsScreen(
                 tool = activeTool,

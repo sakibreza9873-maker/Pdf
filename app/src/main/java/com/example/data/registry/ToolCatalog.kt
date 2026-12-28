@@ -621,7 +621,8 @@ object ToolCatalog {
             DevAndUtilityToolRegistry.allDevAndUtilityTools +
             ExpandedPdfAndImageRegistry.allTools +
             ExpandedDevAndAiRegistry.allTools +
-            ExpandedFinanceDailyMediaRegistry.allTools
+            ExpandedFinanceDailyMediaRegistry.allTools +
+            ProVideoAndUtilitySuiteRegistry.allTools
     }
 
     private val byId: Map<String, ToolDefinition> by lazy {
@@ -631,7 +632,8 @@ object ToolCatalog {
     private val pdfByCategoryMap: Map<PdfCategory, List<ToolDefinition>> by lazy {
         val allPdf = PdfToolRegistry.allPdfTools +
             ExpandedPdfAndImageRegistry.expandedPdfTools +
-            ExpandedDevAndAiRegistry.expandedAiTools
+            ExpandedDevAndAiRegistry.expandedAiTools +
+            ProVideoAndUtilitySuiteRegistry.pdfOfficeProTools
         PdfCategory.entries.associateWith { cat ->
             allPdf.filter { it.pdfCategory == cat }
         }
@@ -642,7 +644,8 @@ object ToolCatalog {
             DevAndUtilityToolRegistry.allDevAndUtilityTools +
             ExpandedPdfAndImageRegistry.expandedImageTools +
             ExpandedDevAndAiRegistry.expandedDevTools +
-            ExpandedFinanceDailyMediaRegistry.allTools
+            ExpandedFinanceDailyMediaRegistry.allTools +
+            ProVideoAndUtilitySuiteRegistry.designColorLabTools
         ImageCategory.entries.associateWith { cat ->
             allImg.filter { it.imageCategory == cat }
         }

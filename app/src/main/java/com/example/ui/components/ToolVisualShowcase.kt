@@ -136,6 +136,45 @@ object ToolVisualCatalog {
         executionKind: ToolExecutionKind? = null,
     ): ToolVisualSpec {
         val lower = id.lowercase()
+        if (com.example.engine.ProSuite50Engine.handles(lower)) {
+            val proSpec = com.example.engine.ProSuite50Engine.specFor(lower)
+            val style = when {
+                lower.startsWith("pro_video_") || lower.startsWith("pro_srt_") || lower.startsWith("pro_subtitle_") || lower.startsWith("pro_youtube_") ->
+                    ToolVisualOverlayStyle.MEDIA_AUDIO_VIDEO
+                lower.startsWith("pro_audio_") || lower.startsWith("pro_bpm_") || lower.startsWith("pro_podcast_") || lower.startsWith("pro_loudness_") || lower.startsWith("pro_pitch_") || lower.startsWith("pro_voiceover_") || lower.startsWith("pro_sample_") ->
+                    ToolVisualOverlayStyle.MEDIA_AUDIO_VIDEO
+                lower.startsWith("pro_pdf_print_") || lower.startsWith("pro_pdf_page_") ->
+                    ToolVisualOverlayStyle.PDF_MERGE_FUNNEL
+                lower.startsWith("pro_pdf_dpi_") ->
+                    ToolVisualOverlayStyle.COMPRESSION_GAUGE
+                lower.startsWith("pro_markdown_") || lower.startsWith("pro_json_") || lower.startsWith("pro_csv_") ->
+                    ToolVisualOverlayStyle.FORMAT_CONVERTER_BRIDGE
+                lower.startsWith("pro_resume_") || lower.startsWith("pro_citation_") ->
+                    ToolVisualOverlayStyle.PDF_READER_REPAIR
+                lower.startsWith("pro_invoice_") || lower.startsWith("pro_unit_price_") || lower.startsWith("pro_study_") ->
+                    ToolVisualOverlayStyle.FINANCE_CALC_CHART
+                lower.startsWith("pro_color_") || lower.startsWith("pro_hex_") || lower.startsWith("pro_palette_") || lower.startsWith("pro_css_") || lower.startsWith("pro_shadow_") ->
+                    ToolVisualOverlayStyle.PHOTO_TUNE_SLIDERS
+                lower.startsWith("pro_print_") || lower.startsWith("pro_golden_") || lower.startsWith("pro_image_aspect_") ->
+                    ToolVisualOverlayStyle.STUDIO_CROP_FRAME
+                lower.startsWith("pro_svg_") ->
+                    ToolVisualOverlayStyle.BENTO_COLLAGE_GRID
+                lower.startsWith("pro_password_") ->
+                    ToolVisualOverlayStyle.VAULT_LOCK_SECURITY
+                lower.startsWith("pro_cron_") || lower.startsWith("pro_regex_") || lower.startsWith("pro_utm_") || lower.startsWith("pro_seo_") ->
+                    ToolVisualOverlayStyle.DEV_CODE_FORMATTER
+                else -> ToolVisualOverlayStyle.TEXT_LAYER_EDITOR
+            }
+            return ToolVisualSpec(
+                drawableRes = R.drawable.ic_fasynq_logo,
+                beforeLabel = proSpec.transformBefore,
+                afterLabel = proSpec.transformAfter,
+                quickHintEn = "${proSpec.categoryLabel} · Live on-device preview & export",
+                quickHintHi = "${proSpec.categoryLabel} · लाइव ऑफ़लाइन प्रीव्यू और एक्सपोर्ट",
+                overlayStyle = style,
+                useSecondaryAccent = true,
+            )
+        }
         return when {
             lower == "viral_nocrop_blur_dp" -> ToolVisualSpec(
                 drawableRes = R.drawable.ic_fasynq_logo,

@@ -39,58 +39,73 @@ internal fun resolveEditorialStagePalette(
     useSecondaryAccent: Boolean,
     isDark: Boolean,
 ): EditorialStagePalette {
+    val pdfCrimson = if (isDark) Color(0xFFFF6B6B) else Color(0xFFE53935)
+    val coral = if (isDark) Color(0xFFFB7185) else Color(0xFFBE123C)
+    val emerald = if (isDark) Color(0xFF34D399) else Color(0xFF059669)
     val teal = if (isDark) Color(0xFF14B8A6) else Color(0xFF005F55)
-    val cyan = if (isDark) Color(0xFF22D3EE) else Color(0xFF0B7A6E)
-    val iceMint = if (isDark) Color(0xFFB2DBD4) else Color(0xFF0F766E)
-    val blue = if (isDark) Color(0xFF3B82F6) else Color(0xFF1D4ED8)
-    val skyBlue = if (isDark) Color(0xFF60A5FA) else Color(0xFF0369A1)
-    val indigo = if (isDark) Color(0xFF6366F1) else Color(0xFF4338CA)
+    val cyan = if (isDark) Color(0xFF22D3EE) else Color(0xFF0891B2)
+    val sunsetOrange = if (isDark) Color(0xFFFB923C) else Color(0xFFEA580C)
+    val amber = if (isDark) Color(0xFFFBBF24) else Color(0xFFD97706)
+    val blue = if (isDark) Color(0xFF60A5FA) else Color(0xFF2563EB)
+    val skyBlue = if (isDark) Color(0xFF38BDF8) else Color(0xFF0284C7)
+    val indigo = if (isDark) Color(0xFF818CF8) else Color(0xFF4F46E5)
+    val videoViolet = if (isDark) Color(0xFFA78BFA) else Color(0xFF7C3AED)
+    val cinemaPink = if (isDark) Color(0xFFF472B6) else Color(0xFFDB2777)
 
     val (accent, altAccent) = when (style) {
+        // iLovePDF / Adobe Acrobat iconic Crimson Red
         ToolVisualOverlayStyle.PDF_MERGE_FUNNEL,
         ToolVisualOverlayStyle.PDF_SPLIT_PAGES,
-        -> teal to cyan
+        -> pdfCrimson to coral
 
-        ToolVisualOverlayStyle.COMPRESSION_GAUGE -> teal to skyBlue
+        // Optimization & Compression Emerald Green
+        ToolVisualOverlayStyle.COMPRESSION_GAUGE -> emerald to teal
 
-        ToolVisualOverlayStyle.FORMAT_CONVERTER_BRIDGE -> blue to teal
+        // Format Converters Sunset Orange
+        ToolVisualOverlayStyle.FORMAT_CONVERTER_BRIDGE -> sunsetOrange to amber
 
-        ToolVisualOverlayStyle.OCR_LASER_SCAN,
+        // Editors & Annotation Electric Royal Blue
         ToolVisualOverlayStyle.TEXT_LAYER_EDITOR,
         ToolVisualOverlayStyle.WATERMARK_BRAND_STAMP,
-        -> teal to iceMint
+        -> blue to indigo
 
-        ToolVisualOverlayStyle.VAULT_LOCK_SECURITY -> blue to cyan
+        // Scanner & OCR Vivid Teal Mint
+        ToolVisualOverlayStyle.OCR_LASER_SCAN -> teal to cyan
 
-        ToolVisualOverlayStyle.AI_SMART_SUMMARY -> cyan to blue
+        // Security & Lock Deep Sapphire Indigo
+        ToolVisualOverlayStyle.VAULT_LOCK_SECURITY -> indigo to blue
 
+        // AI & Smart Studio Luminous Violet-Magenta
+        ToolVisualOverlayStyle.AI_SMART_SUMMARY -> videoViolet to cinemaPink
+
+        // Photoshop / iLoveIMG Studio Cyan & Blue
         ToolVisualOverlayStyle.BG_CUTOUT_SPLIT,
         ToolVisualOverlayStyle.STUDIO_CROP_FRAME,
         ToolVisualOverlayStyle.PIXEL_RESIZE_SCALE,
         ToolVisualOverlayStyle.BENTO_COLLAGE_GRID,
         ToolVisualOverlayStyle.PHOTO_TUNE_SLIDERS,
-        -> if (useSecondaryAccent) blue to teal else cyan to teal
+        -> if (useSecondaryAccent) blue to cyan else cyan to teal
 
         ToolVisualOverlayStyle.EXAM_ID_PASSPORT,
         ToolVisualOverlayStyle.QR_BARCODE_SCANNER,
-        -> cyan to iceMint
+        -> teal to emerald
 
-        ToolVisualOverlayStyle.DEV_CODE_FORMATTER -> skyBlue to teal
+        ToolVisualOverlayStyle.DEV_CODE_FORMATTER -> skyBlue to indigo
 
-        ToolVisualOverlayStyle.MEDIA_AUDIO_VIDEO -> blue to cyan
+        // iLoveVideo / Adobe Premiere & Audition Cinema Violet-Pink
+        ToolVisualOverlayStyle.MEDIA_AUDIO_VIDEO -> videoViolet to cinemaPink
 
-        ToolVisualOverlayStyle.FINANCE_CALC_CHART,
-        ToolVisualOverlayStyle.UTILITY_NOTES_CALC,
-        -> teal to skyBlue
+        // Finance & Daily Utilities Forest Emerald / Amber
+        ToolVisualOverlayStyle.FINANCE_CALC_CHART -> emerald to amber
+        ToolVisualOverlayStyle.UTILITY_NOTES_CALC -> sunsetOrange to videoViolet
 
-        ToolVisualOverlayStyle.PDF_FORM_CHECKLIST -> cyan to teal
-
-        ToolVisualOverlayStyle.PDF_READER_REPAIR -> indigo to cyan
+        ToolVisualOverlayStyle.PDF_FORM_CHECKLIST -> pdfCrimson to sunsetOrange
+        ToolVisualOverlayStyle.PDF_READER_REPAIR -> indigo to skyBlue
 
         ToolVisualOverlayStyle.TEXT_CASE_COUNTER -> if (useSecondaryAccent) {
-            skyBlue to teal
+            skyBlue to cyan
         } else {
-            teal to iceMint
+            blue to teal
         }
     }
 
@@ -98,33 +113,33 @@ internal fun resolveEditorialStagePalette(
         EditorialStagePalette(
             accent = accent,
             altAccent = altAccent,
-            stageBgStart = Color(0xFF0B1220),
-            stageBgEnd = Color(0xFF132033),
-            paperSurface = Color(0xFF18263C),
+            stageBgStart = androidx.compose.ui.graphics.lerp(Color(0xFF0D1422), accent, 0.22f),
+            stageBgEnd = androidx.compose.ui.graphics.lerp(Color(0xFF10192A), altAccent, 0.16f),
+            paperSurface = Color(0xFF182438),
             paperShadow = Color(0x70020617),
-            paperBorder = accent.copy(alpha = 0.52f),
+            paperBorder = accent.copy(alpha = 0.56f),
             inkPrimary = Color(0xFFF8FAFC),
-            inkMuted = Color(0xFF8ABCD1),
-            dotGridColor = iceMint.copy(alpha = 0.08f),
+            inkMuted = Color(0xFF94A3B8),
+            dotGridColor = accent.copy(alpha = 0.12f),
             chromeSurface = Color(0xEB0B1220),
             chromeBorder = accent.copy(alpha = 0.56f),
-            onChromeTint = iceMint,
+            onChromeTint = accent,
         )
     } else {
         EditorialStagePalette(
             accent = accent,
             altAccent = altAccent,
-            stageBgStart = Color(0xFFF3FAF7),
-            stageBgEnd = Color(0xFFE4F6EF),
+            stageBgStart = androidx.compose.ui.graphics.lerp(Color(0xFFFFFFFF), accent, 0.10f),
+            stageBgEnd = androidx.compose.ui.graphics.lerp(Color(0xFFFFFFFF), altAccent, 0.15f),
             paperSurface = Color(0xFFFFFFFF),
-            paperShadow = Color(0x18005F55),
-            paperBorder = accent.copy(alpha = 0.34f),
+            paperShadow = accent.copy(alpha = 0.16f),
+            paperBorder = accent.copy(alpha = 0.36f),
             inkPrimary = Color(0xFF181C1B),
-            inkMuted = Color(0xFF4A635D),
-            dotGridColor = accent.copy(alpha = 0.10f),
+            inkMuted = Color(0xFF475569),
+            dotGridColor = accent.copy(alpha = 0.12f),
             chromeSurface = Color(0xF5FFFFFF),
-            chromeBorder = accent.copy(alpha = 0.30f),
-            onChromeTint = Color(0xFF005F55),
+            chromeBorder = accent.copy(alpha = 0.34f),
+            onChromeTint = accent,
         )
     }
 }

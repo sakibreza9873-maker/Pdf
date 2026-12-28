@@ -135,24 +135,26 @@ enum class ToolHubFilter(
     val icon: ImageVector,
     val accentColor: Color,
 ) {
-    ALL("all", "All Tools", "सभी टूल्स", Icons.Rounded.GridView, Color(0xFF14B8A6)),
-    VIRAL_TRENDING("viral", "Viral Tools", "वायरल टूल्स", Icons.Rounded.Whatshot, Color(0xFF22D3EE)),
-    PDF_ALL("pdf_all", "PDF", "PDF टूल्स", Icons.Rounded.PictureAsPdf, Color(0xFF14B8A6)),
-    IMAGE_STUDIO("image", "Image", "इमेज टूल्स", Icons.Rounded.Image, Color(0xFF3B82F6)),
-    DEV_WEB("dev_web", "Dev & Web", "डेव और वेब", Icons.Rounded.Code, Color(0xFF0EA5E9)),
-    AV_UTILITY("av_daily", "Audio & Daily", "ऑडियो और डेली", Icons.Rounded.GraphicEq, Color(0xFF3B82F6)),
-    AI_OCR("ai_ocr", "AI & OCR", "AI और OCR", Icons.Rounded.AutoAwesome, Color(0xFF22D3EE)),
-    POPULAR("popular", "Popular", "लोकप्रिय", Icons.Rounded.Star, Color(0xFF14B8A6)),
-    SAVED("saved", "Saved", "सेव किए गए", Icons.Rounded.Bookmark, Color(0xFF14B8A6)),
-    ORGANIZE_PDF("organize", "Merge & Split", "मर्ज और स्प्लिट", Icons.Rounded.Layers, Color(0xFF14B8A6)),
-    COMPRESS_PDF("compress", "Compress PDF", "कम्प्रेस PDF", Icons.Rounded.Compress, Color(0xFF0D9488)),
-    CONVERT_PDF("convert", "Convert PDF", "कन्वर्ट PDF", Icons.Rounded.SwapHoriz, Color(0xFF3B82F6)),
-    EDIT_PDF("edit", "Edit & Sign", "एडिट और साइन", Icons.Rounded.Edit, Color(0xFF0EA5E9)),
-    SCAN_OCR("scan_ocr", "Scan & OCR", "स्कैन और OCR", Icons.Rounded.DocumentScanner, Color(0xFF14B8A6)),
-    SECURITY_PDF("security", "Protect & Lock", "सुरक्षा और लॉक", Icons.Rounded.Security, Color(0xFF6366F1)),
-    AI_PDF("ai_pdf", "AI PDF Tools", "AI PDF टूल्स", Icons.Rounded.AutoAwesome, Color(0xFF3B82F6)),
-    FORMS_READER("forms_reader", "Forms, Reader & Fix", "फ़ॉर्म और रीडर", Icons.AutoMirrored.Rounded.MenuBook, Color(0xFF0EA5E9)),
-    FEATURED_SUITE("featured_suite", "Featured Suite", "फ़ीचर्ड सूट", Icons.Rounded.AutoAwesome, Color(0xFF14B8A6)),
+    ALL("all", "All Tools", "सभी टूल्स", Icons.Rounded.GridView, Color(0xFF005F55)),
+    PRO_VIDEO_STUDIO("video_studio", "Video Studio", "वीडियो स्टूडियो", Icons.Rounded.GraphicEq, Color(0xFF7C3AED)),
+    PRO_50_SUITE("pro_50", "Pro 50 New", "नए 50 टूल्स", Icons.Rounded.AutoAwesome, Color(0xFFEC4899)),
+    VIRAL_TRENDING("viral", "Viral Tools", "वायरल टूल्स", Icons.Rounded.Whatshot, Color(0xFFDB2777)),
+    PDF_ALL("pdf_all", "PDF", "PDF टूल्स", Icons.Rounded.PictureAsPdf, Color(0xFFE53935)),
+    IMAGE_STUDIO("image", "Image", "इमेज टूल्स", Icons.Rounded.Image, Color(0xFF0891B2)),
+    DEV_WEB("dev_web", "Dev & Web", "डेव और वेब", Icons.Rounded.Code, Color(0xFF0284C7)),
+    AV_UTILITY("av_daily", "Audio & Daily", "ऑडियो और डेली", Icons.Rounded.GraphicEq, Color(0xFF9333EA)),
+    AI_OCR("ai_ocr", "AI & OCR", "AI और OCR", Icons.Rounded.AutoAwesome, Color(0xFF6366F1)),
+    POPULAR("popular", "Popular", "लोकप्रिय", Icons.Rounded.Star, Color(0xFFD97706)),
+    SAVED("saved", "Saved", "सेव किए गए", Icons.Rounded.Bookmark, Color(0xFF059669)),
+    ORGANIZE_PDF("organize", "Merge & Split", "मर्ज और स्प्लिट", Icons.Rounded.Layers, Color(0xFFE53935)),
+    COMPRESS_PDF("compress", "Compress PDF", "कम्प्रेस PDF", Icons.Rounded.Compress, Color(0xFF059669)),
+    CONVERT_PDF("convert", "Convert PDF", "कन्वर्ट PDF", Icons.Rounded.SwapHoriz, Color(0xFFEA580C)),
+    EDIT_PDF("edit", "Edit & Sign", "एडिट और साइन", Icons.Rounded.Edit, Color(0xFF2563EB)),
+    SCAN_OCR("scan_ocr", "Scan & OCR", "स्कैन और OCR", Icons.Rounded.DocumentScanner, Color(0xFF0D9488)),
+    SECURITY_PDF("security", "Protect & Lock", "सुरक्षा और लॉक", Icons.Rounded.Security, Color(0xFF4F46E5)),
+    AI_PDF("ai_pdf", "AI PDF Tools", "AI PDF टूल्स", Icons.Rounded.AutoAwesome, Color(0xFF7C3AED)),
+    FORMS_READER("forms_reader", "Forms, Reader & Fix", "फ़ॉर्म और रीडर", Icons.AutoMirrored.Rounded.MenuBook, Color(0xFFEA580C)),
+    FEATURED_SUITE("featured_suite", "Featured Suite", "फ़ीचर्ड सूट", Icons.Rounded.AutoAwesome, Color(0xFF005F55)),
 }
 
 @Immutable
@@ -221,12 +223,17 @@ fun ToolsScreen(
     val visibleSections = remember(allSections, selectedFilter, prefs.favoriteToolIds) {
         when (selectedFilter) {
             ToolHubFilter.ALL, ToolHubFilter.FEATURED_SUITE -> allSections
+            ToolHubFilter.PRO_VIDEO_STUDIO -> allSections.filter { it.id == "sec_pro_video_studio" || it.id == "sec_pro_audio_studio" }
+            ToolHubFilter.PRO_50_SUITE -> allSections.filter { it.id.startsWith("sec_pro_") }
             ToolHubFilter.VIRAL_TRENDING -> allSections.filter { it.id == "sec_viral_studio" }
             ToolHubFilter.PDF_ALL -> allSections.filter {
-                it.id.startsWith("sec_") && it.id !in setOf("sec_bg_cutout", "sec_viral_studio", "sec_image_studio", "sec_dev_web", "sec_av_daily")
+                it.id.startsWith("sec_") && it.id !in setOf(
+                    "sec_bg_cutout", "sec_viral_studio", "sec_image_studio", "sec_dev_web", "sec_av_daily",
+                    "sec_pro_video_studio", "sec_pro_audio_studio", "sec_pro_design_lab", "sec_pro_creator_seo",
+                )
             }
-            ToolHubFilter.DEV_WEB -> allSections.filter { it.id == "sec_dev_web" }
-            ToolHubFilter.AV_UTILITY -> allSections.filter { it.id == "sec_av_daily" }
+            ToolHubFilter.DEV_WEB -> allSections.filter { it.id == "sec_dev_web" || it.id == "sec_pro_creator_seo" }
+            ToolHubFilter.AV_UTILITY -> allSections.filter { it.id == "sec_av_daily" || it.id == "sec_pro_video_studio" || it.id == "sec_pro_audio_studio" }
             ToolHubFilter.AI_OCR -> allSections.filter { it.id == "sec_scan_ocr" || it.id == "sec_ai_pdf" }
             ToolHubFilter.POPULAR -> listOf(
                 ToolHubCategorySection(
@@ -1672,6 +1679,20 @@ private fun filterToolsByHubTab(
     favoriteIds: Set<String>,
 ): List<ToolDefinition> = when (filter) {
     ToolHubFilter.ALL, ToolHubFilter.FEATURED_SUITE -> tools
+    ToolHubFilter.PRO_VIDEO_STUDIO -> tools.filter {
+        it.id.startsWith("pro_video_") ||
+            it.id.startsWith("pro_audio_") ||
+            it.id.startsWith("pro_srt_") ||
+            it.id.startsWith("pro_subtitle_") ||
+            it.id.startsWith("pro_youtube_") ||
+            it.id.startsWith("pro_bpm_") ||
+            it.id.startsWith("pro_podcast_") ||
+            it.id.startsWith("pro_loudness_") ||
+            it.id.startsWith("pro_pitch_") ||
+            it.id.startsWith("pro_voiceover_") ||
+            it.id.startsWith("pro_sample_")
+    }
+    ToolHubFilter.PRO_50_SUITE -> tools.filter { it.id.startsWith("pro_") }
     ToolHubFilter.VIRAL_TRENDING -> tools.filter { it.id.startsWith("viral_") }
     ToolHubFilter.PDF_ALL -> tools.filter { it.workspace == ToolWorkspace.PDF }
     ToolHubFilter.AI_OCR -> tools.filter {
@@ -1701,8 +1722,8 @@ private fun filterToolsByHubTab(
 }
 
 /**
- * Organizes all tools into clean Bento Editorial Glass workflow sections covering 100% of All Tools
- * with zero duplicate tools across sections.
+ * Organizes all tools into clean Adobe / iLovePDF / iLoveVideo color-coded Bento Editorial Glass
+ * workflow sections covering 100% of All Tools with zero duplicate tools across sections.
  */
 fun buildToolHubSections(): List<ToolHubCategorySection> {
     val all = ToolCatalog.allTools.distinctBy { it.id }
@@ -1719,6 +1740,11 @@ fun buildToolHubSections(): List<ToolHubCategorySection> {
         return picked
     }
 
+    val proVideoStudioTools = claim { it.subGroup == "Video Studio" && it.id.startsWith("pro_") }
+    val proAudioStudioTools = claim { it.subGroup == "Audio Studio" && it.id.startsWith("pro_") }
+    val proPdfOfficeTools = claim { it.subGroup == "PDF Pro Suite" && it.id.startsWith("pro_") }
+    val proDesignLabTools = claim { it.subGroup == "Design & Color Lab" && it.id.startsWith("pro_") }
+    val proCreatorSeoTools = claim { it.subGroup == "Creator & SEO" && it.id.startsWith("pro_") }
     val viralTools = claim { it.executionKind == com.example.data.model.ToolExecutionKind.VIRAL_STUDIO_TOOL }
     val bgCutoutTools = claim {
         it.imageCategory == com.example.data.model.ImageCategory.PG_REMOVER ||
@@ -1749,13 +1775,63 @@ fun buildToolHubSections(): List<ToolHubCategorySection> {
 
     return listOf(
         ToolHubCategorySection(
+            id = "sec_pro_video_studio",
+            titleEn = "Video & Reels Studio Pro (NEW · 10)",
+            titleHi = "वीडियो और रील्स स्टूडियो प्रो (नया · 10)",
+            subtitleEn = "Bitrate calc, Aspect Crop, FPS/Timecode, SRT↔VTT, YT Chapters & FFmpeg Builder",
+            subtitleHi = "बिटरेट, आस्पेक्ट क्रॉप, टाइमकोड, सबटाइटल सिंक, यूट्यूब चैप्टर व FFmpeg",
+            icon = Icons.Rounded.Whatshot,
+            accentColor = Color(0xFF7C3AED),
+            tools = proVideoStudioTools,
+        ),
+        ToolHubCategorySection(
+            id = "sec_pro_audio_studio",
+            titleEn = "Audio & Podcast Studio Pro (NEW · 10)",
+            titleHi = "ऑडियो और पॉडकास्ट स्टूडियो प्रो (नया · 10)",
+            subtitleEn = "LUFS target, BPM delay, EQ voice presets, show notes, pitch, fade & CUE sheets",
+            subtitleHi = "LUFS, BPM डिले, EQ वॉइस प्रीसेट, शो नोट्स, पिच, फ़ेड व CUE शीट",
+            icon = Icons.Rounded.GraphicEq,
+            accentColor = Color(0xFFDB2777),
+            tools = proAudioStudioTools,
+        ),
+        ToolHubCategorySection(
+            id = "sec_pro_pdf_office",
+            titleEn = "PDF & Office Suite Pro (NEW · 10)",
+            titleHi = "PDF और ऑफ़िस सूट प्रो (नया · 10)",
+            subtitleEn = "Booklet print, DPI audit, page range, ATS resume score, GST invoice & citations",
+            subtitleHi = "बुकलेट प्रिंट, DPI जांच, ATS रिज़्यूमे, GST बिल, ईमेल व साइटेशन",
+            icon = Icons.Rounded.PictureAsPdf,
+            accentColor = Color(0xFFE53935),
+            tools = proPdfOfficeTools,
+        ),
+        ToolHubCategorySection(
+            id = "sec_pro_design_lab",
+            titleEn = "Design & Color Lab Pro (NEW · 10)",
+            titleHi = "डिज़ाइन और कलर लैब प्रो (नया · 10)",
+            subtitleEn = "WCAG contrast, HEX/CMYK, palettes, CSS/Compose gradients, bleed & SVG badges",
+            subtitleHi = "WCAG कॉन्ट्रास्ट, HEX/CMYK, पैलेट, ग्रेडिएंट, ब्लीड व SVG बैज",
+            icon = Icons.Rounded.AutoFixHigh,
+            accentColor = Color(0xFF0891B2),
+            tools = proDesignLabTools,
+        ),
+        ToolHubCategorySection(
+            id = "sec_pro_creator_seo",
+            titleEn = "Creator, SEO & Smart Lab (NEW · 10)",
+            titleHi = "क्रिएटर, SEO और स्मार्ट लैब (नया · 10)",
+            subtitleEn = "UTM builder, SEO meta tags, JSON→CSV, Cron explainer, Regex & Focus planner",
+            subtitleHi = "UTM लिंक, SEO मेटा, JSON→CSV, क्रॉन, रेगेक्स व फ़ोकस प्लानर",
+            icon = Icons.Rounded.AutoAwesome,
+            accentColor = Color(0xFF0284C7),
+            tools = proCreatorSeoTools,
+        ),
+        ToolHubCategorySection(
             id = "sec_bg_cutout",
             titleEn = "Background & Cutout Studio",
             titleHi = "बैकग्राउंड रिमूवर और कटआउट",
             subtitleEn = "1-tap background removal, passport studio & product cutouts",
             subtitleHi = "1-टैप बैकग्राउंड रिमूवर, पासपोर्ट और प्रोडक्ट कटआउट",
             icon = Icons.Rounded.AutoFixHigh,
-            accentColor = Color(0xFF005F55),
+            accentColor = Color(0xFF0891B2),
             tools = bgCutoutTools,
         ),
         ToolHubCategorySection(
@@ -1765,7 +1841,7 @@ fun buildToolHubSections(): List<ToolHubCategorySection> {
             subtitleEn = "No-Crop DP, Carousel Slicer, Sign PNG, ID Masker, Quote & QR Posters",
             subtitleHi = "नो-क्रॉप DP, कैरोसेल स्लाइसर, साइन PNG, ID मास्क व पोस्टर",
             icon = Icons.Rounded.Whatshot,
-            accentColor = Color(0xFF0B7A6E),
+            accentColor = Color(0xFFDB2777),
             tools = viralTools,
         ),
         ToolHubCategorySection(
@@ -1775,7 +1851,7 @@ fun buildToolHubSections(): List<ToolHubCategorySection> {
             subtitleEn = "Merge, split, rotate, reorder, extract & delete PDF pages",
             subtitleHi = "PDF जोड़ें, अलग करें, घुमाएं और पेज व्यवस्थित करें",
             icon = Icons.Rounded.Layers,
-            accentColor = Color(0xFF14B8A6),
+            accentColor = Color(0xFFE53935),
             tools = organizePdfTools,
         ),
         ToolHubCategorySection(
@@ -1785,7 +1861,7 @@ fun buildToolHubSections(): List<ToolHubCategorySection> {
             subtitleEn = "Shrink PDF file size while keeping crisp text & image clarity",
             subtitleHi = "क्वालिटी बचाकर PDF का साइज़ घटाएं",
             icon = Icons.Rounded.Compress,
-            accentColor = Color(0xFF0D9488),
+            accentColor = Color(0xFF059669),
             tools = compressPdfTools,
         ),
         ToolHubCategorySection(
@@ -1795,7 +1871,7 @@ fun buildToolHubSections(): List<ToolHubCategorySection> {
             subtitleEn = "Exam Photo Resizer, Compress, Crop, Filters, Frames & QR OCR",
             subtitleHi = "एग्ज़ाम रिसाइज़र, कम्प्रेस, क्रॉप, फ़िल्टर, फ़्रेम और QR OCR",
             icon = Icons.Rounded.Image,
-            accentColor = Color(0xFF3B82F6),
+            accentColor = Color(0xFF0891B2),
             tools = imageStudioTools,
         ),
         ToolHubCategorySection(
@@ -1805,7 +1881,7 @@ fun buildToolHubSections(): List<ToolHubCategorySection> {
             subtitleEn = "Turn JPG, PNG, Word, Excel, PowerPoint, HTML & Notes into PDF",
             subtitleHi = "JPG, PNG, Word, Excel, PPT और टेक्स्ट को PDF में बदलें",
             icon = Icons.Rounded.PictureAsPdf,
-            accentColor = Color(0xFF0EA5E9),
+            accentColor = Color(0xFFEA580C),
             tools = convertToPdfTools,
         ),
         ToolHubCategorySection(
@@ -1815,7 +1891,7 @@ fun buildToolHubSections(): List<ToolHubCategorySection> {
             subtitleEn = "Export PDF pages into JPG, PNG, Word, Excel, PPT, TXT & HTML",
             subtitleHi = "PDF को JPG, PNG, Word, Excel और TXT में एक्सपोर्ट करें",
             icon = Icons.Rounded.SwapHoriz,
-            accentColor = Color(0xFF3B82F6),
+            accentColor = Color(0xFFEA580C),
             tools = convertFromPdfTools,
         ),
         ToolHubCategorySection(
@@ -1825,7 +1901,7 @@ fun buildToolHubSections(): List<ToolHubCategorySection> {
             subtitleEn = "Edit text, add watermark, page numbers, crop, stamps & templates",
             subtitleHi = "टेक्स्ट बदलें, वॉटरमार्क, पेज नंबर और स्टाम्प जोड़ें",
             icon = Icons.Rounded.Edit,
-            accentColor = Color(0xFF14B8A6),
+            accentColor = Color(0xFF2563EB),
             tools = editPdfTools,
         ),
         ToolHubCategorySection(
@@ -1845,7 +1921,7 @@ fun buildToolHubSections(): List<ToolHubCategorySection> {
             subtitleEn = "Lock with password, unlock PDF, sign documents & redact private info",
             subtitleHi = "पासवर्ड लगाएं, अनलॉक करें और डिजिटल हस्ताक्षर करें",
             icon = Icons.Rounded.Security,
-            accentColor = Color(0xFF6366F1),
+            accentColor = Color(0xFF4F46E5),
             tools = securityPdfTools,
         ),
         ToolHubCategorySection(
@@ -1855,7 +1931,7 @@ fun buildToolHubSections(): List<ToolHubCategorySection> {
             subtitleEn = "Summarize, translate, study notes, quizzes & smart rewriting",
             subtitleHi = "सारांश, अनुवाद, नोट्स, क्विज़ और स्मार्ट राइटिंग",
             icon = Icons.Rounded.AutoAwesome,
-            accentColor = Color(0xFF3B82F6),
+            accentColor = Color(0xFF9333EA),
             tools = aiPdfTools,
         ),
         ToolHubCategorySection(
@@ -1865,7 +1941,7 @@ fun buildToolHubSections(): List<ToolHubCategorySection> {
             subtitleEn = "Fill forms, add checkboxes, text fields, dates & flatten forms",
             subtitleHi = "PDF फ़ॉर्म भरें, चेकबॉक्स और टेक्स्ट फ़ील्ड जोड़ें",
             icon = Icons.Rounded.DynamicForm,
-            accentColor = Color(0xFF0EA5E9),
+            accentColor = Color(0xFF2563EB),
             tools = formsPdfTools,
         ),
         ToolHubCategorySection(
@@ -1875,7 +1951,7 @@ fun buildToolHubSections(): List<ToolHubCategorySection> {
             subtitleEn = "Dark mode PDF reader, read aloud TTS, search text & print",
             subtitleHi = "डार्क मोड रीडर, बोलकर सुनाने वाला रीडर और प्रिंट",
             icon = Icons.AutoMirrored.Rounded.MenuBook,
-            accentColor = Color(0xFF14B8A6),
+            accentColor = Color(0xFFE53935),
             tools = readerPdfTools,
         ),
         ToolHubCategorySection(
@@ -1885,7 +1961,7 @@ fun buildToolHubSections(): List<ToolHubCategorySection> {
             subtitleEn = "Repair corrupted PDFs, compare two PDFs & inspect compliance",
             subtitleHi = "खराब PDF ठीक करें और दो PDF की तुलना करें",
             icon = Icons.Rounded.Build,
-            accentColor = Color(0xFF3B82F6),
+            accentColor = Color(0xFFD97706),
             tools = repairPdfTools,
         ),
         ToolHubCategorySection(
@@ -1895,7 +1971,7 @@ fun buildToolHubSections(): List<ToolHubCategorySection> {
             subtitleEn = "JSON, HTML, CSS, SQL, JWT, Hash, Regex, Cron, CIDR & Converters",
             subtitleHi = "JSON, HTML, CSS, SQL, JWT, हैश, रेगेक्स, क्रॉन और सबनेट टूल्स",
             icon = Icons.Rounded.Code,
-            accentColor = Color(0xFF14B8A6),
+            accentColor = Color(0xFF0284C7),
             tools = devWebTools,
         ),
         ToolHubCategorySection(
@@ -1905,7 +1981,7 @@ fun buildToolHubSections(): List<ToolHubCategorySection> {
             subtitleEn = "Finance, Tax, Units, Health, Audio/Video & Productivity Slots",
             subtitleHi = "फ़ाइनेंस, टैक्स, यूनिट, ऑडियो/वीडियो और दैनिक स्लॉट्स",
             icon = Icons.Rounded.GraphicEq,
-            accentColor = Color(0xFF0EA5E9),
+            accentColor = Color(0xFF7C3AED),
             tools = avDailyTools,
         ),
     ).filter { it.tools.isNotEmpty() }
