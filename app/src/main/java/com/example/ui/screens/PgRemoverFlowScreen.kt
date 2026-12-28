@@ -173,6 +173,7 @@ fun PgRemoverFlowScreen(
     onChainToTool: (String) -> Unit = {},
     onClose: () -> Unit,
     onReportIssue: () -> Unit,
+    videoBgStudioEnabled: Boolean = true,
     pgViewModel: PgRemoverViewModel = viewModel(factory = PgRemoverViewModel.Factory),
 ) {
     val context = LocalContext.current
@@ -305,14 +306,114 @@ fun PgRemoverFlowScreen(
         else PgRemoverRoutes.ROUTE_PG_ONBOARDING
     }
 
+    var activeStudioTab by androidx.compose.runtime.saveable.rememberSaveable {
+        androidx.compose.runtime.mutableIntStateOf(0)
+    }
+    val effectiveStudioTab = if (videoBgStudioEnabled) activeStudioTab else 0
+
     Surface(
         modifier = StudioGlass.ambientBackdropModifier(Modifier.fillMaxSize())
             .safeDrawingPadding(),
         color = Color.Transparent,
     ) {
-        NavHost(
-            navController = navController,
-            startDestination = startDestination,
+        Column(modifier = Modifier.fillMaxSize()) {
+            if (videoBgStudioEnabled) {
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 8.dp)
+                        .testTag("bg_studio_mode_switcher"),
+                    shape = RoundedCornerShape(16.dp),
+                    color = SplashAuthColors.current.cardSurface.copy(alpha = 0.92f),
+                    border = BorderStroke(1.dp, SplashAuthColors.current.outlineVariant),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(4.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        val photoSelected = effectiveStudioTab == 0
+                        val videoSelected = effectiveStudioTab == 1
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    haptics.performLightTick()
+                                    activeStudioTab = 0
+                                }
+                                .testTag("bg_tab_photo"),
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (photoSelected) Color(0xFF0891B2) else Color.Transparent,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(vertical = 10.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.Image,
+                                    contentDescription = null,
+                                    tint = if (photoSelected) Color.White else SplashAuthColors.current.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = "Photo Background",
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (photoSelected) Color.White else SplashAuthColors.current.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                        Surface(
+                            modifier = Modifier
+                                .weight(1f)
+                                .clip(RoundedCornerShape(12.dp))
+                                .clickable {
+                                    haptics.performLightTick()
+                                    activeStudioTab = 1
+                                }
+                                .testTag("bg_tab_video"),
+                            shape = RoundedCornerShape(12.dp),
+                            color = if (videoSelected) Color(0xFF7C3AED) else Color.Transparent,
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(vertical = 10.dp),
+                                horizontalArrangement = Arrangement.Center,
+                                verticalAlignment = Alignment.CenterVertically,
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Rounded.AutoFixHigh,
+                                    contentDescription = null,
+                                    tint = if (videoSelected) Color.White else SplashAuthColors.current.onSurfaceVariant,
+                                    modifier = Modifier.size(16.dp),
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Text(
+                                    text = "Video Background",
+                                    fontWeight = FontWeight.Bold,
+                                    color = if (videoSelected) Color.White else SplashAuthColors.current.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            if (effectiveStudioTab == 1) {
+                BackHandler(onBack = { activeStudioTab = 0 })
+                VideoBackgroundStudioPanel(
+                    modifier = Modifier.weight(1f),
+                )
+            } else {
+                NavHost(
+                    navController = navController,
+                    startDestination = startDestination,
             enterTransition = {
                 fadeIn(tween(220)) + slideInHorizontally(tween(220)) { it / 12 }
             },
@@ -689,6 +790,8 @@ fun PgRemoverFlowScreen(
                     onBack = { navController.popBackStack() },
                     onReportIssue = onReportIssue,
                 )
+            }
+        }
             }
         }
     }

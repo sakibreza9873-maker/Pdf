@@ -766,15 +766,19 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        // If paid (> ₹0), verify Google Pay UPI or Razorpay key is ready before creating PENDING order
+        // If paid (> ₹0), verify Google Play Billing, Google Pay UPI, or Razorpay is ready before creating PENDING order
         if (summary.finalPayableInr > 0.0) {
-            val gpayDirectReady =
+            val gpayOrPlayReady =
                 com.example.data.billing.FasynqPaymentMethodState.selected == com.example.data.billing.FasynqPaymentMethod.GOOGLE_PAY &&
-                    billingConfig.googlePayEnabled &&
-                    RazorpayCheckoutHelper.isValidUpiId(billingConfig.googlePayUpiId) &&
                     billingConfig.storeEnabled &&
-                    summary.amountPaise >= 100
-            if (!gpayDirectReady) {
+                    summary.amountPaise >= 100 &&
+                    ((billingConfig.playBillingEnabled && billingConfig.playProductIdStoreDefault.isNotBlank()) ||
+                        (billingConfig.googlePayEnabled && RazorpayCheckoutHelper.isValidUpiId(billingConfig.googlePayUpiId)))
+            if (!gpayOrPlayReady) {
+                if (!billingConfig.razorpayEnabled) {
+                    setBanner("This payment option is currently unavailable. Please choose another method.", isError = true)
+                    return
+                }
                 val readinessCheck = RazorpayCheckoutHelper.validateCheckoutReady(
                     razorpayKeyId = billingConfig.razorpayKeyId,
                     paymentMode = billingConfig.razorpayMode,
@@ -785,7 +789,7 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
                 if (readinessCheck.isFailure) {
                     setBanner(
                         readinessCheck.exceptionOrNull()?.localizedMessage
-                            ?: "Payment gateway is not configured yet.",
+                            ?: "Payments are temporarily unavailable. Please try again later.",
                         isError = true,
                     )
                     return

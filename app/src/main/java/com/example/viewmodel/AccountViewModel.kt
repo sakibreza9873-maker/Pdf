@@ -473,13 +473,18 @@ class AccountViewModel(
             processingFeeInr = config.processingFeeInr,
             promoCode = activePromo,
         )
-        val gpayDirectReady =
+        val playProductId = com.example.data.billing.PlayBillingManager.resolveProductIdForPlan(config, plan)
+        val gpayOrPlayReady =
             com.example.data.billing.FasynqPaymentMethodState.selected == com.example.data.billing.FasynqPaymentMethod.GOOGLE_PAY &&
-                config.googlePayEnabled &&
-                RazorpayCheckoutHelper.isValidUpiId(config.googlePayUpiId) &&
                 config.subscriptionEnabled &&
-                breakdown.totalPaise >= 100L
-        if (!gpayDirectReady) {
+                breakdown.totalPaise >= 100L &&
+                ((config.playBillingEnabled && playProductId.isNotBlank()) ||
+                    (config.googlePayEnabled && RazorpayCheckoutHelper.isValidUpiId(config.googlePayUpiId)))
+        if (!gpayOrPlayReady) {
+            if (!config.razorpayEnabled) {
+                _actionMessage.value = "This payment option is currently turned off. Please use Google Pay / Play."
+                return
+            }
             val validation = RazorpayCheckoutHelper.validateCheckoutReady(
                 razorpayKeyId = config.razorpayKeyId,
                 paymentMode = config.razorpayMode,

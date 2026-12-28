@@ -626,7 +626,7 @@ fun StoreCartOverlayScreen(
                                             .testTag("cart_google_pay_button"),
                                     ) {
                                         Text(
-                                            text = "Continue with Google Pay • ${StorePromoEngine.formatInr(cartSummary.finalPayableInr)}",
+                                            text = "Continue with Google Play / GPay • ${StorePromoEngine.formatInr(cartSummary.finalPayableInr)}",
                                             style = AccountType.LabelLg,
                                         )
                                     }

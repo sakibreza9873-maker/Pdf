@@ -45,6 +45,7 @@ playServicesMlkitTextRecognition = "19.0.1"
 playServicesMlkitBarcodeScanning = "18.3.1"
 playServicesAds = "23.6.0"
 razorpayCheckout = "1.6.41"
+billingKtx = "9.2.1"
 
 
 [libraries]
@@ -105,6 +106,7 @@ play-services-mlkit-text-recognition = { group = "com.google.android.gms", name 
 play-services-mlkit-barcode-scanning = { group = "com.google.android.gms", name = "play-services-mlkit-barcode-scanning", version.ref = "playServicesMlkitBarcodeScanning" }
 play-services-ads = { group = "com.google.android.gms", name = "play-services-ads", version.ref = "playServicesAds" }
 razorpay-checkout = { group = "com.razorpay", name = "checkout", version.ref = "razorpayCheckout" }
+billing-ktx = { group = "com.android.billingclient", name = "billing-ktx", version.ref = "billingKtx" }
 
 
 [plugins]

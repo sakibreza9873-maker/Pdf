@@ -831,12 +831,13 @@ fun SubscriptionHubSection(
                             )
                         }
 
-                        val hasValidGooglePayConfig = billingConfig.googlePayEnabled &&
-                            RazorpayCheckoutHelper.isValidUpiId(billingConfig.googlePayUpiId)
+                        val hasPlayProduct = billingConfig.playBillingEnabled &&
+                            com.example.data.billing.PlayBillingManager.resolveProductIdForPlan(billingConfig, selectedPlan).isNotBlank()
+                        val hasValidGooglePayConfig = hasPlayProduct ||
+                            (billingConfig.googlePayEnabled && RazorpayCheckoutHelper.isValidUpiId(billingConfig.googlePayUpiId))
                         if (checkoutValidation.isFailure && !hasValidGooglePayConfig) {
                             Text(
-                                text = checkoutValidation.exceptionOrNull()?.localizedMessage
-                                    ?: "Configure a Google Pay UPI ID or Razorpay Key ID in Admin Panel to enable checkout.",
+                                text = "Payments are temporarily unavailable. Please try again soon.",
                                 style = AccountType.BodySm,
                                 color = palette.onErrorContainer,
                             )
@@ -868,102 +869,104 @@ fun SubscriptionHubSection(
                             }
                         }
 
-                        val hasGooglePayUpi = billingConfig.googlePayEnabled &&
-                            RazorpayCheckoutHelper.isValidUpiId(billingConfig.googlePayUpiId)
                         val canUseGooglePay = isSignedIn &&
                             billingConfig.subscriptionEnabled &&
-                            (hasGooglePayUpi || canLaunchCheckout)
+                            (hasValidGooglePayConfig || (billingConfig.razorpayEnabled && canLaunchCheckout))
 
-                        Button(
-                            onClick = {
-                                if (!isPaymentInProgress && planSlots.canPurchaseAnotherPlan) {
-                                    soundManager.playSoftTick()
-                                    FasynqPaymentMethodState.selected = FasynqPaymentMethod.GOOGLE_PAY
-                                    onPurchasePlan(selectedPlan)
-                                }
-                            },
-                            enabled = canUseGooglePay && !isPaymentInProgress && planSlots.canPurchaseAnotherPlan,
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = Color(0xFF1F2937),
-                                contentColor = Color.White,
-                                disabledContainerColor = palette.surfaceContainerHigh,
-                                disabledContentColor = palette.onSurfaceVariant,
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 52.dp)
-                                .fasynqBouncyLaunch(targetScale = 0.97f)
-                                .testTag("subscribe_google_pay_btn"),
-                        ) {
-                            Icon(
-                                imageVector = Icons.Rounded.CreditCard,
-                                contentDescription = null,
-                                modifier = Modifier.size(18.dp),
-                            )
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                text = when {
-                                    !isSignedIn -> "Sign In to Pay with Google Pay"
-                                    !planSlots.canPurchaseAnotherPlan -> "2/2 Plan Slots Full (Active + Backup)"
-                                    !hasGooglePayUpi && checkoutValidation.isFailure -> "Google Pay Setup Required"
-                                    else -> "Continue with Google Pay • ${SubscriptionBillingEngine.formatInr(breakdown.totalPayableInr)}"
+                        if (billingConfig.playBillingEnabled || billingConfig.googlePayEnabled) {
+                            Button(
+                                onClick = {
+                                    if (!isPaymentInProgress && planSlots.canPurchaseAnotherPlan) {
+                                        soundManager.playSoftTick()
+                                        FasynqPaymentMethodState.selected = FasynqPaymentMethod.GOOGLE_PAY
+                                        onPurchasePlan(selectedPlan)
+                                    }
                                 },
-                                style = AccountType.LabelLg,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-                        }
-
-                        Button(
-                            onClick = {
-                                if (!isPaymentInProgress && planSlots.canPurchaseAnotherPlan) {
-                                    soundManager.playSoftTick()
-                                    FasynqPaymentMethodState.selected = FasynqPaymentMethod.RAZORPAY
-                                    onPurchasePlan(selectedPlan)
-                                }
-                            },
-                            enabled = canLaunchCheckout && !isPaymentInProgress && planSlots.canPurchaseAnotherPlan,
-                            shape = RoundedCornerShape(14.dp),
-                            colors = ButtonDefaults.buttonColors(
-                                containerColor = palette.primary,
-                                contentColor = palette.onPrimary,
-                                disabledContainerColor = palette.surfaceContainerHigh,
-                                disabledContentColor = palette.onSurfaceVariant,
-                            ),
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .heightIn(min = 52.dp)
-                                .fasynqBouncyLaunch(targetScale = 0.97f)
-                                .testTag("subscribe_razorpay_btn"),
-                        ) {
-                            if (isPaymentInProgress) {
-                                CircularProgressIndicator(
-                                    modifier = Modifier.size(18.dp),
-                                    strokeWidth = 2.dp,
-                                    color = palette.onPrimary,
-                                )
-                                Spacer(Modifier.width(8.dp))
-                                Text("Connecting to payment...", style = AccountType.LabelLg)
-                            } else {
+                                enabled = canUseGooglePay && !isPaymentInProgress && planSlots.canPurchaseAnotherPlan,
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = Color(0xFF1F2937),
+                                    contentColor = Color.White,
+                                    disabledContainerColor = palette.surfaceContainerHigh,
+                                    disabledContentColor = palette.onSurfaceVariant,
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp)
+                                    .fasynqBouncyLaunch(targetScale = 0.97f)
+                                    .testTag("subscribe_google_pay_btn"),
+                            ) {
                                 Icon(
-                                    imageVector = if (planSlots.canPurchaseAnotherPlan) Icons.Rounded.CreditCard else Icons.Rounded.Shield,
+                                    imageVector = Icons.Rounded.CreditCard,
                                     contentDescription = null,
                                     modifier = Modifier.size(18.dp),
                                 )
                                 Spacer(Modifier.width(8.dp))
                                 Text(
                                     text = when {
-                                        !isSignedIn -> "Sign In with Google to Subscribe"
-                                        !planSlots.canPurchaseAnotherPlan -> "2/2 Plan Slots Full (Active + Backup)"
-                                        checkoutValidation.isFailure -> "Gateway Config Required"
-                                        planSlots.activePlan != null -> "Continue with Razorpay • ${SubscriptionBillingEngine.formatInr(breakdown.totalPayableInr)} (Slot 2/2)"
-                                        else -> "Continue with Razorpay • ${SubscriptionBillingEngine.formatInr(breakdown.totalPayableInr)}"
+                                        !isSignedIn -> "Sign In to Pay with Google Pay"
+                                        !planSlots.canPurchaseAnotherPlan -> "2/2 Plan Slots Full"
+                                        !canUseGooglePay -> "Google Pay Unavailable"
+                                        hasPlayProduct -> "Continue with Google Play • ${SubscriptionBillingEngine.formatInr(breakdown.totalPayableInr)}"
+                                        else -> "Continue with Google Pay • ${SubscriptionBillingEngine.formatInr(breakdown.totalPayableInr)}"
                                     },
                                     style = AccountType.LabelLg,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis,
                                 )
+                            }
+                        }
+
+                        if (billingConfig.razorpayEnabled) {
+                            Button(
+                                onClick = {
+                                    if (!isPaymentInProgress && planSlots.canPurchaseAnotherPlan) {
+                                        soundManager.playSoftTick()
+                                        FasynqPaymentMethodState.selected = FasynqPaymentMethod.RAZORPAY
+                                        onPurchasePlan(selectedPlan)
+                                    }
+                                },
+                                enabled = canLaunchCheckout && !isPaymentInProgress && planSlots.canPurchaseAnotherPlan,
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = palette.primary,
+                                    contentColor = palette.onPrimary,
+                                    disabledContainerColor = palette.surfaceContainerHigh,
+                                    disabledContentColor = palette.onSurfaceVariant,
+                                ),
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .heightIn(min = 52.dp)
+                                    .fasynqBouncyLaunch(targetScale = 0.97f)
+                                    .testTag("subscribe_razorpay_btn"),
+                            ) {
+                                if (isPaymentInProgress) {
+                                    CircularProgressIndicator(
+                                        modifier = Modifier.size(18.dp),
+                                        strokeWidth = 2.dp,
+                                        color = palette.onPrimary,
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text("Connecting to payment...", style = AccountType.LabelLg)
+                                } else {
+                                    Icon(
+                                        imageVector = if (planSlots.canPurchaseAnotherPlan) Icons.Rounded.CreditCard else Icons.Rounded.Shield,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp),
+                                    )
+                                    Spacer(Modifier.width(8.dp))
+                                    Text(
+                                        text = when {
+                                            !isSignedIn -> "Sign In with Google to Subscribe"
+                                            !planSlots.canPurchaseAnotherPlan -> "2/2 Plan Slots Full"
+                                            checkoutValidation.isFailure -> "Currently Unavailable"
+                                            else -> "Continue with Razorpay • ${SubscriptionBillingEngine.formatInr(breakdown.totalPayableInr)}"
+                                        },
+                                        style = AccountType.LabelLg,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                }
                             }
                         }
                     }

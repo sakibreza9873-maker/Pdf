@@ -4,14 +4,16 @@
 
 -keepattributes SourceFile,LineNumberTable
 -keepattributes Signature,InnerClasses,EnclosingMethod,*Annotation*
-# Keep readable class/method names and disable aggressive bytecode inlining (-dontoptimize)
-# so Razorpay/Credential Manager stay 100% intact and proguard.map stays tiny for clean AAB downloads.
--dontobfuscate
+# R8 obfuscation enabled to harden Fasynq APK/AAB against casual decompilation & editing.
+# -dontoptimize preserves full reflection compatibility for Razorpay, BillingClient, ML Kit & Credential Manager.
 -dontoptimize
+-repackageclasses 'o'
+-allowaccessmodification
 
-# Keep readable runtime diagnostics logs (Log.d/i/w/e); strip only verbose trace logs
+# Strip verbose and debug logs from production release builds
 -assumenosideeffects class android.util.Log {
     public static int v(...);
+    public static int d(...);
 }
 
 # ---------------------------------------------------------------------------
