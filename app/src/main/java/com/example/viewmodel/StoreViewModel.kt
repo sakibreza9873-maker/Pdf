@@ -766,22 +766,30 @@ class StoreViewModel(application: Application) : AndroidViewModel(application) {
             return
         }
 
-        // If paid (> ₹0), verify Razorpay key is ready before creating PENDING order
+        // If paid (> ₹0), verify Google Pay UPI or Razorpay key is ready before creating PENDING order
         if (summary.finalPayableInr > 0.0) {
-            val readinessCheck = RazorpayCheckoutHelper.validateCheckoutReady(
-                razorpayKeyId = billingConfig.razorpayKeyId,
-                paymentMode = billingConfig.razorpayMode,
-                amountPaise = summary.amountPaise.toLong(),
-                subscriptionEnabled = billingConfig.storeEnabled,
-                secretConfigured = billingConfig.razorpaySecretConfigured,
-            )
-            if (readinessCheck.isFailure) {
-                setBanner(
-                    readinessCheck.exceptionOrNull()?.localizedMessage
-                        ?: "Razorpay checkout is not configured yet.",
-                    isError = true,
+            val gpayDirectReady =
+                com.example.data.billing.FasynqPaymentMethodState.selected == com.example.data.billing.FasynqPaymentMethod.GOOGLE_PAY &&
+                    billingConfig.googlePayEnabled &&
+                    RazorpayCheckoutHelper.isValidUpiId(billingConfig.googlePayUpiId) &&
+                    billingConfig.storeEnabled &&
+                    summary.amountPaise >= 100
+            if (!gpayDirectReady) {
+                val readinessCheck = RazorpayCheckoutHelper.validateCheckoutReady(
+                    razorpayKeyId = billingConfig.razorpayKeyId,
+                    paymentMode = billingConfig.razorpayMode,
+                    amountPaise = summary.amountPaise.toLong(),
+                    subscriptionEnabled = billingConfig.storeEnabled,
+                    secretConfigured = billingConfig.razorpaySecretConfigured,
                 )
-                return
+                if (readinessCheck.isFailure) {
+                    setBanner(
+                        readinessCheck.exceptionOrNull()?.localizedMessage
+                            ?: "Payment gateway is not configured yet.",
+                        isError = true,
+                    )
+                    return
+                }
             }
         }
 

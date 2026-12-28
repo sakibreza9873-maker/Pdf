@@ -473,19 +473,27 @@ class AccountViewModel(
             processingFeeInr = config.processingFeeInr,
             promoCode = activePromo,
         )
-        val validation = RazorpayCheckoutHelper.validateCheckoutReady(
-            razorpayKeyId = config.razorpayKeyId,
-            paymentMode = config.razorpayMode,
-            amountPaise = breakdown.totalPaise,
-            subscriptionEnabled = config.subscriptionEnabled,
-            secretConfigured = config.razorpaySecretConfigured,
-        )
-        if (validation.isFailure) {
-            val msg = validation.exceptionOrNull()?.localizedMessage
-                ?: "Subscriptions are currently unavailable."
-            FasynqEventLogger.warn(ACCOUNT_VM_TAG, "Purchase precheck blocked: $msg")
-            _actionMessage.value = msg
-            return
+        val gpayDirectReady =
+            com.example.data.billing.FasynqPaymentMethodState.selected == com.example.data.billing.FasynqPaymentMethod.GOOGLE_PAY &&
+                config.googlePayEnabled &&
+                RazorpayCheckoutHelper.isValidUpiId(config.googlePayUpiId) &&
+                config.subscriptionEnabled &&
+                breakdown.totalPaise >= 100L
+        if (!gpayDirectReady) {
+            val validation = RazorpayCheckoutHelper.validateCheckoutReady(
+                razorpayKeyId = config.razorpayKeyId,
+                paymentMode = config.razorpayMode,
+                amountPaise = breakdown.totalPaise,
+                subscriptionEnabled = config.subscriptionEnabled,
+                secretConfigured = config.razorpaySecretConfigured,
+            )
+            if (validation.isFailure) {
+                val msg = validation.exceptionOrNull()?.localizedMessage
+                    ?: "Subscriptions are currently unavailable."
+                FasynqEventLogger.warn(ACCOUNT_VM_TAG, "Purchase precheck blocked: $msg")
+                _actionMessage.value = msg
+                return
+            }
         }
 
         if (_isPaymentInProgress.value || _activeCheckoutOrder.value != null || !checkoutStartLock.compareAndSet(false, true)) {

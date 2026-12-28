@@ -85,17 +85,56 @@ jobs:
             echo "SIGNING_MODE=TESTING_KEY" >> "$GITHUB_ENV"
           fi
 
+      - name: Inject Firebase google-services.json from GitHub Secrets
+        env:
+          GOOGLE_SERVICES_JSON: ${{ secrets.GOOGLE_SERVICES_JSON }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "${GOOGLE_SERVICES_JSON:-}" ]; then
+            printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
+            echo "Firebase config injected: YES (app/google-services.json)"
+          else
+            echo "::warning::GOOGLE_SERVICES_JSON secret is not set; building without Firebase Google Sign-In config."
+          fi
+
       - name: Build R8-optimized Fasynq.apk & Fasynq.aab
         shell: bash
         run: |
           set -euo pipefail
           gradle exportFasynqRelease reportFasynqArtifacts --stacktrace --no-daemon
 
+      - name: Package Admin Panel & source code ZIP
+        shell: bash
+        run: |
+          set -euo pipefail
+          cp fasynq_release/index.html fasynq_release/Fasynq-Admin-Panel.html
+          ADMIN_PKG="${RUNNER_TEMP}/Fasynq-Admin-Panel-Source"
+          rm -rf "$ADMIN_PKG"
+          mkdir -p "$ADMIN_PKG"
+          cp fasynq_release/index.html "$ADMIN_PKG/index.html"
+          cp firestore.rules "$ADMIN_PKG/firestore.rules"
+          cp firebase-blueprint.json "$ADMIN_PKG/firebase-blueprint.json"
+          cp firebase.json "$ADMIN_PKG/firebase.json"
+          cat > "$ADMIN_PKG/README.md" <<'MD'
+          # Fasynq Admin Panel (Single-File Web Console)
+
+          ## Live Usage
+          1. Open `index.html` directly in Chrome/Edge OR paste its HTML into a Blogger page (all CSS is isolated under `#fasynq-admin-root`).
+          2. Sign in with an authorized Admin Google account (`minesaf.in@gmail.com` or `meetfreeblog@gmail.com`).
+          3. Manage **Users**, **Subscriptions**, **Store Items / Orders**, **Promo Codes**, **Withdrawals**, **Ads / AdMob**, **Notifications**, **Legal Pages**, **Razorpay Keys**, and **Google Pay UPI ID** live via Firestore (`gen-lang-client-0765333646` / `ai-studio-android-a8aaa20e-9906-4677-b626-44e3d0a056a0`).
+
+          ## Security Boundary
+          - Store only the **public** Razorpay Key ID (`rzp_test_...` / `rzp_live_...`) and optional **Google Pay Merchant UPI ID** in `app_config/billing`.
+          - Razorpay Key Secret is written strictly to the Admin-only Firestore vault (`admin_vault/razorpay`) and NEVER bundled in the APK/AAB.
+          MD
+          (cd "${RUNNER_TEMP}" && zip -rq "${GITHUB_WORKSPACE}/fasynq_release/Fasynq-Admin-Panel-Source.zip" Fasynq-Admin-Panel-Source)
+
       - name: Verify fasynq_release artifacts
         shell: bash
         run: |
           set -euo pipefail
-          for f in fasynq_release/Fasynq.apk fasynq_release/Fasynq.aab fasynq_release/index.html; do
+          for f in fasynq_release/Fasynq.apk fasynq_release/Fasynq.aab fasynq_release/index.html fasynq_release/Fasynq-Admin-Panel.html fasynq_release/Fasynq-Admin-Panel-Source.zip; do
             if [ ! -f "$f" ] || [ ! -s "$f" ]; then
               echo "::error::Missing or empty artifact: $f"
               exit 1
@@ -103,17 +142,19 @@ jobs:
             echo "Verified $f ($(wc -c < "$f") bytes)"
           done
 
-      - name: Upload Fasynq APK & AAB artifacts
+      - name: Upload Fasynq APK, AAB & Admin Panel artifacts
         uses: actions/upload-artifact@v4
         with:
           name: fasynq-release-artifacts
           path: |
             fasynq_release/Fasynq.apk
             fasynq_release/Fasynq.aab
+            fasynq_release/Fasynq-Admin-Panel.html
+            fasynq_release/Fasynq-Admin-Panel-Source.zip
             fasynq_release/index.html
           if-no-files-found: error
 
-      - name: Publish Fasynq.apk & Fasynq.aab to GitHub Releases
+      - name: Publish APK, AAB & Admin Panel to GitHub Releases
         id: publish_release
         continue-on-error: true
         env:
@@ -126,9 +167,13 @@ jobs:
           gh release create "$RELEASE_TAG" \
             "fasynq_release/Fasynq.apk" \
             "fasynq_release/Fasynq.aab" \
+            "fasynq_release/Fasynq-Admin-Panel.html" \
+            "fasynq_release/Fasynq-Admin-Panel-Source.zip" \
             --title "$RELEASE_TITLE" \
             --target "$GITHUB_SHA" \
-            --notes "Direct mobile download for Fasynq.apk and Fasynq.aab (${SIGNING_MODE})." \
+            --notes "Direct mobile & admin downloads for Fasynq.apk, Fasynq.aab, Fasynq-Admin-Panel.html, and Fasynq-Admin-Panel-Source.zip (${SIGNING_MODE})." \
             --latest
           echo "Direct APK: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/Fasynq.apk"
           echo "Direct AAB: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/Fasynq.aab"
+          echo "Direct Admin Panel HTML: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/Fasynq-Admin-Panel.html"
+          echo "Direct Admin Panel Source ZIP: https://github.com/${GITHUB_REPOSITORY}/releases/latest/download/Fasynq-Admin-Panel-Source.zip"

@@ -1233,11 +1233,11 @@
           <span class="status-dot"></span>
           <span id="systemStatusText">Live Firestore Connected</span>
         </div>
-        <a href="./Fasynq.apk" download="Fasynq.apk" class="btn btn-sm btn-primary" style="display:inline-flex; align-items:center; gap:6px;" title="Download Fasynq.apk (v5.0)">
+        <a href="https://github.com/sakibreza9873-maker/Pdf/releases/latest/download/Fasynq.apk" target="_blank" rel="noopener" class="btn btn-sm btn-primary" style="display:inline-flex; align-items:center; gap:6px;" title="Download Fasynq.apk (v5.0)">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
           <span>Download APK (v5.0)</span>
         </a>
-        <a href="./Fasynq.aab" download="Fasynq.aab" class="btn btn-sm" style="border-color: var(--teal); color: #5EEAD4; display:inline-flex; align-items:center; gap:6px;" title="Download Fasynq.aab (v5.0)">
+        <a href="https://github.com/sakibreza9873-maker/Pdf/releases/latest/download/Fasynq.aab" target="_blank" rel="noopener" class="btn btn-sm" style="border-color: var(--teal); color: #5EEAD4; display:inline-flex; align-items:center; gap:6px;" title="Download Fasynq.aab (v5.0)">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"></path><polyline points="7 10 12 15 17 10"></polyline><line x1="12" y1="15" x2="12" y2="3"></line></svg>
           <span>Download AAB (v5.0)</span>
         </a>
@@ -1621,6 +1621,21 @@
             <div>
               <label for="cfgRazorpayBackendUrl">Order &amp; Verification Backend URL (Optional HTTPS)</label>
               <input id="cfgRazorpayBackendUrl" type="url" placeholder="https://us-central1-...cloudfunctions.net/razorpayApi" />
+            </div>
+            <div>
+              <label for="cfgGooglePayEnabled">Google Pay (UPI) Checkout Status</label>
+              <select id="cfgGooglePayEnabled">
+                <option value="true">Enabled (Show "Continue with Google Pay")</option>
+                <option value="false">Disabled (Razorpay Only)</option>
+              </select>
+            </div>
+            <div>
+              <label for="cfgGooglePayUpiId">Google Pay Merchant UPI ID (Optional — direct GPay app launch)</label>
+              <input id="cfgGooglePayUpiId" type="text" placeholder="yourname@okaxis (blank = GPay via Razorpay)" autocomplete="off" />
+            </div>
+            <div>
+              <label for="cfgGooglePayMerchantName">Google Pay Display / Merchant Name</label>
+              <input id="cfgGooglePayMerchantName" type="text" value="Fasynq" placeholder="Fasynq" />
             </div>
             <div>
               <label for="cfgSupportEmail">Support Email (Pending Reports)</label>
@@ -6375,6 +6390,15 @@
       document.getElementById("cfgRazorpayMode").value = c.razorpayMode || "TEST";
       document.getElementById("cfgRazorpayKeyId").value = c.razorpayKeyId || "";
       document.getElementById("cfgRazorpayBackendUrl").value = c.razorpayBackendUrl || "";
+      if (document.getElementById("cfgGooglePayEnabled")) {
+        document.getElementById("cfgGooglePayEnabled").value = c.googlePayEnabled === false ? "false" : "true";
+      }
+      if (document.getElementById("cfgGooglePayUpiId")) {
+        document.getElementById("cfgGooglePayUpiId").value = c.googlePayUpiId || "";
+      }
+      if (document.getElementById("cfgGooglePayMerchantName")) {
+        document.getElementById("cfgGooglePayMerchantName").value = c.googlePayMerchantName || "Fasynq";
+      }
       document.getElementById("cfgSupportEmail").value = c.supportEmail || "support@minesaf.in";
       document.getElementById("cfgShareUrl").value = c.officialShareUrl || "https://minesaf.in/fasynq";
       if (document.getElementById("cfgReferralEnabled")) {
@@ -6809,6 +6833,9 @@
           razorpayKeyId,
           razorpaySecretConfigured: Boolean(credentialCheck.configured && (razorpayKeySecret || credentialCheck.hasValidSecret)),
           razorpayBackendUrl,
+          googlePayEnabled: document.getElementById("cfgGooglePayEnabled")?.value !== "false",
+          googlePayUpiId: (document.getElementById("cfgGooglePayUpiId")?.value || "").trim(),
+          googlePayMerchantName: (document.getElementById("cfgGooglePayMerchantName")?.value || "Fasynq").trim() || "Fasynq",
           subscriptionEnabled: state.billingConfig.subscriptionEnabled !== false,
           storeEnabled: state.billingConfig.storeEnabled !== false,
           supportEmail: document.getElementById("cfgSupportEmail").value.trim() || "support@minesaf.in",

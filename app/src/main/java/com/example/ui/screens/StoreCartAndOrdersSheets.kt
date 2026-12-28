@@ -606,8 +606,38 @@ fun StoreCartOverlayScreen(
                                         color = palette.primary,
                                     )
                                 }
+                                if (cartSummary.finalPayableInr > 0.0 && !isCheckoutBusy) {
+                                    Button(
+                                        onClick = {
+                                            com.example.data.billing.FasynqPaymentMethodState.selected =
+                                                com.example.data.billing.FasynqPaymentMethod.GOOGLE_PAY
+                                            onCheckoutCart()
+                                        },
+                                        enabled = !isCheckoutBusy,
+                                        shape = RoundedCornerShape(14.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = Color(0xFF1F2937),
+                                            contentColor = Color.White,
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .heightIn(min = 50.dp)
+                                            .fasynqBouncyLaunch(targetScale = 0.97f)
+                                            .testTag("cart_google_pay_button"),
+                                    ) {
+                                        Text(
+                                            text = "Continue with Google Pay • ${StorePromoEngine.formatInr(cartSummary.finalPayableInr)}",
+                                            style = AccountType.LabelLg,
+                                        )
+                                    }
+                                    Spacer(Modifier.height(8.dp))
+                                }
                                 Button(
-                                    onClick = onCheckoutCart,
+                                    onClick = {
+                                        com.example.data.billing.FasynqPaymentMethodState.selected =
+                                            com.example.data.billing.FasynqPaymentMethod.RAZORPAY
+                                        onCheckoutCart()
+                                    },
                                     enabled = !isCheckoutBusy,
                                     shape = RoundedCornerShape(14.dp),
                                     colors = ButtonDefaults.buttonColors(
@@ -632,7 +662,7 @@ fun StoreCartOverlayScreen(
                                         Text("Unlock All Free Now", style = AccountType.LabelLg)
                                     } else {
                                         Text(
-                                            text = "Pay ${StorePromoEngine.formatInr(cartSummary.finalPayableInr)} with Razorpay",
+                                            text = "Continue with Razorpay • ${StorePromoEngine.formatInr(cartSummary.finalPayableInr)}",
                                             style = AccountType.LabelLg,
                                         )
                                     }

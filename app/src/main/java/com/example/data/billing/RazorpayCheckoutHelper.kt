@@ -18,10 +18,28 @@ import java.util.concurrent.atomic.AtomicBoolean
  * - Razorpay Key Secret lives strictly inside Admin-only Firestore vault (`admin_vault/razorpay`)
  *   and/or optional HTTPS backend; it is NEVER bundled in the APK or exposed to normal users.
  */
+enum class FasynqPaymentMethod(val wireValue: String, val label: String) {
+    GOOGLE_PAY("GOOGLE_PAY", "Google Pay"),
+    RAZORPAY("RAZORPAY", "Razorpay"),
+}
+
+object FasynqPaymentMethodState {
+    @Volatile
+    var selected: FasynqPaymentMethod = FasynqPaymentMethod.RAZORPAY
+}
+
+sealed interface GooglePayUpiResult {
+    data class Success(val paymentId: String, val rawRef: String) : GooglePayUpiResult
+    data object Cancelled : GooglePayUpiResult
+    data class Failed(val reason: String) : GooglePayUpiResult
+}
+
 object RazorpayCheckoutHelper {
 
+    const val GOOGLE_PAY_PACKAGE = "com.google.android.apps.nbu.paisa.user"
     private const val TAG = "FasynqCheckout"
     private val KEY_PATTERN = Regex("^rzp_(test|live)_[A-Za-z0-9]{10,40}$")
+    private val UPI_PATTERN = Regex("^[A-Za-z0-9._-]{2,256}@[A-Za-z]{2,64}$")
     private val ORDER_ID_PATTERN = Regex("^order_[A-Za-z0-9]{6,40}$")
     private val EMAIL_PATTERN = Regex("^[A-Za-z0-9+_.-]+@[A-Za-z0-9.-]+\\.[A-Za-z]{2,}$")
     private val CONTACT_PATTERN = Regex("^(\\+?91)?[6-9][0-9]{9}$")
@@ -177,6 +195,88 @@ object RazorpayCheckoutHelper {
         }
     }
 
+    fun isValidUpiId(upiId: String): Boolean {
+        val trimmed = upiId.trim()
+        return trimmed.length in 5..120 && UPI_PATTERN.matches(trimmed)
+    }
+
+    fun buildGooglePayUpiIntent(
+        context: Context,
+        upiId: String,
+        merchantName: String,
+        amountPaise: Long,
+        transactionRef: String,
+        transactionNote: String,
+    ): Intent? {
+        val cleanUpi = upiId.trim()
+        if (!isValidUpiId(cleanUpi)) return null
+        val amountInr = String.format(java.util.Locale.US, "%.2f", (amountPaise.coerceAtLeast(100L) / 100.0))
+        val cleanName = merchantName.trim().ifBlank { "Fasynq" }.take(40)
+        val cleanRef = transactionRef.trim().replace(Regex("[^A-Za-z0-9_-]"), "").take(32).ifBlank { "FSQ" }
+        val cleanNote = transactionNote.trim().take(60).ifBlank { "Fasynq Payment" }
+        val uri = Uri.Builder()
+            .scheme("upi")
+            .authority("pay")
+            .appendQueryParameter("pa", cleanUpi)
+            .appendQueryParameter("pn", cleanName)
+            .appendQueryParameter("tr", cleanRef)
+            .appendQueryParameter("tn", cleanNote)
+            .appendQueryParameter("am", amountInr)
+            .appendQueryParameter("cu", "INR")
+            .build()
+        val baseIntent = Intent(Intent.ACTION_VIEW, uri)
+        val gpayIntent = Intent(baseIntent).apply {
+            setPackage(GOOGLE_PAY_PACKAGE)
+        }
+        val pm = context.packageManager
+        return when {
+            gpayIntent.resolveActivity(pm) != null -> gpayIntent
+            baseIntent.resolveActivity(pm) != null -> Intent.createChooser(baseIntent, "Pay with Google Pay / UPI")
+            else -> null
+        }
+    }
+
+    fun parseGooglePayUpiResult(resultCode: Int, data: Intent?): GooglePayUpiResult {
+        if (resultCode != Activity.RESULT_OK && data == null) {
+            return GooglePayUpiResult.Cancelled
+        }
+        val raw = data?.getStringExtra("response")
+            ?: data?.extras?.keySet()?.joinToString("&") { k -> "$k=${data.extras?.get(k)}" }
+            ?: ""
+        if (raw.isBlank()) {
+            return if (resultCode == Activity.RESULT_CANCELED) {
+                GooglePayUpiResult.Cancelled
+            } else {
+                GooglePayUpiResult.Failed("No payment confirmation received from Google Pay.")
+            }
+        }
+        val map = raw.split("&").mapNotNull { part ->
+            val idx = part.indexOf('=')
+            if (idx <= 0) null else part.substring(0, idx).trim().lowercase() to part.substring(idx + 1).trim()
+        }.toMap()
+        val status = map["status"].orEmpty().lowercase()
+        val approvalRef = map["approvalrefno"].orEmpty()
+            .ifBlank { map["txnref"].orEmpty() }
+            .ifBlank { map["txnid"].orEmpty() }
+        return when {
+            status == "success" || status == "submitted" -> {
+                val safeRef = approvalRef.replace(Regex("[^A-Za-z0-9]"), "").take(28)
+                if (safeRef.length < 4) {
+                    GooglePayUpiResult.Failed("Google Pay returned success without a transaction reference. Please contact support.")
+                } else {
+                    GooglePayUpiResult.Success(
+                        paymentId = "pay_gpay_$safeRef",
+                        rawRef = approvalRef,
+                    )
+                }
+            }
+            status.contains("cancel") || (resultCode == Activity.RESULT_CANCELED && status.isBlank()) ->
+                GooglePayUpiResult.Cancelled
+            else ->
+                GooglePayUpiResult.Failed("Google Pay payment was not completed (${status.ifBlank { "failed" }}). Please retry.")
+        }
+    }
+
     fun openNativeCheckout(
         activity: Activity,
         razorpayKeyId: String,
@@ -191,6 +291,7 @@ object RazorpayCheckoutHelper {
         userContact: String = "",
         razorpayOrderId: String = "",
         secretConfigured: Boolean = true,
+        preferGooglePay: Boolean = false,
     ): Result<Unit> {
         val cleanKey = validateCheckoutReady(
             razorpayKeyId = razorpayKeyId,
@@ -226,9 +327,47 @@ object RazorpayCheckoutHelper {
                 userContact = userContact,
                 razorpayOrderId = razorpayOrderId,
             )
+            if (preferGooglePay) {
+                options.put(
+                    "config",
+                    JSONObject().apply {
+                        put(
+                            "display",
+                            JSONObject().apply {
+                                put(
+                                    "blocks",
+                                    JSONObject().apply {
+                                        put(
+                                            "gpay",
+                                            JSONObject().apply {
+                                                put("name", "Pay using Google Pay / UPI")
+                                                put(
+                                                    "instruments",
+                                                    org.json.JSONArray().put(
+                                                        JSONObject().apply {
+                                                            put("method", "upi")
+                                                        },
+                                                    ),
+                                                )
+                                            },
+                                        )
+                                    },
+                                )
+                                put("sequence", org.json.JSONArray().put("block.gpay"))
+                                put(
+                                    "preferences",
+                                    JSONObject().apply {
+                                        put("show_default_blocks", true)
+                                    },
+                                )
+                            },
+                        )
+                    },
+                )
+            }
             FasynqEventLogger.info(
                 TAG,
-                "Opening native Checkout sub=$subscriptionId mode=$paymentMode key=${FasynqEventLogger.maskKey(cleanKey)} paise=$amountPaise hasOrder=${options.has("order_id")}",
+                "Opening native Checkout sub=$subscriptionId mode=$paymentMode preferGPay=$preferGooglePay key=${FasynqEventLogger.maskKey(cleanKey)} paise=$amountPaise hasOrder=${options.has("order_id")}",
             )
             checkout.open(activity, options)
         }.onFailure { err ->

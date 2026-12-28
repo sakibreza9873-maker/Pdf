@@ -72,6 +72,8 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.data.account.UserAccount
 import com.example.data.billing.BillingConfig
+import com.example.data.billing.FasynqPaymentMethod
+import com.example.data.billing.FasynqPaymentMethodState
 import com.example.data.billing.PromoCodeConfig
 import com.example.data.billing.RazorpayCheckoutHelper
 import com.example.data.billing.SubscriptionBillingEngine
@@ -829,10 +831,12 @@ fun SubscriptionHubSection(
                             )
                         }
 
-                        if (checkoutValidation.isFailure) {
+                        val hasValidGooglePayConfig = billingConfig.googlePayEnabled &&
+                            RazorpayCheckoutHelper.isValidUpiId(billingConfig.googlePayUpiId)
+                        if (checkoutValidation.isFailure && !hasValidGooglePayConfig) {
                             Text(
                                 text = checkoutValidation.exceptionOrNull()?.localizedMessage
-                                    ?: "Configure a valid Razorpay Key ID in Admin Panel to enable checkout.",
+                                    ?: "Configure a Google Pay UPI ID or Razorpay Key ID in Admin Panel to enable checkout.",
                                 style = AccountType.BodySm,
                                 color = palette.onErrorContainer,
                             )
@@ -864,10 +868,58 @@ fun SubscriptionHubSection(
                             }
                         }
 
+                        val hasGooglePayUpi = billingConfig.googlePayEnabled &&
+                            RazorpayCheckoutHelper.isValidUpiId(billingConfig.googlePayUpiId)
+                        val canUseGooglePay = isSignedIn &&
+                            billingConfig.subscriptionEnabled &&
+                            (hasGooglePayUpi || canLaunchCheckout)
+
                         Button(
                             onClick = {
                                 if (!isPaymentInProgress && planSlots.canPurchaseAnotherPlan) {
                                     soundManager.playSoftTick()
+                                    FasynqPaymentMethodState.selected = FasynqPaymentMethod.GOOGLE_PAY
+                                    onPurchasePlan(selectedPlan)
+                                }
+                            },
+                            enabled = canUseGooglePay && !isPaymentInProgress && planSlots.canPurchaseAnotherPlan,
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = Color(0xFF1F2937),
+                                contentColor = Color.White,
+                                disabledContainerColor = palette.surfaceContainerHigh,
+                                disabledContentColor = palette.onSurfaceVariant,
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .heightIn(min = 52.dp)
+                                .fasynqBouncyLaunch(targetScale = 0.97f)
+                                .testTag("subscribe_google_pay_btn"),
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.CreditCard,
+                                contentDescription = null,
+                                modifier = Modifier.size(18.dp),
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = when {
+                                    !isSignedIn -> "Sign In to Pay with Google Pay"
+                                    !planSlots.canPurchaseAnotherPlan -> "2/2 Plan Slots Full (Active + Backup)"
+                                    !hasGooglePayUpi && checkoutValidation.isFailure -> "Google Pay Setup Required"
+                                    else -> "Continue with Google Pay • ${SubscriptionBillingEngine.formatInr(breakdown.totalPayableInr)}"
+                                },
+                                style = AccountType.LabelLg,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+
+                        Button(
+                            onClick = {
+                                if (!isPaymentInProgress && planSlots.canPurchaseAnotherPlan) {
+                                    soundManager.playSoftTick()
+                                    FasynqPaymentMethodState.selected = FasynqPaymentMethod.RAZORPAY
                                     onPurchasePlan(selectedPlan)
                                 }
                             },
@@ -905,8 +957,8 @@ fun SubscriptionHubSection(
                                         !isSignedIn -> "Sign In with Google to Subscribe"
                                         !planSlots.canPurchaseAnotherPlan -> "2/2 Plan Slots Full (Active + Backup)"
                                         checkoutValidation.isFailure -> "Gateway Config Required"
-                                        planSlots.activePlan != null -> "Queue Backup Plan • ${SubscriptionBillingEngine.formatInr(breakdown.totalPayableInr)} (Slot 2/2)"
-                                        else -> "Pay ${SubscriptionBillingEngine.formatInr(breakdown.totalPayableInr)} via Razorpay (Slot 1/2)"
+                                        planSlots.activePlan != null -> "Continue with Razorpay • ${SubscriptionBillingEngine.formatInr(breakdown.totalPayableInr)} (Slot 2/2)"
+                                        else -> "Continue with Razorpay • ${SubscriptionBillingEngine.formatInr(breakdown.totalPayableInr)}"
                                     },
                                     style = AccountType.LabelLg,
                                     maxLines = 1,

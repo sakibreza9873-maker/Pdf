@@ -638,17 +638,95 @@ private fun AuthenticatedEveryToolShell(
             hostActivity?.clearRazorpayCallbacks()
         }
     }
+    val pendingSubGPayOrder = remember { androidx.compose.runtime.mutableStateOf<com.example.data.billing.SubscriptionRecord?>(null) }
+    val pendingStoreGPayLaunch = remember { androidx.compose.runtime.mutableStateOf<com.example.viewmodel.StoreCheckoutLaunch?>(null) }
+    val subGooglePayLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val order = pendingSubGPayOrder.value
+        pendingSubGPayOrder.value = null
+        if (order == null) return@rememberLauncherForActivityResult
+        when (val parsed = RazorpayCheckoutHelper.parseGooglePayUpiResult(result.resultCode, result.data)) {
+            is com.example.data.billing.GooglePayUpiResult.Success -> {
+                accountViewModel.onRazorpayPaymentCaptured(
+                    subscriptionId = order.subscriptionId,
+                    paymentId = parsed.paymentId,
+                    orderId = order.razorpayOrderId,
+                    signature = "",
+                )
+            }
+            is com.example.data.billing.GooglePayUpiResult.Cancelled -> {
+                accountViewModel.onRazorpayPaymentCancelled(order.subscriptionId)
+            }
+            is com.example.data.billing.GooglePayUpiResult.Failed -> {
+                accountViewModel.onRazorpayPaymentError(order.subscriptionId, parsed.reason)
+            }
+        }
+    }
+    val storeGooglePayLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        contract = androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult(),
+    ) { result ->
+        val launch = pendingStoreGPayLaunch.value
+        pendingStoreGPayLaunch.value = null
+        if (launch == null) return@rememberLauncherForActivityResult
+        when (val parsed = RazorpayCheckoutHelper.parseGooglePayUpiResult(result.resultCode, result.data)) {
+            is com.example.data.billing.GooglePayUpiResult.Success -> {
+                storeViewModel.onRazorpayStoreSuccess(
+                    launch = launch,
+                    paymentId = parsed.paymentId,
+                    razorpayOrderId = launch.order.razorpayOrderId,
+                    signature = "",
+                    profile = syncedAccount,
+                )
+            }
+            is com.example.data.billing.GooglePayUpiResult.Cancelled -> {
+                storeViewModel.onRazorpayStoreDismissed(launch = launch)
+            }
+            is com.example.data.billing.GooglePayUpiResult.Failed -> {
+                storeViewModel.onRazorpayStoreError(launch = launch, code = -1, reason = parsed.reason)
+            }
+        }
+    }
+
     LaunchedEffect(checkoutOrder?.subscriptionId) {
         val order = checkoutOrder ?: return@LaunchedEffect
         val activity = hostActivity
         if (activity == null) {
             accountViewModel.onRazorpayPaymentError(
                 subscriptionId = order.subscriptionId,
-                reason = "Unable to open Razorpay Checkout right now. Please try again.",
+                reason = "Unable to open payment checkout right now. Please try again.",
             )
             return@LaunchedEffect
         }
+        val selectedMethod = com.example.data.billing.FasynqPaymentMethodState.selected
         val amountPaise = kotlin.math.round(order.totalPayableInr * 100.0).toLong()
+        val preferGooglePay = selectedMethod == com.example.data.billing.FasynqPaymentMethod.GOOGLE_PAY
+        if (preferGooglePay &&
+            billingConfig.googlePayEnabled &&
+            RazorpayCheckoutHelper.isValidUpiId(billingConfig.googlePayUpiId)
+        ) {
+            val gpayIntent = RazorpayCheckoutHelper.buildGooglePayUpiIntent(
+                context = activity,
+                upiId = billingConfig.googlePayUpiId,
+                merchantName = billingConfig.googlePayMerchantName,
+                amountPaise = amountPaise,
+                transactionRef = order.subscriptionId,
+                transactionNote = order.planName,
+            )
+            if (gpayIntent != null) {
+                pendingSubGPayOrder.value = order
+                FasynqAdManager.markExternalPickerLaunched()
+                accountViewModel.onRazorpayCheckoutOpened(order.subscriptionId)
+                runCatching { subGooglePayLauncher.launch(gpayIntent) }.onFailure { err ->
+                    pendingSubGPayOrder.value = null
+                    accountViewModel.onRazorpayPaymentError(
+                        subscriptionId = order.subscriptionId,
+                        reason = err.localizedMessage ?: "Google Pay could not be launched on this device.",
+                    )
+                }
+                return@LaunchedEffect
+            }
+        }
         val readyCheck = RazorpayCheckoutHelper.validateCheckoutReady(
             razorpayKeyId = billingConfig.razorpayKeyId,
             paymentMode = billingConfig.razorpayMode,
@@ -659,8 +737,12 @@ private fun AuthenticatedEveryToolShell(
         if (readyCheck.isFailure) {
             accountViewModel.onRazorpayPaymentError(
                 subscriptionId = order.subscriptionId,
-                reason = readyCheck.exceptionOrNull()?.localizedMessage
-                    ?: "Razorpay checkout is not configured yet.",
+                reason = if (preferGooglePay) {
+                    "Google Pay is not configured yet. Please add a Google Pay UPI ID or Razorpay Key ID in Admin Panel."
+                } else {
+                    readyCheck.exceptionOrNull()?.localizedMessage
+                        ?: "Razorpay checkout is not configured yet."
+                },
             )
             return@LaunchedEffect
         }
@@ -696,6 +778,7 @@ private fun AuthenticatedEveryToolShell(
             fsqId = syncedAccount?.fsqId.orEmpty(),
             razorpayOrderId = order.razorpayOrderId,
             secretConfigured = billingConfig.razorpaySecretConfigured,
+            preferGooglePay = preferGooglePay,
         )
         launchRes.onSuccess {
             accountViewModel.onRazorpayCheckoutOpened(order.subscriptionId)
@@ -703,7 +786,7 @@ private fun AuthenticatedEveryToolShell(
             activity.clearRazorpayCallbacks(order.subscriptionId)
             accountViewModel.onRazorpayPaymentError(
                 subscriptionId = order.subscriptionId,
-                reason = err.localizedMessage ?: "Failed to launch Razorpay Checkout.",
+                reason = err.localizedMessage ?: "Failed to launch payment checkout.",
             )
         }
     }
@@ -716,9 +799,37 @@ private fun AuthenticatedEveryToolShell(
             storeViewModel.onRazorpayStoreError(
                 launch = launch,
                 code = -1,
-                reason = "Unable to open Razorpay Checkout right now. Please try again.",
+                reason = "Unable to open payment checkout right now. Please try again.",
             )
             return@LaunchedEffect
+        }
+        val preferGooglePay =
+            com.example.data.billing.FasynqPaymentMethodState.selected == com.example.data.billing.FasynqPaymentMethod.GOOGLE_PAY
+        if (preferGooglePay &&
+            billingConfig.googlePayEnabled &&
+            RazorpayCheckoutHelper.isValidUpiId(billingConfig.googlePayUpiId)
+        ) {
+            val gpayIntent = RazorpayCheckoutHelper.buildGooglePayUpiIntent(
+                context = activity,
+                upiId = billingConfig.googlePayUpiId,
+                merchantName = billingConfig.googlePayMerchantName,
+                amountPaise = launch.amountPaise.toLong(),
+                transactionRef = launch.order.orderId,
+                transactionNote = launch.description,
+            )
+            if (gpayIntent != null) {
+                pendingStoreGPayLaunch.value = launch
+                FasynqAdManager.markExternalPickerLaunched()
+                runCatching { storeGooglePayLauncher.launch(gpayIntent) }.onFailure { err ->
+                    pendingStoreGPayLaunch.value = null
+                    storeViewModel.onRazorpayStoreError(
+                        launch = launch,
+                        code = -1,
+                        reason = err.localizedMessage ?: "Google Pay could not be launched on this device.",
+                    )
+                }
+                return@LaunchedEffect
+            }
         }
         kotlinx.coroutines.delay(30L)
         activity.registerRazorpayCallbacks(
@@ -754,6 +865,7 @@ private fun AuthenticatedEveryToolShell(
             fsqId = syncedAccount?.fsqId.orEmpty(),
             razorpayOrderId = launch.order.razorpayOrderId,
             secretConfigured = billingConfig.razorpaySecretConfigured,
+            preferGooglePay = preferGooglePay,
         )
         launchRes.onFailure { err ->
             activity.clearRazorpayCallbacks(launch.order.orderId)
