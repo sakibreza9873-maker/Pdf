@@ -231,7 +231,12 @@ fun onGoogleSignInClicked(
                 !msg.contains("canceled by user", ignoreCase = true)
             if (isExplicitConfigError) {
                 FasynqEventLogger.warn(AUTH_TAG, "Google Sign-In configuration or reauth warning: $msg", e)
-                onAuthError("Google Sign-In verification failed ($msg). Check internet and Google Play Services, then try again.")
+                val friendlyHint = if (msg.contains("reauth", ignoreCase = true) || msg.contains("10:", ignoreCase = true) || msg.contains("28444", ignoreCase = true)) {
+                    "Google Sign-In setup incomplete ($msg). Ensure this app's SHA-1 fingerprint is added in Firebase Console for com.minesaf.everytool, then retry."
+                } else {
+                    "Google Sign-In verification failed ($msg). Check internet and Google Play Services, then try again."
+                }
+                onAuthError(friendlyHint)
             } else {
                 FasynqEventLogger.warn(AUTH_TAG, "Google Sign-In flow cancelled or dismissed: $msg", e)
                 onAuthCancelled()

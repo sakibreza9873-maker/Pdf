@@ -104,9 +104,9 @@ fun AuthScreen(
                     .widthIn(max = 448.dp)
                     .verticalScroll(rememberScrollState())
                     .heightIn(min = minViewportHeight)
-                    .padding(horizontal = 20.dp, vertical = 24.dp),
+                    .padding(horizontal = 20.dp, vertical = 14.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
-                verticalArrangement = Arrangement.SpaceBetween,
+                verticalArrangement = Arrangement.spacedBy(12.dp, Alignment.CenterVertically),
             ) {
                 // Header: 80dp Personal Logo Frame + Attribution Pill + Bitter Title + Tagline
                 Column(
