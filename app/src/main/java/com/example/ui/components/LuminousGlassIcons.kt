@@ -457,27 +457,30 @@ fun FasynqFloatingGlassBottomBar(
         modifier = modifier
             .fillMaxWidth()
             .navigationBarsPadding()
-            .padding(horizontal = 12.dp, vertical = 6.dp),
+            .padding(horizontal = 16.dp, vertical = 8.dp),
         contentAlignment = Alignment.Center,
     ) {
         Surface(
             modifier = Modifier
                 .fillMaxWidth()
-                .widthIn(max = 640.dp),
-            shape = StudioGrid.ShapeBentoHero,
-            color = palette.cardSurface.copy(alpha = if (glass.isDark) 0.94f else 0.96f),
-            border = BorderStroke(StudioGrid.HairlineBorder, glass.borderSubtle),
-            shadowElevation = if (glass.isAmoled) 0.dp else 4.dp,
+                .widthIn(max = 600.dp),
+            shape = RoundedCornerShape(26.dp),
+            color = palette.cardSurface.copy(alpha = if (glass.isAmoled) 0.96f else if (glass.isDark) 0.92f else 0.96f),
+            border = BorderStroke(
+                width = StudioGrid.HairlineBorder,
+                color = if (glass.isAmoled) palette.outlineVariant else if (glass.isDark) glass.iconAccent.copy(alpha = 0.16f) else palette.primary.copy(alpha = 0.12f),
+            ),
+            shadowElevation = if (glass.isAmoled) 0.dp else if (glass.isDark) 6.dp else 10.dp,
             tonalElevation = 0.dp,
         ) {
             BoxWithConstraints(
                 modifier = Modifier
                     .fillMaxWidth()
                     .height(66.dp)
-                    .padding(horizontal = 8.dp, vertical = 4.dp),
+                    .padding(horizontal = 8.dp, vertical = 5.dp),
             ) {
                 val slotWidth = maxWidth / tabs.size.coerceAtLeast(1)
-                val pillWidth = (slotWidth - 8.dp).coerceIn(50.dp, 64.dp)
+                val pillWidth = (slotWidth - 10.dp).coerceIn(48.dp, 64.dp)
                 val targetPillX = (slotWidth * selectedIndex) + ((slotWidth - pillWidth) / 2f)
                 val animatedPillX by animateDpAsState(
                     targetValue = targetPillX,
@@ -485,24 +488,26 @@ fun FasynqFloatingGlassBottomBar(
                         tween(0)
                     } else {
                         spring(
-                            dampingRatio = 0.76f,
-                            stiffness = 210f,
+                            dampingRatio = 0.74f,
+                            stiffness = 260f,
                         )
                     },
                     label = "nav_elastic_pill_x",
                 )
 
-                // Magnetic elastic sliding pill indicator behind the active tab icon
+                // Sleek sliding active pill capsule behind the selected tab icon
                 Box(
                     modifier = Modifier
-                        .offset(x = animatedPillX, y = 4.dp)
+                        .offset(x = animatedPillX, y = 3.dp)
                         .width(pillWidth)
-                        .height(30.dp)
+                        .height(31.dp)
                         .clip(CircleShape)
-                        .background(palette.secondaryContainer)
+                        .background(
+                            if (glass.isDark) palette.primary.copy(alpha = 0.18f) else palette.secondaryContainer,
+                        )
                         .border(
                             width = StudioGrid.HairlineBorder,
-                            color = palette.primary.copy(alpha = 0.30f),
+                            color = palette.primary.copy(alpha = if (glass.isDark) 0.34f else 0.18f),
                             shape = CircleShape,
                         ),
                 )
@@ -517,7 +522,7 @@ fun FasynqFloatingGlassBottomBar(
                         val label = tabLabels[tab] ?: tab.name
                         val interactionSource = remember { MutableInteractionSource() }
                         val iconScale by animateFloatAsState(
-                            targetValue = if (isSelected && !reducedMotion) 1.15f else 1f,
+                            targetValue = if (isSelected && !reducedMotion) 1.12f else 1f,
                             animationSpec = if (reducedMotion) {
                                 tween(0)
                             } else {
@@ -540,7 +545,7 @@ fun FasynqFloatingGlassBottomBar(
                                 .fillMaxHeight()
                                 .minimumInteractiveComponentSize()
                                 .fasynqBouncyLaunch(targetScale = 0.94f)
-                                .clip(RoundedCornerShape(14.dp))
+                                .clip(RoundedCornerShape(16.dp))
                                 .semantics {
                                     this.selected = isSelected
                                     this.contentDescription = label
@@ -567,17 +572,20 @@ fun FasynqFloatingGlassBottomBar(
                                 FasynqNavTabIcon(
                                     tab = tab,
                                     selected = isSelected,
-                                    size = 19.dp,
+                                    size = 21.dp,
                                     modifier = Modifier.graphicsLayer {
                                         scaleX = iconScale
                                         scaleY = iconScale
                                     },
                                 )
                             }
-                            Spacer(modifier = Modifier.height(3.dp))
+                            Spacer(modifier = Modifier.height(2.dp))
                             Text(
                                 text = label,
-                                style = AccountType.LabelSm.copy(letterSpacing = 0.15.sp),
+                                style = AccountType.LabelSm.copy(
+                                    fontSize = 10.5.sp,
+                                    letterSpacing = 0.sp,
+                                ),
                                 fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Medium,
                                 color = labelColor,
                                 maxLines = 1,
@@ -613,10 +621,13 @@ fun FasynqGlassNavRail(
             .fillMaxHeight()
             .padding(vertical = StudioGrid.Space12, horizontal = StudioGrid.Space8)
             .width(88.dp),
-        shape = StudioGrid.ShapeBentoHero,
-        color = palette.cardSurface.copy(alpha = if (glass.isDark) 0.96f else 0.98f),
-        border = StudioGlass.floatingCapsuleBorder(),
-        shadowElevation = if (glass.isAmoled) 0.dp else 4.dp,
+        shape = RoundedCornerShape(26.dp),
+        color = palette.cardSurface.copy(alpha = if (glass.isAmoled) 0.96f else if (glass.isDark) 0.92f else 0.96f),
+        border = BorderStroke(
+            width = StudioGrid.HairlineBorder,
+            color = if (glass.isAmoled) palette.outlineVariant else if (glass.isDark) glass.iconAccent.copy(alpha = 0.16f) else palette.primary.copy(alpha = 0.12f),
+        ),
+        shadowElevation = if (glass.isAmoled) 0.dp else if (glass.isDark) 6.dp else 10.dp,
     ) {
         Column(
             modifier = Modifier

@@ -63,9 +63,9 @@ import androidx.compose.ui.unit.sp
 import androidx.credentials.CredentialManager
 import com.example.R
 import com.example.core.attemptAutoSignIn
-import com.example.ui.theme.AfacadFluxFamily
-import com.example.ui.theme.BitterFamily
 import com.example.ui.theme.FasynqMotion
+import com.example.ui.theme.PlusJakartaSansFamily
+import com.example.ui.theme.SpaceGroteskFamily
 import com.example.ui.theme.StudioGlass
 import com.example.ui.theme.rememberReducedMotion
 import com.google.firebase.Firebase
@@ -266,7 +266,7 @@ fun BrandedSplashScreen(
                                     Text(
                                         text = spec.label,
                                         style = TextStyle(
-                                            fontFamily = AfacadFluxFamily,
+                                            fontFamily = PlusJakartaSansFamily,
                                             fontWeight = FontWeight.SemiBold,
                                             fontSize = 11.sp,
                                         ),
@@ -317,7 +317,7 @@ fun BrandedSplashScreen(
                         Text(
                             text = "${stringResource(R.string.app_name).uppercase()} • UPDATE 5.0",
                             style = TextStyle(
-                                fontFamily = AfacadFluxFamily,
+                                fontFamily = PlusJakartaSansFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 11.sp,
                                 lineHeight = 16.sp,
@@ -335,7 +335,7 @@ fun BrandedSplashScreen(
                         Text(
                             text = stringResource(R.string.app_name),
                             style = TextStyle(
-                                fontFamily = BitterFamily,
+                                fontFamily = SpaceGroteskFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 32.sp,
                                 lineHeight = 38.sp,
@@ -348,7 +348,7 @@ fun BrandedSplashScreen(
                         Text(
                             text = stringResource(R.string.brand_tagline),
                             style = TextStyle(
-                                fontFamily = AfacadFluxFamily,
+                                fontFamily = PlusJakartaSansFamily,
                                 fontWeight = FontWeight.Normal,
                                 fontSize = 16.sp,
                                 lineHeight = 24.sp,
@@ -399,7 +399,7 @@ fun BrandedSplashScreen(
                             Text(
                                 text = stringResource(R.string.splash_privacy_note),
                                 style = TextStyle(
-                                    fontFamily = AfacadFluxFamily,
+                                    fontFamily = PlusJakartaSansFamily,
                                     fontWeight = FontWeight.Normal,
                                     fontSize = 14.sp,
                                     lineHeight = 20.sp,
@@ -426,7 +426,7 @@ fun BrandedSplashScreen(
                         Text(
                             text = stringResource(R.string.splash_loading_account),
                             style = TextStyle(
-                                fontFamily = AfacadFluxFamily,
+                                fontFamily = PlusJakartaSansFamily,
                                 fontWeight = FontWeight.Normal,
                                 fontSize = 12.sp,
                                 lineHeight = 17.sp,

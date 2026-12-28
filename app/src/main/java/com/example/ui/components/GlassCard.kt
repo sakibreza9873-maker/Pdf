@@ -58,9 +58,9 @@ object GlassCardDefaults {
             BorderStroke(
                 width = borderWidth,
                 color = if (highlighted) {
-                    accent.copy(alpha = if (glass.isDark) 0.58f else 0.46f)
+                    accent.copy(alpha = if (glass.isDark) 0.50f else 0.36f)
                 } else {
-                    glass.borderSubtle
+                    glass.borderSubtle.copy(alpha = if (glass.isDark) 0.14f else 0.09f)
                 },
             )
         }
@@ -78,7 +78,7 @@ fun GlassCard(
     contentPadding: PaddingValues = GlassCardDefaults.DefaultContentPadding,
     verticalArrangement: Arrangement.Vertical = Arrangement.Top,
     horizontalAlignment: Alignment.Horizontal = Alignment.Start,
-    shadowElevation: Dp = if (highlighted) 2.dp else 0.dp,
+    shadowElevation: Dp = if (FasynqTheme.glass.isDark) 0.dp else if (highlighted) 4.dp else 1.5.dp,
     onClick: (() -> Unit)? = null,
     content: @Composable ColumnScope.() -> Unit,
 ) {
@@ -93,9 +93,9 @@ fun GlassCard(
     )
     val surfaceColor = if (glass.isDark) glass.surfaceCardContainer else Color.White
     val specularColor = if (glass.isDark) {
-        Color.White.copy(alpha = if (glass.isAmoled) 0.06f else 0.11f)
+        Color.White.copy(alpha = if (glass.isAmoled) 0.07f else 0.12f)
     } else {
-        Color.White.copy(alpha = 0.82f)
+        Color.White.copy(alpha = 0.90f)
     }
 
     val cardBody: @Composable () -> Unit = {
@@ -130,7 +130,7 @@ fun GlassCard(
     if (onClick != null) {
         Surface(
             onClick = onClick,
-            modifier = modifier.fasynqBouncyLaunch(targetScale = 0.97f),
+            modifier = modifier.fasynqBouncyLaunch(targetScale = 0.975f),
             shape = shape,
             color = surfaceColor,
             contentColor = MaterialTheme.colorScheme.onSurface,

@@ -290,15 +290,15 @@ fun ToolsScreen(
                     .fillMaxSize()
                     .testTag("tools_screen_grid"),
                 contentPadding = PaddingValues(
-                    start = 18.dp,
-                    end = 18.dp,
+                    start = 16.dp,
+                    end = 16.dp,
                     top = 12.dp,
-                    bottom = 104.dp,
+                    bottom = 108.dp,
                 ),
                 horizontalArrangement = Arrangement.spacedBy(StudioGrid.Space12),
                 verticalArrangement = Arrangement.spacedBy(StudioGrid.Space12),
             ) {
-            // 1. Neo-Mint Tools Hub Header with Personal Logo, Dynamic Tool Count, Privacy Badge & Grid/List Switcher
+            // 1. Editorial Glass Tools Hub Header with Personal Logo, Dynamic Tool Count, Privacy Badge & Grid/List Switcher
             item(
                 key = "tools_top_bar",
                 span = { GridItemSpan(maxLineSpan) },
@@ -314,17 +314,18 @@ fun ToolsScreen(
                     subtitleAccentColor = false,
                     leadingContent = {
                         Surface(
-                            modifier = Modifier.size(38.dp),
-                            shape = RoundedCornerShape(9.dp),
+                            modifier = Modifier.size(42.dp),
+                            shape = RoundedCornerShape(14.dp),
                             color = palette.cardSurface,
-                            border = BorderStroke(1.dp, palette.outlineVariant),
+                            border = BorderStroke(1.dp, palette.primary.copy(alpha = if (isDark) 0.30f else 0.16f)),
+                            shadowElevation = if (isDark) 0.dp else 2.dp,
                         ) {
                             Image(
                                 painter = painterResource(id = R.drawable.ic_fasynq_logo),
                                 contentDescription = "Fasynq logo",
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(2.dp)
+                                    .padding(4.dp)
                                     .testTag("everytool_brand_logo"),
                                 contentScale = ContentScale.Fit,
                             )

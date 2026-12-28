@@ -132,9 +132,9 @@ import com.example.ui.components.ToolVisualPreviewStage
 import com.example.ui.components.VoiceToTextMicButton
 import com.example.ui.components.rememberHighlightedSearchText
 import com.example.ui.components.resolveEditorialStagePalette
-import com.example.ui.theme.BitterFamily
 import com.example.ui.theme.FasynqMotion
 import com.example.ui.theme.LuminousCyan
+import com.example.ui.theme.SpaceGroteskFamily
 import com.example.ui.theme.StudioGlass
 import com.example.ui.theme.StudioGrid
 import com.example.ui.theme.fasynqBouncyLaunch
@@ -388,199 +388,183 @@ fun HomeScreen(
                     .fillMaxSize()
                     .widthIn(max = 760.dp)
                     .testTag("home_lazy_column"),
-                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 104.dp),
-                verticalArrangement = Arrangement.spacedBy(14.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 108.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp),
             ) {
-                // 0. 2027 Bento Editorial Glass Masthead (Personal ic_fasynq_logo + Tier Badge + Quick Theme Controls)
+                // 0. Open-Canvas Flagship Brand Masthead (Clean, unboxed, airy hierarchy)
                 item(key = "home_top_header") {
-                    Surface(
+                    Row(
                         modifier = Modifier
                             .fillMaxWidth()
+                            .padding(horizontal = 2.dp, vertical = 2.dp)
                             .fasynqCardEntrance(delayMillis = 0),
-                        shape = StudioGrid.ShapeBentoHero,
-                        color = palette.cardSurface.copy(alpha = if (isDark) 0.90f else 0.96f),
-                        border = StudioGlass.cardBorder(highlighted = true),
-                        shadowElevation = if (isDark) 0.dp else 1.5.dp,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .background(StudioGlass.heroDualAccentBrush())
-                                .padding(horizontal = 14.dp, vertical = 10.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
                             verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(11.dp),
+                            modifier = Modifier.weight(1f),
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(10.dp),
-                                modifier = Modifier.weight(1f),
+                            Surface(
+                                modifier = Modifier.size(42.dp),
+                                shape = RoundedCornerShape(14.dp),
+                                color = palette.cardSurface,
+                                border = BorderStroke(1.dp, palette.primary.copy(alpha = if (isDark) 0.30f else 0.16f)),
+                                shadowElevation = if (isDark) 0.dp else 2.dp,
                             ) {
-                                Surface(
-                                    modifier = Modifier.size(40.dp),
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = palette.cardSurface,
-                                    border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.28f)),
+                                Image(
+                                    painter = painterResource(id = R.drawable.ic_fasynq_logo),
+                                    contentDescription = "Fasynq logo",
+                                    modifier = Modifier
+                                        .fillMaxSize()
+                                        .padding(4.dp)
+                                        .testTag("everytool_brand_logo"),
+                                    contentScale = ContentScale.Fit,
+                                )
+                            }
+                            Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp),
                                 ) {
-                                    Image(
-                                        painter = painterResource(id = R.drawable.ic_fasynq_logo),
-                                        contentDescription = "Fasynq logo",
-                                        modifier = Modifier
-                                            .fillMaxSize()
-                                            .padding(3.dp)
-                                            .testTag("everytool_brand_logo"),
-                                        contentScale = ContentScale.Fit,
-                                    )
-                                }
-                                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                                    Row(
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                    ) {
-                                        Text(
-                                            text = "Fasynq",
-                                            style = TextStyle(
-                                                fontFamily = BitterFamily,
-                                                fontWeight = FontWeight.Bold,
-                                                fontSize = 22.sp,
-                                                lineHeight = 26.sp,
-                                                letterSpacing = (-0.2).sp,
-                                            ),
-                                            color = palette.onSurface,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                        )
-                                        Surface(
-                                            shape = CircleShape,
-                                            color = if (isAdFreeActive) palette.primary else palette.secondaryContainer,
-                                            border = BorderStroke(
-                                                width = 0.75.dp,
-                                                color = palette.primary.copy(alpha = 0.28f),
-                                            ),
-                                        ) {
-                                            Text(
-                                                text = if (isAdFreeActive) "PRO" else "STUDIO",
-                                                style = AccountType.LabelSm.copy(fontSize = 10.sp),
-                                                fontWeight = FontWeight.Bold,
-                                                color = if (isAdFreeActive) palette.onPrimary else palette.onSecondaryContainer,
-                                                maxLines = 1,
-                                                softWrap = false,
-                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                            )
-                                        }
-                                    }
                                     Text(
-                                        text = if (isHindi) "बेंटो स्टूडियो · Minesaf.in" else "Minesaf.in · Bento Privacy Studio",
-                                        style = AccountType.BodySm,
-                                        color = palette.onSurfaceVariant,
+                                        text = "Fasynq",
+                                        style = TextStyle(
+                                            fontFamily = SpaceGroteskFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 23.sp,
+                                            lineHeight = 26.sp,
+                                            letterSpacing = (-0.6).sp,
+                                        ),
+                                        color = palette.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
                                     )
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (isAdFreeActive) palette.primary else palette.secondaryContainer,
+                                        border = BorderStroke(
+                                            width = 0.75.dp,
+                                            color = palette.primary.copy(alpha = if (isDark) 0.32f else 0.20f),
+                                        ),
+                                    ) {
+                                        Text(
+                                            text = if (isAdFreeActive) "PRO" else "STUDIO",
+                                            style = AccountType.LabelSm.copy(fontSize = 9.5.sp, letterSpacing = 0.5.sp),
+                                            color = if (isAdFreeActive) palette.onPrimary else palette.onSecondaryContainer,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
+                                        )
+                                    }
                                 }
+                                Text(
+                                    text = if (isHindi) "प्राइवेट PDF & इमेज स्टूडियो" else "Minesaf.in · Privacy-First Studio",
+                                    style = AccountType.BodySm.copy(fontSize = 11.5.sp),
+                                    color = palette.onSurfaceVariant,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
+                        }
 
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(2.dp),
+                        ) {
+                            IconButton(
+                                onClick = {
+                                    val all = AppColorTheme.entries
+                                    val nextIdx = (all.indexOf(currentColorTheme) + 1) % all.size
+                                    onUpdateColorTheme(all[nextIdx].id)
+                                },
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .testTag("home_color_theme_cycle_btn"),
                             ) {
                                 Surface(
                                     shape = CircleShape,
                                     color = palette.cardSurface,
                                     border = BorderStroke(1.dp, palette.outlineVariant),
+                                    shadowElevation = if (isDark) 0.dp else 1.5.dp,
                                     modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .heightIn(min = 36.dp)
-                                        .fasynqBouncyLaunch(targetScale = 0.93f)
-                                        .clip(CircleShape)
-                                        .clickable {
-                                            val all = AppColorTheme.entries
-                                            val nextIdx = (all.indexOf(currentColorTheme) + 1) % all.size
-                                            onUpdateColorTheme(all[nextIdx].id)
-                                        }
-                                        .testTag("home_color_theme_cycle_btn"),
+                                        .size(38.dp)
+                                        .fasynqBouncyLaunch(targetScale = 0.92f),
                                 ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                    ) {
+                                    Box(contentAlignment = Alignment.Center) {
                                         Icon(
                                             imageVector = Icons.Default.Palette,
-                                            contentDescription = "Switch Color Theme",
+                                            contentDescription = "Switch Color Theme (${currentColorTheme.label})",
                                             tint = palette.primary,
-                                            modifier = Modifier.size(14.dp),
-                                        )
-                                        Text(
-                                            text = currentColorTheme.label.split(" ").firstOrNull() ?: "Theme",
-                                            style = AccountType.LabelMd,
-                                            fontWeight = FontWeight.SemiBold,
-                                            color = palette.onSurface,
-                                            maxLines = 1,
-                                            softWrap = false,
+                                            modifier = Modifier.size(18.dp),
                                         )
                                     }
                                 }
+                            }
 
-                                IconButton(
-                                    onClick = onOpenVisitorGuide,
+                            IconButton(
+                                onClick = onOpenVisitorGuide,
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .testTag("home_visitor_guide_btn"),
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = palette.cardSurface,
+                                    border = BorderStroke(1.dp, palette.outlineVariant),
+                                    shadowElevation = if (isDark) 0.dp else 1.5.dp,
                                     modifier = Modifier
-                                        .size(48.dp)
-                                        .testTag("home_visitor_guide_btn"),
+                                        .size(38.dp)
+                                        .fasynqBouncyLaunch(targetScale = 0.92f),
                                 ) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = palette.cardSurface,
-                                        border = BorderStroke(1.dp, palette.outlineVariant),
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .fasynqBouncyLaunch(targetScale = 0.92f),
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            Icon(
-                                                imageVector = Icons.AutoMirrored.Filled.HelpOutline,
-                                                contentDescription = "Open Visitor Walkthrough Guide",
-                                                tint = palette.primary,
-                                                modifier = Modifier.size(18.dp),
-                                            )
-                                        }
+                                    Box(contentAlignment = Alignment.Center) {
+                                        Icon(
+                                            imageVector = Icons.AutoMirrored.Filled.HelpOutline,
+                                            contentDescription = "Open Visitor Walkthrough Guide",
+                                            tint = palette.onSurfaceVariant,
+                                            modifier = Modifier.size(18.dp),
+                                        )
                                     }
                                 }
+                            }
 
-                                IconButton(
-                                    onClick = {
-                                        val nextMode = when (prefs.themeMode.uppercase()) {
-                                            "LIGHT" -> "DARK"
-                                            "DARK" -> "AMOLED"
-                                            "AMOLED" -> "SYSTEM"
-                                            else -> "LIGHT"
-                                        }
-                                        onUpdateThemeMode(nextMode)
-                                    },
+                            IconButton(
+                                onClick = {
+                                    val nextMode = when (prefs.themeMode.uppercase()) {
+                                        "LIGHT" -> "DARK"
+                                        "DARK" -> "AMOLED"
+                                        "AMOLED" -> "SYSTEM"
+                                        else -> "LIGHT"
+                                    }
+                                    onUpdateThemeMode(nextMode)
+                                },
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .testTag("home_theme_toggle_btn"),
+                            ) {
+                                Surface(
+                                    shape = CircleShape,
+                                    color = palette.cardSurface,
+                                    border = BorderStroke(1.dp, palette.outlineVariant),
+                                    shadowElevation = if (isDark) 0.dp else 1.5.dp,
                                     modifier = Modifier
-                                        .size(48.dp)
-                                        .testTag("home_theme_toggle_btn"),
+                                        .size(38.dp)
+                                        .fasynqBouncyLaunch(targetScale = 0.92f),
                                 ) {
-                                    Surface(
-                                        shape = CircleShape,
-                                        color = palette.cardSurface,
-                                        border = BorderStroke(1.dp, palette.outlineVariant),
-                                        modifier = Modifier
-                                            .size(36.dp)
-                                            .fasynqBouncyLaunch(targetScale = 0.92f),
-                                    ) {
-                                        Box(contentAlignment = Alignment.Center) {
-                                            val icon = when (prefs.themeMode.uppercase()) {
-                                                "DARK" -> Icons.Default.DarkMode
-                                                "AMOLED" -> Icons.Default.Bedtime
-                                                "LIGHT" -> Icons.Default.LightMode
-                                                else -> Icons.Default.Contrast
-                                            }
-                                            Icon(
-                                                imageVector = icon,
-                                                contentDescription = "Cycle Light, Dark, AMOLED, and System theme",
-                                                tint = if (prefs.themeMode.equals("AMOLED", ignoreCase = true)) palette.primary else palette.onSurface,
-                                                modifier = Modifier.size(18.dp),
-                                            )
+                                    Box(contentAlignment = Alignment.Center) {
+                                        val icon = when (prefs.themeMode.uppercase()) {
+                                            "DARK" -> Icons.Default.DarkMode
+                                            "AMOLED" -> Icons.Default.Bedtime
+                                            "LIGHT" -> Icons.Default.LightMode
+                                            else -> Icons.Default.Contrast
                                         }
+                                        Icon(
+                                            imageVector = icon,
+                                            contentDescription = "Cycle Light, Dark, AMOLED, and System theme",
+                                            tint = if (prefs.themeMode.equals("AMOLED", ignoreCase = true)) palette.primary else palette.onSurface,
+                                            modifier = Modifier.size(18.dp),
+                                        )
                                     }
                                 }
                             }
@@ -588,48 +572,45 @@ fun HomeScreen(
                     }
                 }
 
-                // 1. BENTO EDITORIAL GLASS COMMAND DECK & UNIVERSAL SEARCH
+                // 1. EDITORIAL GREETING, ELEVATED SEARCH BAR & QUICK CHIPS
                 item(key = "home_hero_search") {
                     val heroBorderColor by animateColorAsState(
                         targetValue = if (isSearchFocused || searchQuery.isNotBlank()) palette.primary else palette.outlineVariant,
                         animationSpec = tween(durationMillis = FasynqMotion.SearchFocusMs),
                         label = "home_search_focus_border",
                     )
-                    Surface(
+                    Column(
                         modifier = Modifier
                             .fillMaxWidth()
                             .fasynqCardEntrance(delayMillis = 40)
                             .testTag("home_hero_masthead"),
-                        shape = StudioGrid.ShapeBentoHero,
-                        color = palette.cardSurface,
-                        border = BorderStroke(StudioGrid.HairlineBorder, heroBorderColor),
-                        shadowElevation = if (isDark) 0.dp else 1.5.dp,
+                        verticalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        Column(
+                        // Open Greeting Row directly on the ambient canvas
+                        Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .background(StudioGlass.cardBrush(accentHighlight = isSearchFocused || searchQuery.isNotBlank()))
-                                .padding(horizontal = 14.dp, vertical = 14.dp),
+                                .padding(horizontal = 2.dp),
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                verticalAlignment = Alignment.CenterVertically,
+                            Column(
+                                modifier = Modifier.weight(1f),
+                                verticalArrangement = Arrangement.spacedBy(3.dp),
                             ) {
                                 Row(
-                                    modifier = Modifier.weight(1f),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(8.dp)
-                                            .clip(CircleShape)
-                                            .background(palette.primary),
-                                    )
                                     Text(
                                         text = contextualGreeting,
-                                        style = AccountType.TitleMd,
+                                        style = TextStyle(
+                                            fontFamily = SpaceGroteskFamily,
+                                            fontWeight = FontWeight.Bold,
+                                            fontSize = 21.sp,
+                                            lineHeight = 26.sp,
+                                            letterSpacing = (-0.4).sp,
+                                        ),
                                         color = palette.onSurface,
                                         maxLines = 1,
                                         overflow = TextOverflow.Ellipsis,
@@ -637,153 +618,160 @@ fun HomeScreen(
                                     )
                                     Surface(
                                         shape = RoundedCornerShape(6.dp),
-                                        color = palette.secondaryContainer,
-                                        border = BorderStroke(0.75.dp, palette.primary.copy(alpha = 0.25f)),
+                                        color = palette.secondaryContainer.copy(alpha = if (isDark) 0.72f else 0.90f),
                                     ) {
                                         Text(
                                             text = "v${BuildConfig.VERSION_NAME}",
-                                            style = AccountType.LabelSm,
-                                            color = palette.onSecondaryContainer,
+                                            style = AccountType.LabelSm.copy(fontSize = 9.5.sp),
+                                            color = palette.primary,
                                             maxLines = 1,
                                             softWrap = false,
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                         )
                                     }
                                 }
-
-                                Surface(
-                                    shape = CircleShape,
-                                    color = palette.secondaryContainer.copy(alpha = 0.72f),
-                                    border = BorderStroke(1.dp, palette.primary.copy(alpha = 0.30f)),
-                                    modifier = Modifier
-                                        .minimumInteractiveComponentSize()
-                                        .fasynqBouncyLaunch(targetScale = 0.93f)
-                                        .clip(CircleShape)
-                                        .clickable(onClick = onRefresh)
-                                        .testTag("home_refresh_btn"),
-                                ) {
-                                    Row(
-                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                                        verticalAlignment = Alignment.CenterVertically,
-                                        horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                    ) {
-                                        Icon(
-                                            imageVector = Icons.Default.Refresh,
-                                            contentDescription = "Refresh Workspace",
-                                            modifier = Modifier.size(13.dp),
-                                            tint = palette.primary,
-                                        )
-                                        Text(
-                                            text = if (isRefreshing) {
-                                                if (isHindi) "सिंक..." else "Syncing..."
-                                            } else {
-                                                if (isHindi) "रीफ़्रेश" else "Refresh"
-                                            },
-                                            style = AccountType.LabelSm,
-                                            fontWeight = FontWeight.Bold,
-                                            color = palette.onSecondaryContainer,
-                                            maxLines = 1,
-                                            softWrap = false,
-                                        )
-                                    }
-                                }
+                                Text(
+                                    text = if (isHindi) {
+                                        "सभी PDF, इमेज, डेव और यूटिलिटी टूल्स — तेज़ और 100% प्राइवेट।"
+                                    } else {
+                                        "All-in-one PDF, Image & AI utilities — fast and private on device."
+                                    },
+                                    style = AccountType.BodySm,
+                                    color = palette.supportingText,
+                                    maxLines = 2,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
                             }
 
-                            Spacer(modifier = Modifier.height(6.dp))
+                            Surface(
+                                shape = CircleShape,
+                                color = palette.cardSurface,
+                                border = BorderStroke(1.dp, palette.primary.copy(alpha = if (isDark) 0.30f else 0.20f)),
+                                shadowElevation = if (isDark) 0.dp else 1.5.dp,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .fasynqBouncyLaunch(targetScale = 0.93f)
+                                    .clip(CircleShape)
+                                    .clickable(onClick = onRefresh)
+                                    .testTag("home_refresh_btn"),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    Icon(
+                                        imageVector = Icons.Default.Refresh,
+                                        contentDescription = "Refresh Workspace",
+                                        modifier = Modifier.size(14.dp),
+                                        tint = palette.primary,
+                                    )
+                                    Text(
+                                        text = if (isRefreshing) {
+                                            if (isHindi) "सिंक..." else "Syncing..."
+                                        } else {
+                                            if (isHindi) "रीफ़्रेश" else "Refresh"
+                                        },
+                                        style = AccountType.LabelMd.copy(fontSize = 11.5.sp),
+                                        fontWeight = FontWeight.Bold,
+                                        color = palette.primary,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                    )
+                                }
+                            }
+                        }
 
-                            Text(
-                                text = if (isHindi) {
-                                    "सभी PDF, इमेज, डेव और यूटिलिटी टूल्स — तेज़ और 100% प्राइवेट।"
-                                } else {
-                                    "Fast PDF, Image, Dev & Utility tools — private on your device."
-                                },
-                                style = AccountType.BodySm,
-                                color = palette.supportingText,
-                                maxLines = 2,
-                                overflow = TextOverflow.Ellipsis,
-                            )
-
-                            Spacer(modifier = Modifier.height(10.dp))
-
-                            // Universal Search Bar with Focus Animation & Voice Mic Search
-                            val searchBorderColor by animateColorAsState(
-                                targetValue = if (isSearchFocused || searchQuery.isNotBlank()) palette.primary else palette.outlineVariant,
-                                animationSpec = tween(durationMillis = FasynqMotion.SearchFocusMs),
-                                label = "universal_search_border",
-                            )
-                            OutlinedTextField(
-                                value = searchQuery,
-                                onValueChange = onSearchQueryChange,
+                        // Elevated Spotlight Universal Search Bar with Focus Glow & Voice Mic
+                        Surface(
+                            modifier = Modifier.fillMaxWidth(),
+                            shape = RoundedCornerShape(18.dp),
+                            color = palette.cardSurface,
+                            border = BorderStroke(
+                                width = StudioGrid.HairlineBorder,
+                                color = heroBorderColor.copy(alpha = if (isSearchFocused || searchQuery.isNotBlank()) 0.85f else if (isDark) 0.20f else 0.16f),
+                            ),
+                            shadowElevation = if (isDark) 0.dp else if (isSearchFocused) 6.dp else 2.5.dp,
+                        ) {
+                            Column(
                                 modifier = Modifier
                                     .fillMaxWidth()
-                                    .onFocusChanged { state -> isSearchFocused = state.isFocused }
-                                    .testTag("universal_search_input"),
-                                placeholder = {
-                                    Text(
-                                        text = if (isHindi) {
-                                            "Fasynq में कुछ भी खोजें..."
-                                        } else {
-                                            "Search anything in Fasynq..."
-                                        },
-                                        style = AccountType.BodyMd,
-                                        color = palette.supportingText,
-                                        maxLines = 1,
-                                        overflow = TextOverflow.Ellipsis,
-                                    )
-                                },
-                                leadingIcon = {
-                                    Icon(
-                                        imageVector = Icons.Default.Search,
-                                        contentDescription = "Search tools",
-                                        tint = if (isSearchFocused || searchQuery.isNotBlank()) palette.primary else palette.iconAccent,
-                                    )
-                                },
-                                trailingIcon = {
-                                    Row(verticalAlignment = Alignment.CenterVertically) {
-                                        if (searchQuery.isNotBlank()) {
-                                            SearchMatchIndicatorChip(
-                                                label = "${filteredCatalog.size}",
-                                                compact = true,
-                                            )
-                                        }
-                                        VoiceToTextMicButton(
-                                            onResult = { spoken ->
-                                                onSearchQueryChange(spoken)
-                                                onCommitSearch(spoken)
+                                    .padding(horizontal = 4.dp, vertical = 2.dp),
+                            ) {
+                                OutlinedTextField(
+                                    value = searchQuery,
+                                    onValueChange = onSearchQueryChange,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .onFocusChanged { state -> isSearchFocused = state.isFocused }
+                                        .testTag("universal_search_input"),
+                                    placeholder = {
+                                        Text(
+                                            text = if (isHindi) {
+                                                "कोई भी टूल खोजें (Merge, Compress, OCR)..."
+                                            } else {
+                                                "Search tools (Merge, Compress, BG Remover)..."
                                             },
-                                            tint = palette.primary,
-                                            testTag = "universal_search_voice_mic_btn",
-                                            prompt = if (isHindi) "टूल का नाम बोलें..." else "Speak tool name to search...",
+                                            style = AccountType.BodyMd,
+                                            color = palette.supportingText,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
                                         )
-                                        if (searchQuery.isNotEmpty()) {
-                                            IconButton(
-                                                onClick = { onSearchQueryChange("") },
-                                                modifier = Modifier
-                                                    .size(48.dp)
-                                                    .testTag("clear_search_btn"),
-                                            ) {
-                                                Icon(
-                                                    imageVector = Icons.Default.Clear,
-                                                    contentDescription = "Clear search",
-                                                    tint = palette.supportingText,
+                                    },
+                                    leadingIcon = {
+                                        Icon(
+                                            imageVector = Icons.Default.Search,
+                                            contentDescription = "Search tools",
+                                            tint = if (isSearchFocused || searchQuery.isNotBlank()) palette.primary else palette.iconAccent,
+                                            modifier = Modifier.size(21.dp),
+                                        )
+                                    },
+                                    trailingIcon = {
+                                        Row(verticalAlignment = Alignment.CenterVertically) {
+                                            if (searchQuery.isNotBlank()) {
+                                                SearchMatchIndicatorChip(
+                                                    label = "${filteredCatalog.size}",
+                                                    compact = true,
                                                 )
                                             }
+                                            VoiceToTextMicButton(
+                                                onResult = { spoken ->
+                                                    onSearchQueryChange(spoken)
+                                                    onCommitSearch(spoken)
+                                                },
+                                                tint = palette.primary,
+                                                testTag = "universal_search_voice_mic_btn",
+                                                prompt = if (isHindi) "टूल का नाम बोलें..." else "Speak tool name to search...",
+                                            )
+                                            if (searchQuery.isNotEmpty()) {
+                                                IconButton(
+                                                    onClick = { onSearchQueryChange("") },
+                                                    modifier = Modifier
+                                                        .size(48.dp)
+                                                        .testTag("clear_search_btn"),
+                                                ) {
+                                                    Icon(
+                                                        imageVector = Icons.Default.Clear,
+                                                        contentDescription = "Clear search",
+                                                        tint = palette.supportingText,
+                                                    )
+                                                }
+                                            }
                                         }
-                                    }
-                                },
-                                singleLine = true,
-                                textStyle = AccountType.BodyMd.copy(color = palette.onSurface),
-                                shape = RoundedCornerShape(14.dp),
-                                colors = OutlinedTextFieldDefaults.colors(
-                                    focusedContainerColor = palette.surfaceContainerLow,
-                                    unfocusedContainerColor = palette.surfaceContainerLow,
-                                    focusedBorderColor = searchBorderColor,
-                                    unfocusedBorderColor = searchBorderColor,
-                                    cursorColor = palette.primary,
-                                ),
-                            )
-
-                            Spacer(modifier = Modifier.height(10.dp))
+                                    },
+                                    singleLine = true,
+                                    textStyle = AccountType.BodyMd.copy(color = palette.onSurface),
+                                    shape = RoundedCornerShape(16.dp),
+                                    colors = OutlinedTextFieldDefaults.colors(
+                                        focusedContainerColor = Color.Transparent,
+                                        unfocusedContainerColor = Color.Transparent,
+                                        focusedBorderColor = Color.Transparent,
+                                        unfocusedBorderColor = Color.Transparent,
+                                        cursorColor = palette.primary,
+                                    ),
+                                )
+                            }
+                        }
 
                             // Quick Filter Chips
                             val quickFilterItems = remember {
@@ -819,10 +807,11 @@ fun HomeScreen(
                                                 }
                                             }
                                         },
+                                        shape = CircleShape,
                                         label = {
                                             Text(
                                                 text = chipLabel,
-                                                style = AccountType.LabelMd,
+                                                style = AccountType.LabelMd.copy(fontSize = 12.sp),
                                                 fontWeight = FontWeight.SemiBold,
                                                 maxLines = 1,
                                                 softWrap = false,
@@ -836,7 +825,7 @@ fun HomeScreen(
                                             )
                                         },
                                         colors = FilterChipDefaults.filterChipColors(
-                                            containerColor = palette.surfaceContainerLow,
+                                            containerColor = palette.cardSurface,
                                             labelColor = palette.onSurface,
                                             iconColor = palette.primary,
                                             selectedContainerColor = palette.primary,
@@ -849,7 +838,9 @@ fun HomeScreen(
                                             borderColor = palette.outlineVariant,
                                             selectedBorderColor = palette.primary,
                                         ),
-                                        modifier = Modifier.testTag("home_quick_chip_${chipLabel.lowercase().replace(" ", "_")}"),
+                                        modifier = Modifier
+                                            .fasynqBouncyLaunch(targetScale = 0.94f)
+                                            .testTag("home_quick_chip_${chipLabel.lowercase().replace(" ", "_")}"),
                                     )
                                 }
                             }
@@ -860,14 +851,21 @@ fun HomeScreen(
                                 enter = expandVertically(tween(FasynqMotion.SearchFocusMs)) + fadeIn(tween(FasynqMotion.SearchFocusMs)),
                                 exit = shrinkVertically(tween(180)) + fadeOut(tween(150)),
                             ) {
+                                Surface(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("home_interactive_search_panel"),
+                                    shape = RoundedCornerShape(18.dp),
+                                    color = palette.cardSurface,
+                                    border = BorderStroke(1.dp, palette.primary.copy(alpha = if (isDark) 0.24f else 0.16f)),
+                                    shadowElevation = if (isDark) 0.dp else 4.dp,
+                                ) {
                                 Column(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(top = 12.dp)
-                                        .testTag("home_interactive_search_panel"),
+                                        .padding(14.dp),
                                     verticalArrangement = Arrangement.spacedBy(8.dp),
                                 ) {
-                                    HorizontalDivider(color = palette.outlineVariant)
                                     if (searchQuery.isBlank()) {
                                         Text(
                                             text = if (isHindi) "त्वरित सुझाव" else "TRY NATURAL SEARCHES",
@@ -1219,21 +1217,22 @@ fun HomeScreen(
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .testTag("home_smart_activity_card"),
-                                shape = RoundedCornerShape(14.dp),
+                                shape = RoundedCornerShape(18.dp),
                                 color = palette.cardSurface,
                                 border = BorderStroke(1.dp, palette.outlineVariant),
+                                shadowElevation = if (isDark) 0.dp else 2.dp,
                             ) {
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
-                                        .padding(horizontal = 14.dp, vertical = 12.dp),
+                                        .padding(horizontal = 14.dp, vertical = 13.dp),
                                     horizontalArrangement = Arrangement.spacedBy(12.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                 ) {
                                     Surface(
-                                        shape = RoundedCornerShape(10.dp),
+                                        shape = RoundedCornerShape(12.dp),
                                         color = palette.secondaryContainer,
-                                        modifier = Modifier.size(40.dp),
+                                        modifier = Modifier.size(42.dp),
                                     ) {
                                         Box(contentAlignment = Alignment.Center) {
                                             Icon(
@@ -1270,22 +1269,22 @@ fun HomeScreen(
                                     }
                                     recentTools.firstOrNull()?.let { latest ->
                                         Surface(
-                                            shape = RoundedCornerShape(10.dp),
+                                            shape = CircleShape,
                                             color = palette.primary,
                                             modifier = Modifier
-                                                .fasynqPressScale(targetScale = 0.95f)
-                                                .clip(RoundedCornerShape(10.dp))
+                                                .fasynqBouncyLaunch(targetScale = 0.94f)
+                                                .clip(CircleShape)
                                                 .clickable { onOpenTool(latest) }
                                                 .testTag("smart_activity_resume_btn"),
                                         ) {
                                             Text(
                                                 text = if (isHindi) "जारी रखें" else "Resume",
-                                                style = AccountType.LabelSm,
+                                                style = AccountType.LabelMd.copy(fontSize = 11.5.sp),
                                                 fontWeight = FontWeight.Bold,
                                                 color = palette.onPrimary,
                                                 maxLines = 1,
                                                 softWrap = false,
-                                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                                modifier = Modifier.padding(horizontal = 12.dp, vertical = 7.dp),
                                             )
                                         }
                                     }
@@ -2031,21 +2030,32 @@ private fun NeoMintAdFreeSubscriptionBanner(
     Surface(
         modifier = Modifier
             .fillMaxWidth()
-            .fasynqPressScale(targetScale = 0.98f)
-            .clip(RoundedCornerShape(16.dp))
+            .fasynqBouncyLaunch(targetScale = 0.975f)
+            .clip(RoundedCornerShape(20.dp))
             .clickable(onClick = onOpenSubscriptionTab)
             .testTag("home_editorial_subscription_banner"),
-        shape = RoundedCornerShape(16.dp),
-        color = Color(0xFF0B1220),
-        border = BorderStroke(1.dp, Color(0xFF14B8A6).copy(alpha = 0.55f)),
+        shape = RoundedCornerShape(20.dp),
+        color = Color(0xFF09131E),
+        border = BorderStroke(1.dp, Color(0xFF14B8A6).copy(alpha = 0.45f)),
+        shadowElevation = 6.dp,
     ) {
         Box(
-            modifier = Modifier.fillMaxWidth(),
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.linearGradient(
+                        colors = listOf(
+                            Color(0xFF0A1D24),
+                            Color(0xFF09131E),
+                            Color(0xFF0F2438),
+                        ),
+                    ),
+                ),
         ) {
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 14.dp),
+                    .padding(horizontal = 16.dp, vertical = 16.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 FasynqProPassVectorIllustration(
@@ -2060,10 +2070,10 @@ private fun NeoMintAdFreeSubscriptionBanner(
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
                         text = if (isAdFreeActive) "PRO AD-FREE ACTIVE" else "FASYNQ AD-FREE PASS",
-                        style = AccountType.LabelSm,
-                        color = Color(0xFF22D3EE),
+                        style = AccountType.LabelSm.copy(fontSize = 10.sp, letterSpacing = 0.7.sp),
+                        color = Color(0xFF2DD4BF),
                     )
-                    Spacer(modifier = Modifier.height(2.dp))
+                    Spacer(modifier = Modifier.height(3.dp))
                     Text(
                         text = if (isAdFreeActive) {
                             if (isHindi) "शून्य विज्ञापन • प्राथमिकता बैच क्यू चालू" else "Zero Ads • Priority Batch Queue Enabled"
@@ -2082,7 +2092,7 @@ private fun NeoMintAdFreeSubscriptionBanner(
                             subtext.ifBlank { "Instant Razorpay checkout • Extendable validity & recurring rewards" }
                         },
                         style = AccountType.BodySm,
-                        color = Color(0xFFB2DBD4),
+                        color = Color(0xFF9AC8C2),
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                     )
@@ -2091,18 +2101,18 @@ private fun NeoMintAdFreeSubscriptionBanner(
                 Spacer(modifier = Modifier.width(10.dp))
 
                 Surface(
-                    shape = RoundedCornerShape(10.dp),
+                    shape = CircleShape,
                     color = Color(0xFF14B8A6),
                 ) {
                     Row(
-                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 9.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
                         Text(
                             text = if (isAdFreeActive) (if (isHindi) "प्रबंधित" else "Manage") else (if (isHindi) "प्लान्स" else "Plans"),
                             style = AccountType.LabelMd,
                             fontWeight = FontWeight.Bold,
-                            color = Color(0xFF041311),
+                            color = Color(0xFF041A17),
                             maxLines = 1,
                             softWrap = false,
                         )
@@ -2110,7 +2120,7 @@ private fun NeoMintAdFreeSubscriptionBanner(
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.ArrowForward,
                             contentDescription = null,
-                            tint = Color(0xFF041311),
+                            tint = Color(0xFF041A17),
                             modifier = Modifier.size(14.dp),
                         )
                     }
@@ -2571,20 +2581,20 @@ private fun HomeBentoToolCard(
 
     Surface(
         modifier = modifier
-            .fasynqBouncyLaunch(targetScale = 0.95f)
-            .clip(StudioGrid.ShapeBentoTile)
+            .fasynqBouncyLaunch(targetScale = 0.96f)
+            .clip(StudioGrid.ShapeBentoHero)
             .clickable(onClick = onClick)
             .testTag("tool_card_${tool.id}"),
-        shape = StudioGrid.ShapeBentoTile,
+        shape = StudioGrid.ShapeBentoHero,
         color = palette.cardSurface,
-        border = BorderStroke(1.dp, if (isSaved) accent.copy(alpha = 0.65f) else palette.outlineVariant),
-        shadowElevation = if (isDark) 0.dp else 1.dp,
+        border = BorderStroke(1.dp, if (isSaved) accent.copy(alpha = 0.55f) else palette.outlineVariant),
+        shadowElevation = if (isDark) 0.dp else 2.5.dp,
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .height(96.dp),
+                    .height(100.dp),
             ) {
                 ToolVisualPreviewStage(
                     spec = visualSpec,
@@ -2606,9 +2616,9 @@ private fun HomeBentoToolCard(
                         color = stagePalette.chromeSurface,
                         border = BorderStroke(
                             1.dp,
-                            if (isSaved) accent.copy(alpha = 0.85f) else stagePalette.chromeBorder,
+                            if (isSaved) accent.copy(alpha = 0.80f) else stagePalette.chromeBorder,
                         ),
-                        shadowElevation = if (isDark) 0.dp else 1.dp,
+                        shadowElevation = if (isDark) 0.dp else 2.dp,
                         modifier = Modifier.size(30.dp),
                     ) {
                         Box(contentAlignment = Alignment.Center) {
@@ -2626,11 +2636,11 @@ private fun HomeBentoToolCard(
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(12.dp),
+                    .padding(horizontal = 13.dp, vertical = 12.dp),
             ) {
                 Text(
                     text = if (searchQuery.isNotBlank()) rememberHighlightedSearchText(tool.name, searchQuery) else AnnotatedString(tool.name),
-                    style = AccountType.TitleMd,
+                    style = AccountType.TitleMd.copy(fontSize = 14.5.sp),
                     color = palette.onSurface,
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis,
@@ -2640,7 +2650,7 @@ private fun HomeBentoToolCard(
 
                 Text(
                     text = if (searchQuery.isNotBlank()) rememberHighlightedSearchText(tool.description, searchQuery) else AnnotatedString(tool.description),
-                    style = AccountType.BodySm,
+                    style = AccountType.BodySm.copy(fontSize = 11.5.sp),
                     color = palette.supportingText,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis,
@@ -2649,7 +2659,7 @@ private fun HomeBentoToolCard(
 
                 Spacer(modifier = Modifier.height(10.dp))
 
-                HorizontalDivider(color = palette.outlineVariant.copy(alpha = 0.7f), thickness = 1.dp)
+                HorizontalDivider(color = palette.outlineVariant.copy(alpha = 0.55f), thickness = 1.dp)
 
                 Spacer(modifier = Modifier.height(8.dp))
 
@@ -2660,7 +2670,7 @@ private fun HomeBentoToolCard(
                 ) {
                     Text(
                         text = toolPalette.badgeTag,
-                        style = AccountType.LabelSm,
+                        style = AccountType.LabelSm.copy(fontSize = 10.sp),
                         color = if (isDark) toolPalette.secondaryColor else accent,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
@@ -2670,7 +2680,7 @@ private fun HomeBentoToolCard(
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(
                             text = "Open",
-                            style = AccountType.LabelMd,
+                            style = AccountType.LabelMd.copy(fontSize = 12.sp),
                             fontWeight = FontWeight.SemiBold,
                             color = palette.onSurface,
                             maxLines = 1,
@@ -2700,14 +2710,19 @@ private fun EditorialSectionHeader(
     onAction: (() -> Unit)? = null,
 ) {
     Row(
-        modifier = Modifier.fillMaxWidth(),
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(horizontal = 2.dp),
         horizontalArrangement = Arrangement.SpaceBetween,
         verticalAlignment = Alignment.Bottom,
     ) {
-        Column(modifier = Modifier.weight(1f)) {
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
+        ) {
             Text(
                 text = eyebrow,
-                style = AccountType.LabelSm,
+                style = AccountType.LabelSm.copy(fontSize = 9.5.sp, letterSpacing = 0.8.sp),
                 color = palette.primary,
             )
             Text(
@@ -2719,21 +2734,27 @@ private fun EditorialSectionHeader(
             )
             Text(
                 text = subtitle,
-                style = AccountType.BodySm,
+                style = AccountType.BodySm.copy(fontSize = 12.sp),
                 color = palette.onSurfaceVariant,
                 maxLines = 2,
                 overflow = TextOverflow.Ellipsis,
             )
         }
         if (actionLabel != null && onAction != null) {
-            TextButton(onClick = onAction) {
+            Surface(
+                onClick = onAction,
+                shape = CircleShape,
+                color = palette.secondaryContainer.copy(alpha = 0.72f),
+                modifier = Modifier.fasynqBouncyLaunch(targetScale = 0.94f),
+            ) {
                 Text(
                     text = actionLabel,
-                    style = AccountType.LabelMd,
+                    style = AccountType.LabelMd.copy(fontSize = 11.5.sp),
                     fontWeight = FontWeight.Bold,
                     color = palette.primary,
                     maxLines = 1,
                     softWrap = false,
+                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
                 )
             }
         }
@@ -2753,8 +2774,8 @@ private fun HomeQuickSlotTile(
 
     Surface(
         modifier = Modifier
-            .width(118.dp)
-            .heightIn(min = 104.dp)
+            .width(122.dp)
+            .heightIn(min = 108.dp)
             .fasynqBouncyLaunch(targetScale = 0.94f)
             .clip(StudioGrid.ShapeBentoTile)
             .clickable(onClick = onClick)
@@ -2762,14 +2783,14 @@ private fun HomeQuickSlotTile(
         shape = StudioGrid.ShapeBentoTile,
         color = palette.cardSurface,
         border = BorderStroke(1.dp, palette.outlineVariant),
-        shadowElevation = if (isDark) 0.dp else 1.dp,
+        shadowElevation = if (isDark) 0.dp else 2.dp,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(StudioGlass.cardBrush())
-                .padding(horizontal = 10.dp, vertical = 10.dp),
-            verticalArrangement = Arrangement.spacedBy(7.dp),
+                .padding(horizontal = 11.dp, vertical = 11.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp),
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -2780,13 +2801,12 @@ private fun HomeQuickSlotTile(
                     tool = tool,
                     palette = toolPalette,
                     isDark = isDark,
-                    boxSize = 36.dp,
-                    iconSize = 18.dp,
+                    boxSize = 38.dp,
+                    iconSize = 19.dp,
                 )
                 Surface(
                     shape = CircleShape,
                     color = accent.copy(alpha = 0.12f),
-                    border = BorderStroke(1.dp, accent.copy(alpha = 0.25f)),
                 ) {
                     Text(
                         text = if (usageCount > 0) "${usageCount}×" else toolPalette.badgeTag,
@@ -2802,7 +2822,7 @@ private fun HomeQuickSlotTile(
             }
             Text(
                 text = tool.shortName,
-                style = AccountType.LabelMd,
+                style = AccountType.LabelMd.copy(fontSize = 12.sp, lineHeight = 16.sp),
                 fontWeight = FontWeight.SemiBold,
                 color = palette.onSurface,
                 maxLines = 2,
@@ -2823,9 +2843,10 @@ private fun QuickActionTile(
     testTag: String,
     modifier: Modifier = Modifier,
 ) {
+    val isDark = StudioGlass.isDarkThemeSurface()
     Surface(
         modifier = modifier
-            .heightIn(min = 78.dp)
+            .heightIn(min = 82.dp)
             .fasynqBouncyLaunch(targetScale = 0.93f)
             .clip(StudioGrid.ShapeBentoTile)
             .clickable(onClick = onClick)
@@ -2833,19 +2854,20 @@ private fun QuickActionTile(
         shape = StudioGrid.ShapeBentoTile,
         color = palette.cardSurface,
         border = BorderStroke(1.dp, palette.outlineVariant),
+        shadowElevation = if (isDark) 0.dp else 2.dp,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
                 .background(StudioGlass.cardBrush())
-                .padding(vertical = 12.dp, horizontal = 6.dp),
+                .padding(vertical = 13.dp, horizontal = 6.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
             Surface(
-                shape = RoundedCornerShape(12.dp),
-                color = accentColor.copy(alpha = 0.14f),
-                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.30f)),
-                modifier = Modifier.size(38.dp),
+                shape = RoundedCornerShape(13.dp),
+                color = accentColor.copy(alpha = if (isDark) 0.18f else 0.11f),
+                border = BorderStroke(1.dp, accentColor.copy(alpha = 0.22f)),
+                modifier = Modifier.size(40.dp),
             ) {
                 Box(contentAlignment = Alignment.Center) {
                     Icon(
@@ -2856,10 +2878,10 @@ private fun QuickActionTile(
                     )
                 }
             }
-            Spacer(modifier = Modifier.height(7.dp))
+            Spacer(modifier = Modifier.height(8.dp))
             Text(
                 text = title,
-                style = AccountType.LabelSm.copy(letterSpacing = 0.1.sp),
+                style = AccountType.LabelMd.copy(fontSize = 11.sp),
                 maxLines = 1,
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis,
@@ -2881,86 +2903,97 @@ private fun DedicatedCategoryBannerCard(
     testTag: String,
     modifier: Modifier = Modifier,
 ) {
+    val isDark = StudioGlass.isDarkThemeSurface()
     Surface(
         modifier = modifier
-            .fasynqBouncyLaunch(targetScale = 0.95f)
+            .fasynqBouncyLaunch(targetScale = 0.96f)
             .clip(StudioGrid.ShapeBentoHero)
             .clickable(onClick = onClick)
             .testTag(testTag),
         shape = StudioGrid.ShapeBentoHero,
         color = palette.cardSurface,
-        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.32f)),
+        border = BorderStroke(1.dp, accentColor.copy(alpha = if (isDark) 0.30f else 0.20f)),
+        shadowElevation = if (isDark) 0.dp else 2.5.dp,
     ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(3.dp)
-                    .background(accentColor),
-            )
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(14.dp),
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(
+                    Brush.verticalGradient(
+                        colors = listOf(
+                            accentColor.copy(alpha = if (isDark) 0.12f else 0.06f),
+                            palette.cardSurface,
+                        ),
+                    ),
+                )
+                .padding(15.dp),
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
             ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
+                Surface(
+                    shape = RoundedCornerShape(12.dp),
+                    color = accentColor.copy(alpha = if (isDark) 0.20f else 0.12f),
+                    border = BorderStroke(1.dp, accentColor.copy(alpha = 0.24f)),
+                    modifier = Modifier.size(40.dp),
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(10.dp),
-                        color = accentColor.copy(alpha = 0.12f),
-                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.28f)),
-                        modifier = Modifier.size(38.dp),
-                    ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Icon(
-                                imageVector = icon,
-                                contentDescription = title,
-                                tint = accentColor,
-                                modifier = Modifier.size(20.dp),
-                            )
-                        }
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = icon,
+                            contentDescription = title,
+                            tint = accentColor,
+                            modifier = Modifier.size(21.dp),
+                        )
                     }
-
-                    Icon(
-                        imageVector = Icons.AutoMirrored.Filled.ArrowForward,
-                        contentDescription = null,
-                        tint = accentColor,
-                        modifier = Modifier.size(16.dp),
-                    )
                 }
-                Spacer(modifier = Modifier.height(10.dp))
-                Text(
-                    text = title,
-                    style = AccountType.TitleMd,
-                    color = palette.onSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Text(
-                    text = subtitle,
-                    style = AccountType.BodySm,
-                    color = palette.onSurfaceVariant,
-                    maxLines = 2,
-                    overflow = TextOverflow.Ellipsis,
-                )
-                Spacer(modifier = Modifier.height(10.dp))
+
                 Surface(
                     shape = CircleShape,
                     color = accentColor.copy(alpha = 0.12f),
+                    modifier = Modifier.size(28.dp),
                 ) {
-                    Text(
-                        text = toolCount,
-                        style = AccountType.LabelSm,
-                        fontWeight = FontWeight.Bold,
-                        color = accentColor,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis,
-                        modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
-                    )
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.AutoMirrored.Filled.ArrowForward,
+                            contentDescription = null,
+                            tint = accentColor,
+                            modifier = Modifier.size(14.dp),
+                        )
+                    }
                 }
+            }
+            Spacer(modifier = Modifier.height(12.dp))
+            Text(
+                text = title,
+                style = AccountType.TitleMd,
+                color = palette.onSurface,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(modifier = Modifier.height(2.dp))
+            Text(
+                text = subtitle,
+                style = AccountType.BodySm,
+                color = palette.onSurfaceVariant,
+                maxLines = 2,
+                overflow = TextOverflow.Ellipsis,
+            )
+            Spacer(modifier = Modifier.height(12.dp))
+            Surface(
+                shape = CircleShape,
+                color = accentColor.copy(alpha = 0.12f),
+            ) {
+                Text(
+                    text = toolCount,
+                    style = AccountType.LabelSm.copy(fontSize = 10.sp),
+                    fontWeight = FontWeight.Bold,
+                    color = accentColor,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+                )
             }
         }
     }

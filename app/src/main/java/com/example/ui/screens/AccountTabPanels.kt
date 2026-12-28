@@ -121,8 +121,8 @@ import com.example.data.referral.ReferralStreakEngine
 import com.example.engine.FileExportHelper
 import com.example.ui.components.ToolIcons
 import com.example.ui.components.WithdrawalHistoryRow
-import com.example.ui.theme.AfacadFluxFamily
-import com.example.ui.theme.BitterFamily
+import com.example.ui.theme.PlusJakartaSansFamily
+import com.example.ui.theme.SpaceGroteskFamily
 import com.example.ui.theme.StudioGrid
 import com.example.ui.theme.fasynqBouncyLaunch
 import com.example.ui.theme.fasynqCardEntrance
@@ -1690,12 +1690,13 @@ internal fun AccountElevatedCard(
     modifier: Modifier = Modifier,
     content: @Composable () -> Unit,
 ) {
+    val isDark = com.example.ui.theme.StudioGlass.isDarkThemeSurface()
     Surface(
         modifier = modifier.fillMaxWidth(),
-        shape = StudioGrid.ShapeBentoTile,
+        shape = StudioGrid.ShapeBentoHero,
         color = palette.cardSurface,
         border = BorderStroke(1.dp, palette.outlineVariant),
-        shadowElevation = 0.dp,
+        shadowElevation = if (isDark) 0.dp else 2.5.dp,
         content = content,
     )
 }
@@ -2011,57 +2012,59 @@ internal fun copyAccountClipboardText(context: Context, label: String, value: St
 
 internal object AccountType {
     val HeadlineMd = TextStyle(
-        fontFamily = BitterFamily,
+        fontFamily = SpaceGroteskFamily,
         fontWeight = FontWeight.Bold,
         fontSize = 22.sp,
-        lineHeight = 28.sp,
-        letterSpacing = (-0.2).sp,
+        lineHeight = 27.sp,
+        letterSpacing = (-0.45).sp,
     )
     val TitleLg = TextStyle(
-        fontFamily = AfacadFluxFamily,
-        fontWeight = FontWeight.SemiBold,
+        fontFamily = SpaceGroteskFamily,
+        fontWeight = FontWeight.Bold,
         fontSize = 18.sp,
-        lineHeight = 24.sp,
+        lineHeight = 23.sp,
+        letterSpacing = (-0.25).sp,
     )
     val TitleMd = TextStyle(
-        fontFamily = AfacadFluxFamily,
+        fontFamily = PlusJakartaSansFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 16.sp,
-        lineHeight = 22.sp,
+        fontSize = 15.5.sp,
+        lineHeight = 20.5.sp,
+        letterSpacing = (-0.15).sp,
     )
     val LabelLg = TextStyle(
-        fontFamily = AfacadFluxFamily,
+        fontFamily = PlusJakartaSansFamily,
         fontWeight = FontWeight.SemiBold,
-        fontSize = 15.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.1.sp,
+        fontSize = 14.5.sp,
+        lineHeight = 19.sp,
+        letterSpacing = (-0.05).sp,
     )
     val LabelMd = TextStyle(
-        fontFamily = AfacadFluxFamily,
-        fontWeight = FontWeight.Medium,
-        fontSize = 13.sp,
-        lineHeight = 18.sp,
-        letterSpacing = 0.2.sp,
+        fontFamily = PlusJakartaSansFamily,
+        fontWeight = FontWeight.SemiBold,
+        fontSize = 12.5.sp,
+        lineHeight = 17.sp,
+        letterSpacing = 0.sp,
     )
     val LabelSm = TextStyle(
-        fontFamily = AfacadFluxFamily,
-        fontWeight = FontWeight.SemiBold,
-        fontSize = 11.sp,
-        lineHeight = 16.sp,
-        letterSpacing = 0.6.sp,
+        fontFamily = PlusJakartaSansFamily,
+        fontWeight = FontWeight.Bold,
+        fontSize = 10.5.sp,
+        lineHeight = 14.sp,
+        letterSpacing = 0.45.sp,
     )
     val BodyMd = TextStyle(
-        fontFamily = AfacadFluxFamily,
+        fontFamily = PlusJakartaSansFamily,
         fontWeight = FontWeight.Normal,
-        fontSize = 14.sp,
-        lineHeight = 20.sp,
-        letterSpacing = 0.15.sp,
+        fontSize = 13.5.sp,
+        lineHeight = 19.5.sp,
+        letterSpacing = 0.sp,
     )
     val BodySm = TextStyle(
-        fontFamily = AfacadFluxFamily,
+        fontFamily = PlusJakartaSansFamily,
         fontWeight = FontWeight.Normal,
         fontSize = 12.sp,
-        lineHeight = 17.sp,
-        letterSpacing = 0.15.sp,
+        lineHeight = 16.5.sp,
+        letterSpacing = 0.05.sp,
     )
 }

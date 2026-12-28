@@ -57,8 +57,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.R
 import com.example.core.GoogleSignInButton
-import com.example.ui.theme.AfacadFluxFamily
-import com.example.ui.theme.BitterFamily
+import com.example.ui.theme.PlusJakartaSansFamily
+import com.example.ui.theme.SpaceGroteskFamily
 import com.example.ui.theme.StudioGlass
 
 /**
@@ -90,9 +90,11 @@ fun AuthScreen(
         color = palette.surface,
     ) {
         BoxWithConstraints(
-            modifier = Modifier
-                .fillMaxSize()
-                .safeDrawingPadding(),
+            modifier = StudioGlass.ambientBackdropModifier(
+                Modifier
+                    .fillMaxSize()
+                    .safeDrawingPadding(),
+            ),
             contentAlignment = Alignment.Center,
         ) {
             val minViewportHeight = maxHeight
@@ -152,7 +154,7 @@ fun AuthScreen(
                             Text(
                                 text = "UPDATE 5.0",
                                 style = TextStyle(
-                                    fontFamily = AfacadFluxFamily,
+                                    fontFamily = PlusJakartaSansFamily,
                                     fontWeight = FontWeight.Bold,
                                     fontSize = 11.sp,
                                     lineHeight = 16.sp,
@@ -170,7 +172,7 @@ fun AuthScreen(
                             Text(
                                 text = stringResource(R.string.brand_attribution).uppercase(),
                                 style = TextStyle(
-                                    fontFamily = AfacadFluxFamily,
+                                    fontFamily = PlusJakartaSansFamily,
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 11.sp,
                                     lineHeight = 16.sp,
@@ -189,7 +191,7 @@ fun AuthScreen(
                         Text(
                             text = stringResource(R.string.app_name),
                             style = TextStyle(
-                                fontFamily = BitterFamily,
+                                fontFamily = SpaceGroteskFamily,
                                 fontWeight = FontWeight.Bold,
                                 fontSize = 32.sp,
                                 lineHeight = 38.sp,
@@ -201,7 +203,7 @@ fun AuthScreen(
                         Text(
                             text = stringResource(R.string.brand_tagline),
                             style = TextStyle(
-                                fontFamily = AfacadFluxFamily,
+                                fontFamily = PlusJakartaSansFamily,
                                 fontWeight = FontWeight.Normal,
                                 fontSize = 14.sp,
                                 lineHeight = 20.sp,
@@ -284,7 +286,7 @@ fun AuthScreen(
                             Text(
                                 text = "Have a Referral Code? (Optional)",
                                 style = TextStyle(
-                                    fontFamily = AfacadFluxFamily,
+                                    fontFamily = PlusJakartaSansFamily,
                                     fontWeight = FontWeight.SemiBold,
                                     fontSize = 14.sp,
                                 ),
@@ -304,7 +306,7 @@ fun AuthScreen(
                                 placeholder = {
                                     Text(
                                         text = "Enter invite code",
-                                        style = TextStyle(fontFamily = AfacadFluxFamily, fontSize = 14.sp),
+                                        style = TextStyle(fontFamily = PlusJakartaSansFamily, fontSize = 14.sp),
                                     )
                                 },
                                 singleLine = true,
@@ -373,7 +375,7 @@ fun AuthScreen(
                                 Text(
                                     text = referralStatus!!,
                                     style = TextStyle(
-                                        fontFamily = AfacadFluxFamily,
+                                        fontFamily = PlusJakartaSansFamily,
                                         fontWeight = FontWeight.Medium,
                                         fontSize = 12.sp,
                                     ),
@@ -401,7 +403,7 @@ fun AuthScreen(
                             Text(
                                 text = errorMessage!!,
                                 style = TextStyle(
-                                    fontFamily = AfacadFluxFamily,
+                                    fontFamily = PlusJakartaSansFamily,
                                     fontWeight = FontWeight.Medium,
                                     fontSize = 13.sp,
                                     lineHeight = 18.sp,
@@ -425,7 +427,7 @@ fun AuthScreen(
                         contentColor = palette.onPrimary,
                         shape = RoundedCornerShape(14.dp),
                         textStyle = TextStyle(
-                            fontFamily = AfacadFluxFamily,
+                            fontFamily = PlusJakartaSansFamily,
                             fontWeight = FontWeight.SemiBold,
                             fontSize = 15.sp,
                             lineHeight = 20.sp,
@@ -450,7 +452,7 @@ fun AuthScreen(
                         Text(
                             text = stringResource(R.string.continue_offline),
                             style = TextStyle(
-                                fontFamily = AfacadFluxFamily,
+                                fontFamily = PlusJakartaSansFamily,
                                 fontWeight = FontWeight.SemiBold,
                                 fontSize = 15.sp,
                                 lineHeight = 20.sp,
@@ -464,7 +466,7 @@ fun AuthScreen(
                     Text(
                         text = "Account server stores only your profile ID & settings. Zero documents uploaded.",
                         style = TextStyle(
-                            fontFamily = AfacadFluxFamily,
+                            fontFamily = PlusJakartaSansFamily,
                             fontWeight = FontWeight.Normal,
                             fontSize = 12.sp,
                             lineHeight = 17.sp,
@@ -518,7 +520,7 @@ private fun WelcomeCapabilityRow(
             Text(
                 text = title,
                 style = TextStyle(
-                    fontFamily = AfacadFluxFamily,
+                    fontFamily = PlusJakartaSansFamily,
                     fontWeight = FontWeight.SemiBold,
                     fontSize = 16.sp,
                     lineHeight = 22.sp,
@@ -528,7 +530,7 @@ private fun WelcomeCapabilityRow(
             Text(
                 text = subtitle,
                 style = TextStyle(
-                    fontFamily = AfacadFluxFamily,
+                    fontFamily = PlusJakartaSansFamily,
                     fontWeight = FontWeight.Normal,
                     fontSize = 14.sp,
                     lineHeight = 20.sp,

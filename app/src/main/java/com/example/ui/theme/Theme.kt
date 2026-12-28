@@ -239,14 +239,14 @@ fun EveryToolTheme(
     val targetDarkSurface = if (isAmoled) AmoledSurface else Color(colorTheme.darkSurfaceHex)
     val targetDarkElevated = if (isAmoled) AmoledElevated else lerp(targetDarkSurface, darkPrimary, 0.08f)
     val targetDarkHigher = if (isAmoled) Color(0xFF141C27) else lerp(targetDarkSurface, darkPrimary, 0.14f)
-    val targetDarkOutline = if (isAmoled) AmoledOutline else FasynqIconAccent.copy(alpha = 0.16f)
-    val targetDarkOutlineSubtle = if (isAmoled) AmoledOutlineSubtle else FasynqIconAccent.copy(alpha = 0.12f)
+    val targetDarkOutline = if (isAmoled) AmoledOutline else FasynqIconAccent.copy(alpha = 0.13f)
+    val targetDarkOutlineSubtle = if (isAmoled) AmoledOutlineSubtle else FasynqIconAccent.copy(alpha = 0.08f)
 
     val targetLightBg = lerp(StudioLightBg, Color(colorTheme.lightBgHex), 0.35f)
     val targetLightSurface = Color.White
     val targetLightElevated = lerp(StudioLightElevated, lightPrimary, 0.04f)
-    val targetLightOutline = lightPrimary.copy(alpha = 0.14f)
-    val targetLightOutlineSubtle = lightPrimary.copy(alpha = 0.10f)
+    val targetLightOutline = lightPrimary.copy(alpha = 0.11f)
+    val targetLightOutlineSubtle = lightPrimary.copy(alpha = 0.07f)
 
     val targetPrimary = if (useDarkTheme) darkPrimary else lightPrimary
     val targetSecondary = if (useDarkTheme) darkSecondary else lightSecondary

@@ -78,11 +78,12 @@ fun GlassmorphicTopBar(
     bottomContent: (@Composable ColumnScope.() -> Unit)? = null,
 ) {
     val palette = SplashAuthColors.current
+    val glass = FasynqTheme.glass
     val primaryAccent = if (useSecondaryAccent) palette.tertiary else palette.primary
-    val surfaceColor = palette.cardSurface
+    val surfaceColor = palette.cardSurface.copy(alpha = if (glass.isDark) 0.94f else 0.98f)
     val barBorder = BorderStroke(
-        width = 1.dp,
-        color = if (highlighted) primaryAccent.copy(alpha = 0.34f) else palette.outlineVariant,
+        width = StudioGrid.HairlineBorder,
+        color = if (highlighted) primaryAccent.copy(alpha = if (glass.isDark) 0.28f else 0.20f) else palette.outlineVariant,
     )
 
     val resolvedSubtitleColor = when {
@@ -101,26 +102,16 @@ fun GlassmorphicTopBar(
         color = surfaceColor,
         contentColor = palette.onSurface,
         border = barBorder,
-        shadowElevation = if (highlighted) 2.dp else 1.dp,
+        shadowElevation = if (glass.isDark) 0.dp else if (highlighted) 3.dp else 1.5.dp,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .drawWithCache {
-                    val accentRuleColor = primaryAccent
-                    onDrawWithContent {
-                        drawContent()
-                        if (highlighted) {
-                            drawRect(
-                                color = accentRuleColor,
-                                topLeft = Offset.Zero,
-                                size = Size(size.width, 2.5.dp.toPx()),
-                            )
-                        }
-                    }
-                }
-                .padding(horizontal = 14.dp, vertical = 11.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+                .background(
+                    if (highlighted) StudioGlass.heroDualAccentBrush() else StudioGlass.cardBrush(),
+                )
+                .padding(horizontal = 16.dp, vertical = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
                 modifier = Modifier
@@ -144,18 +135,18 @@ fun GlassmorphicTopBar(
                         leadingContent()
                     }
                     leadingIcon != null -> {
-                        // iLovePDF-style solid red/primary brand icon square
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
-                            color = primaryAccent,
+                            shape = RoundedCornerShape(12.dp),
+                            color = primaryAccent.copy(alpha = if (glass.isDark) 0.18f else 0.12f),
+                            border = BorderStroke(1.dp, primaryAccent.copy(alpha = 0.28f)),
                             modifier = Modifier.size(40.dp),
                         ) {
                             Box(contentAlignment = Alignment.Center) {
                                 androidx.compose.material3.Icon(
                                     imageVector = leadingIcon,
                                     contentDescription = leadingIconContentDescription,
-                                    tint = Color.White,
-                                    modifier = Modifier.size(22.dp),
+                                    tint = primaryAccent,
+                                    modifier = Modifier.size(21.dp),
                                 )
                             }
                         }

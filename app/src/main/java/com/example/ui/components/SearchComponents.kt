@@ -178,12 +178,13 @@ fun FasynqSearchBar(
                 indication = null,
                 onClick = focusAndShowKeyboard,
             ),
-        shape = RoundedCornerShape(14.dp),
+        shape = RoundedCornerShape(18.dp),
         color = animatedContainerColor,
         border = BorderStroke(
-            width = 1.dp,
-            color = animatedBorderColor,
+            width = StudioGrid.HairlineBorder,
+            color = animatedBorderColor.copy(alpha = if (isFocused || query.isNotBlank()) 0.72f else 0.16f),
         ),
+        shadowElevation = if (StudioGlass.isDarkThemeSurface()) 0.dp else if (isFocused) 4.dp else 1.5.dp,
     ) {
         OutlinedTextField(
             value = query,

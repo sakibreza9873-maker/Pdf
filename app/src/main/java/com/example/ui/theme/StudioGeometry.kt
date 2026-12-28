@@ -84,32 +84,41 @@ object StudioGlass {
         return modifier.drawWithCache {
             val topGlow = Brush.radialGradient(
                 colors = listOf(
-                    tealGlow.copy(alpha = if (glass.isAmoled) 0f else if (glass.isDark) 0.11f else 0.92f),
+                    tealGlow.copy(alpha = if (glass.isAmoled) 0f else if (glass.isDark) 0.14f else 0.96f),
                     Color.Transparent,
                 ),
-                center = Offset(size.width * 0.18f, size.height * 0.07f),
-                radius = (size.maxDimension * 0.65f).coerceAtLeast(260f),
+                center = Offset(size.width * 0.14f, size.height * 0.04f),
+                radius = (size.maxDimension * 0.72f).coerceAtLeast(300f),
             )
             val cornerGlow = Brush.radialGradient(
                 colors = listOf(
-                    cornerTealGlow.copy(alpha = if (glass.isAmoled) 0f else if (glass.isDark) 0.08f else 0.72f),
+                    cornerTealGlow.copy(alpha = if (glass.isAmoled) 0f else if (glass.isDark) 0.10f else 0.68f),
                     Color.Transparent,
                 ),
-                center = Offset(size.width * 0.88f, size.height * 0.24f),
-                radius = (size.maxDimension * 0.58f).coerceAtLeast(240f),
+                center = Offset(size.width * 0.92f, size.height * 0.22f),
+                radius = (size.maxDimension * 0.60f).coerceAtLeast(260f),
+            )
+            val bottomAura = Brush.radialGradient(
+                colors = listOf(
+                    tealGlow.copy(alpha = if (glass.isAmoled) 0f else if (glass.isDark) 0.06f else 0.42f),
+                    Color.Transparent,
+                ),
+                center = Offset(size.width * 0.50f, size.height * 0.94f),
+                radius = (size.maxDimension * 0.52f).coerceAtLeast(240f),
             )
             onDrawBehind {
                 drawRect(color = bg)
                 if (!glass.isAmoled) {
                     drawRect(brush = topGlow)
                     drawRect(brush = cornerGlow)
+                    drawRect(brush = bottomAura)
                 }
             }
         }
     }
 
     /**
-     * Clean Bento Editorial Glass card surface brush with translucent frosted glass depth.
+     * Clean Editorial Glass card surface brush with subtle frosted depth.
      */
     @Composable
     fun cardBrush(
@@ -125,19 +134,19 @@ object StudioGlass {
             if (accentHighlight) {
                 val accent = if (useSecondaryAccent) secondary else primary
                 val baseColor = if (glass.isDark) glass.surfaceCardContainer else surface
-                val tintedTop = lerp(baseColor, accent, if (glass.isAmoled) 0.10f else if (glass.isDark) 0.14f else 0.09f)
-                val tintedBottom = lerp(baseColor, accent, if (glass.isAmoled) 0.02f else if (glass.isDark) 0.04f else 0.02f)
+                val tintedTop = lerp(baseColor, accent, if (glass.isAmoled) 0.12f else if (glass.isDark) 0.16f else 0.08f)
+                val tintedBottom = lerp(baseColor, accent, if (glass.isAmoled) 0.02f else if (glass.isDark) 0.04f else 0.015f)
                 Brush.verticalGradient(colors = listOf(tintedTop, tintedBottom))
             } else {
                 val topColor = if (glass.isDark) {
-                    lerp(glass.surfaceCardContainer, Color.White, 0.03f)
+                    lerp(glass.surfaceCardContainer, Color.White, if (glass.isAmoled) 0.02f else 0.045f)
                 } else {
-                    Color.White.copy(alpha = 0.94f)
+                    Color.White
                 }
                 val bottomColor = if (glass.isDark) {
                     glass.surfaceCardContainer
                 } else {
-                    lerp(Color.White, StudioLightGlow, 0.22f).copy(alpha = 0.90f)
+                    lerp(Color.White, StudioLightGlow, 0.16f)
                 }
                 Brush.verticalGradient(colors = listOf(topColor, bottomColor))
             }
@@ -145,21 +154,21 @@ object StudioGlass {
     }
 
     /**
-     * Bento Hero dual-accent glass brush with subtle editorial depth.
+     * Hero dual-accent glass brush with soft diagonal editorial sheen.
      */
     @Composable
     fun heroDualAccentBrush(): Brush {
         val glass = FasynqTheme.glass
         return remember(glass) {
-            val base = if (glass.isDark) glass.surfaceCardContainer else Color.White.copy(alpha = 0.94f)
-            val lead = lerp(base, glass.accentPrimary, if (glass.isDark) 0.16f else 0.10f)
-            val trail = lerp(base, if (glass.isDark) glass.accentSecondary else StudioLightGlow, if (glass.isDark) 0.13f else 0.55f)
+            val base = if (glass.isDark) glass.surfaceCardContainer else Color.White
+            val lead = lerp(base, glass.accentPrimary, if (glass.isAmoled) 0.10f else if (glass.isDark) 0.16f else 0.08f)
+            val trail = lerp(base, if (glass.isDark) glass.accentSecondary else StudioLightGlow, if (glass.isAmoled) 0.06f else if (glass.isDark) 0.12f else 0.45f)
             Brush.linearGradient(colors = listOf(lead, base, trail))
         }
     }
 
     /**
-     * Crisp unified single 1dp Bento hairline glass border.
+     * Crisp unified single 1dp hairline border with balanced contrast across all themes.
      */
     @Composable
     fun cardBorder(
@@ -172,9 +181,9 @@ object StudioGlass {
             BorderStroke(
                 width = StudioGrid.HairlineBorder,
                 color = if (highlighted) {
-                    accent.copy(alpha = if (glass.isDark) 0.72f else 0.85f)
+                    accent.copy(alpha = if (glass.isDark) 0.56f else 0.42f)
                 } else {
-                    glass.borderSubtle
+                    glass.borderSubtle.copy(alpha = if (glass.isDark) 0.14f else 0.10f)
                 },
             )
         }

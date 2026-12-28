@@ -439,12 +439,12 @@ fun StoreScreen(
                 .fillMaxSize()
                 .widthIn(max = 760.dp),
             contentPadding = PaddingValues(
-                start = 20.dp,
-                end = 20.dp,
-                top = contentPadding.calculateTopPadding() + 14.dp,
-                bottom = contentPadding.calculateBottomPadding() + 104.dp,
+                start = 16.dp,
+                end = 16.dp,
+                top = contentPadding.calculateTopPadding() + 12.dp,
+                bottom = contentPadding.calculateBottomPadding() + 108.dp,
             ),
-            verticalArrangement = Arrangement.spacedBy(14.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // 1. Editorial Header: Bundled Personal Logo + Store Title + Library Pill & Bouncing Cart Circle
             item(key = "store_top_header") {
@@ -467,28 +467,30 @@ fun StoreScreen(
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
+                        .padding(horizontal = 2.dp, vertical = 2.dp)
                         .fasynqCardEntrance(delayMillis = 0),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(11.dp),
                         modifier = Modifier.weight(1f),
                     ) {
                         Surface(
-                            shape = RoundedCornerShape(10.dp),
+                            shape = RoundedCornerShape(14.dp),
                             color = palette.cardSurface,
-                            border = BorderStroke(1.dp, palette.outlineVariant),
-                            modifier = Modifier.size(36.dp),
+                            border = BorderStroke(1.dp, palette.primary.copy(alpha = if (isDark) 0.30f else 0.16f)),
+                            shadowElevation = if (isDark) 0.dp else 2.dp,
+                            modifier = Modifier.size(42.dp),
                         ) {
                             Image(
                                 painter = painterResource(id = R.drawable.ic_fasynq_logo),
                                 contentDescription = "Fasynq logo",
-                                contentScale = ContentScale.Crop,
+                                contentScale = ContentScale.Fit,
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(2.dp),
+                                    .padding(4.dp),
                             )
                         }
                         Text(
@@ -732,9 +734,10 @@ fun StoreScreen(
                 val tabs = StoreSectionTab.entries
                 val selectedIdx = tabs.indexOf(state.selectedTab).coerceAtLeast(0)
                 Surface(
-                    shape = StudioGrid.ShapeBentoTile,
-                    color = palette.surfaceContainerLow,
+                    shape = RoundedCornerShape(20.dp),
+                    color = palette.cardSurface,
                     border = BorderStroke(1.dp, palette.outlineVariant),
+                    shadowElevation = if (isDark) 0.dp else 2.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .fasynqCardEntrance(delayMillis = 50),
@@ -742,7 +745,7 @@ fun StoreScreen(
                     BoxWithConstraints(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(4.dp),
+                            .padding(5.dp),
                     ) {
                         val gap = 4.dp
                         val itemCount = tabs.size.coerceAtLeast(1)
@@ -750,8 +753,8 @@ fun StoreScreen(
                         val pillOffset by animateDpAsState(
                             targetValue = (slotWidth + gap) * selectedIdx,
                             animationSpec = if (reduceMotion) tween(0) else spring(
-                                dampingRatio = 0.76f,
-                                stiffness = 210f,
+                                dampingRatio = 0.74f,
+                                stiffness = 260f,
                             ),
                             label = "store_mode_pill_offset",
                         )
@@ -760,7 +763,7 @@ fun StoreScreen(
                                 .offset(x = pillOffset)
                                 .width(slotWidth)
                                 .height(48.dp)
-                                .clip(RoundedCornerShape(13.dp))
+                                .clip(RoundedCornerShape(15.dp))
                                 .background(palette.primary),
                         )
                         Row(

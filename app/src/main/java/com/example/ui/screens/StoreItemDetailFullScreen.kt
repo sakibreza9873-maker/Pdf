@@ -114,7 +114,7 @@ import androidx.compose.foundation.layout.offset
 import androidx.compose.material3.minimumInteractiveComponentSize
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.graphicsLayer
-import com.example.ui.theme.BitterFamily
+import com.example.ui.theme.SpaceGroteskFamily
 import com.example.ui.theme.StudioGlass
 import com.example.ui.theme.StudioGrid
 import com.example.ui.theme.fasynqBouncyLaunch
@@ -124,11 +124,11 @@ import kotlinx.coroutines.launch
 import java.util.Locale
 
 private val DetailHeadlineLg = TextStyle(
-    fontFamily = BitterFamily,
+    fontFamily = SpaceGroteskFamily,
     fontWeight = FontWeight.Bold,
-    fontSize = 28.sp,
-    lineHeight = 34.sp,
-    letterSpacing = (-0.25).sp,
+    fontSize = 27.sp,
+    lineHeight = 33.sp,
+    letterSpacing = (-0.5).sp,
 )
 
 @OptIn(ExperimentalLayoutApi::class)

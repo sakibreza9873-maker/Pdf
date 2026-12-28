@@ -107,7 +107,7 @@ import androidx.compose.material.icons.rounded.ExpandLess
 import androidx.compose.material.icons.rounded.ExpandMore
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.graphics.graphicsLayer
-import com.example.ui.theme.BitterFamily
+import com.example.ui.theme.SpaceGroteskFamily
 import com.example.ui.theme.StudioGlass
 import com.example.ui.theme.StudioGrid
 import com.example.ui.theme.fasynqBouncyLaunch
@@ -122,10 +122,11 @@ import java.util.Date
 import java.util.Locale
 
 private val CartTotalHeadline = TextStyle(
-    fontFamily = BitterFamily,
+    fontFamily = SpaceGroteskFamily,
     fontWeight = FontWeight.Bold,
     fontSize = 22.sp,
-    lineHeight = 28.sp,
+    lineHeight = 27.sp,
+    letterSpacing = (-0.4).sp,
 )
 
 @Composable

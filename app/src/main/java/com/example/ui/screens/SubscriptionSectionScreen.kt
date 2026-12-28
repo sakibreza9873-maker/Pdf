@@ -127,45 +127,42 @@ fun SubscriptionSectionScreen(
             modifier = Modifier
                 .fillMaxSize()
                 .widthIn(max = 760.dp),
-            contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 16.dp, bottom = 104.dp),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 108.dp),
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             // 1. Shared Plans Header (Personal Fasynq Logo + "Plans" + Plan Badge + Version)
             item(key = "sub_section_header") {
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 2.dp, vertical = 2.dp),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(11.dp),
                     ) {
                         Surface(
-                            modifier = Modifier.size(36.dp),
-                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.size(42.dp),
+                            shape = RoundedCornerShape(14.dp),
                             color = palette.cardSurface,
-                            border = BorderStroke(1.dp, palette.outlineVariant),
+                            border = BorderStroke(1.dp, palette.primary.copy(alpha = if (isDark) 0.30f else 0.16f)),
+                            shadowElevation = if (isDark) 0.dp else 2.dp,
                         ) {
                             Image(
                                 painter = painterResource(id = R.drawable.ic_fasynq_logo),
                                 contentDescription = "Fasynq logo",
                                 modifier = Modifier
                                     .fillMaxSize()
-                                    .padding(2.dp)
+                                    .padding(4.dp)
                                     .testTag("plans_brand_logo"),
                                 contentScale = ContentScale.Fit,
                             )
                         }
                         Text(
                             text = "Plans",
-                            style = TextStyle(
-                                fontFamily = BitterFamily,
-                                fontWeight = FontWeight.SemiBold,
-                                fontSize = 22.sp,
-                                lineHeight = 28.sp,
-                                letterSpacing = (-0.15).sp,
-                            ),
+                            style = com.example.ui.screens.AccountType.HeadlineMd,
                             color = palette.onSurface,
                         )
                     }
@@ -203,14 +200,15 @@ fun SubscriptionSectionScreen(
             item(key = "sub_section_tabs") {
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
-                    shape = StudioGrid.ShapeBentoTile,
-                    color = palette.surfaceContainerLow,
+                    shape = RoundedCornerShape(20.dp),
+                    color = palette.cardSurface,
                     border = BorderStroke(1.dp, palette.outlineVariant),
+                    shadowElevation = if (isDark) 0.dp else 2.dp,
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(4.dp),
+                            .padding(5.dp),
                         horizontalArrangement = Arrangement.spacedBy(4.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
@@ -225,13 +223,13 @@ fun SubscriptionSectionScreen(
                                     .weight(1f)
                                     .heightIn(min = 48.dp)
                                     .fasynqBouncyLaunch(targetScale = 0.95f)
-                                    .clip(RoundedCornerShape(13.dp))
+                                    .clip(RoundedCornerShape(15.dp))
                                     .clickable {
                                         soundManager.playSoftTick()
                                         selectedSubTab = idx
                                     }
                                     .testTag("sub_tab_$idx"),
-                                shape = RoundedCornerShape(13.dp),
+                                shape = RoundedCornerShape(15.dp),
                                 color = if (isSelected) palette.primary else Color.Transparent,
                             ) {
                                 Row(
