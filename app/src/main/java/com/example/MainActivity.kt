@@ -715,7 +715,7 @@ private fun AuthenticatedEveryToolShell(
                     activity = activity,
                     productId = playProductId,
                     isSubscription = true,
-                    accountId = syncedAccount?.uid.orEmpty().ifBlank { firebaseUser.uid },
+                    accountId = syncedAccount?.userId.orEmpty().ifBlank { firebaseUser.uid },
                 ) { outcome ->
                     when (outcome) {
                         is com.example.data.billing.PlayBillingOutcome.Success -> {
@@ -848,7 +848,7 @@ private fun AuthenticatedEveryToolShell(
                 activity = activity,
                 productId = billingConfig.playProductIdStoreDefault,
                 isSubscription = false,
-                accountId = syncedAccount?.uid.orEmpty().ifBlank { firebaseUser.uid },
+                accountId = syncedAccount?.userId.orEmpty().ifBlank { firebaseUser.uid },
             ) { outcome ->
                 when (outcome) {
                     is com.example.data.billing.PlayBillingOutcome.Success -> {

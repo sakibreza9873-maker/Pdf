@@ -38,7 +38,7 @@ enum class VideoBgReplaceMode(val label: String) {
     TRANSPARENT("Clear PNG"),
 }
 
-data class VideoMetadataInfo(
+data class VideoBgMetadataInfo(
     val width: Int,
     val height: Int,
     val durationMs: Long,
@@ -53,7 +53,7 @@ data class VideoMetadataInfo(
  */
 object VideoBackgroundStudioEngine {
 
-    suspend fun inspectVideo(context: Context, uri: Uri): VideoMetadataInfo? = withContext(Dispatchers.IO) {
+    suspend fun inspectVideo(context: Context, uri: Uri): VideoBgMetadataInfo? = withContext(Dispatchers.IO) {
         val retriever = MediaMetadataRetriever()
         try {
             retriever.setDataSource(context, uri)
@@ -61,7 +61,7 @@ object VideoBackgroundStudioEngine {
             val height = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_VIDEO_HEIGHT)?.toIntOrNull() ?: 1280
             val durationMs = retriever.extractMetadata(MediaMetadataRetriever.METADATA_KEY_DURATION)?.toLongOrNull() ?: 0L
             val label = uri.lastPathSegment?.substringAfterLast('/')?.ifBlank { "Selected Video" } ?: "Selected Video"
-            VideoMetadataInfo(
+            VideoBgMetadataInfo(
                 width = width.coerceAtLeast(16),
                 height = height.coerceAtLeast(16),
                 durationMs = durationMs.coerceAtLeast(0L),

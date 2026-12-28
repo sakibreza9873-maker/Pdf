@@ -78,7 +78,7 @@ import com.example.engine.FileExportHelper
 import com.example.engine.VideoBackgroundStudioEngine
 import com.example.engine.VideoBgKeyMode
 import com.example.engine.VideoBgReplaceMode
-import com.example.engine.VideoMetadataInfo
+import com.example.engine.VideoBgMetadataInfo
 import com.example.ui.theme.StudioGlass
 import com.example.ui.theme.fasynqBouncyLaunch
 import kotlinx.coroutines.Dispatchers
@@ -116,7 +116,7 @@ fun VideoBackgroundStudioPanel(
     val accent = Color(0xFF7C3AED)
 
     var videoUri by remember { mutableStateOf<Uri?>(null) }
-    var videoMeta by remember { mutableStateOf<VideoMetadataInfo?>(null) }
+    var videoMeta by remember { mutableStateOf<VideoBgMetadataInfo?>(null) }
     var frameMs by remember { mutableLongStateOf(0L) }
     var sourceFrame by remember { mutableStateOf<Bitmap?>(null) }
     var processedFrame by remember { mutableStateOf<Bitmap?>(null) }
